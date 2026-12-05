@@ -5,6 +5,8 @@ Evaluate a trained policy on fixed goals, against the open-loop CPG (default gai
     python software/rl_cpg/evaluate.py --policy runs/vh9_bare/final_model.zip --goals 50
     MUJOCO_GL=egl python software/rl_cpg/evaluate.py --plot eval.png --video eval.mp4
     python software/rl_cpg/evaluate.py --viewer                          # watch, new goal each episode
+    python software/rl_cpg/evaluate.py --loose-wheels                    # wheels on a bare M2 screw
+    python software/rl_cpg/evaluate.py --loose-wheels --tilt 5           # ... with a different amount of play
 
 Goals are 1-2 m away at evenly spread directions around the snake (same set for every
 controller), so results are comparable between runs.
@@ -52,6 +54,9 @@ def main():
     ap.add_argument("--plot", help="png with all paths")
     ap.add_argument("--video", help="mp4 of a few episodes")
     ap.add_argument("--viewer", action="store_true")
+    ap.add_argument("--loose-wheels", action="store_true", help="wheels on a bare M2 screw (run_gait.WHEEL_PLAY)")
+    ap.add_argument("--tilt", type=float, help="with --loose-wheels: wheel toe/camber stop, deg")
+    ap.add_argument("--axial", type=float, help="with --loose-wheels: axial float, mm")
     a = ap.parse_args()
 
     from stable_baselines3 import SAC
@@ -61,7 +66,10 @@ def main():
     agent = SAC.load(path, device="cpu")
     policy = lambda o: agent.predict(o, deterministic=True)[0]          # noqa: E731
     open_loop = lambda o: np.zeros(4, np.float32)                       # noqa: E731  default gait, never steers
-    env = SnakeGoalEnv(a.model)
+    play = None
+    if a.loose_wheels:
+        play = {k: v for k, v in (("tilt_deg", a.tilt), ("axial_mm", a.axial)) if v is not None} or True
+    env = SnakeGoalEnv(a.model, wheel_play=play)
 
     if a.viewer:
         import mujoco
@@ -121,7 +129,7 @@ def main():
     if a.video:
         import imageio
         frames, k = [], [0]
-        env_v = SnakeGoalEnv(a.model)
+        env_v = SnakeGoalEnv(a.model, wheel_play=play)
 
         def grab(e):                                                    # every 6th 20 ms step: 8.3 Hz
             k[0] += 1

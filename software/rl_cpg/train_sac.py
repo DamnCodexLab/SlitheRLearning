@@ -4,6 +4,7 @@ Train SAC (Stable-Baselines3) on SnakeGoalEnv, CPU only.
     python software/rl_cpg/train_sac.py                          # vh9_bare, 150k steps, 6 envs
     python software/rl_cpg/train_sac.py --steps 300000 --envs 6 --name long
     python software/rl_cpg/train_sac.py --model vh17_bare        # later
+    python software/rl_cpg/train_sac.py --loose-wheels --randomize --name vh9_bare_loose
 
 Writes software/rl_cpg/runs/<name>/:
     best_model.zip    best policy by evaluation success rate / reward
@@ -20,11 +21,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 
-def make_env(model, seed):
+def make_env(model, seed, wheel_play=None, randomize=False):
     def _init():
         from stable_baselines3.common.monitor import Monitor
         from snake_env import SnakeGoalEnv
-        env = Monitor(SnakeGoalEnv(model), info_keywords=("is_success",))
+        env = Monitor(SnakeGoalEnv(model, wheel_play=wheel_play, randomize=randomize), info_keywords=("is_success",))
         env.reset(seed=seed)
         return env
     return _init
@@ -40,6 +41,9 @@ def main():
                     help="gradient updates per collected step; SAC updates (~15 ms each on this CPU) are the bottleneck")
     ap.add_argument("--name", default=None, help="run folder name (default: model name)")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--loose-wheels", action="store_true", help="wheels on a bare M2 screw (run_gait.WHEEL_PLAY)")
+    ap.add_argument("--randomize", action="store_true", help="with --loose-wheels: new tilt / float / friction each episode")
+    ap.add_argument("--init", help="start from this policy zip instead of a fresh network (fine-tuning)")
     a = ap.parse_args()
 
     import torch
@@ -52,11 +56,15 @@ def main():
     out = os.path.join(HERE, "runs", a.name or a.model)
     os.makedirs(out, exist_ok=True)
 
-    venv = SubprocVecEnv([make_env(a.model, a.seed + i) for i in range(a.envs)], start_method="fork")
-    eval_env = DummyVecEnv([make_env(a.model, 10_000 + a.seed)])
-    agent = SAC("MlpPolicy", venv, learning_rate=3e-4, buffer_size=300_000, batch_size=256,
-                gamma=0.98, tau=0.005, train_freq=1, gradient_steps=max(1, round(a.utd * a.envs)), learning_starts=3_000,
-                policy_kwargs=dict(net_arch=[256, 256]), seed=a.seed, device="cpu", verbose=0)
+    play = True if a.loose_wheels else None
+    venv = SubprocVecEnv([make_env(a.model, a.seed + i, play, a.randomize) for i in range(a.envs)], start_method="fork")
+    eval_env = DummyVecEnv([make_env(a.model, 10_000 + a.seed, play, a.randomize)])
+    kw = dict(learning_rate=3e-4, buffer_size=300_000, batch_size=256, gamma=0.98, tau=0.005, train_freq=1,
+              gradient_steps=max(1, round(a.utd * a.envs)), learning_starts=3_000, seed=a.seed, device="cpu", verbose=0)
+    if a.init:
+        agent = SAC.load(a.init, env=venv, **kw)
+    else:
+        agent = SAC("MlpPolicy", venv, policy_kwargs=dict(net_arch=[256, 256]), **kw)
     agent.set_logger(configure(out, ["csv", "stdout"]))
     cb = EvalCallback(eval_env, n_eval_episodes=20, eval_freq=max(1, 10_000 // a.envs),
                       best_model_save_path=out, log_path=out, deterministic=True, verbose=1)

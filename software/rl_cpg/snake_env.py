@@ -40,14 +40,28 @@ GOAL_RADIUS = 0.15       # m
 PROGRESS_SCALE = 10.0    # reward per metre of progress = 10
 SUCCESS_BONUS = 10.0
 SMOOTH_PENALTY = 0.05    # x |a_t - a_{t-1}|^2
+# Per-episode ranges when randomize=True with loose wheels (the bare-M2-screw build):
+PLAY_RANDOM = {"tilt_deg": (3.0, 20.0), "axial_mm": (0.2, 2.0), "pin_mu": (0.15, 0.5)}
 
 
 class SnakeGoalEnv(gym.Env):
     metadata = {"render_modes": ["rgb_array"], "render_fps": 30}
 
-    def __init__(self, model="vh9_bare", render_mode=None):
+    def __init__(self, model="vh9_bare", render_mode=None, wheel_play=None, randomize=False):
+        """wheel_play: None = ideal wheels; True or a dict = loose wheels on a bare screw (see
+        run_gait.WHEEL_PLAY). randomize: with loose wheels, draw tilt, axial float and screw friction
+        from PLAY_RANDOM at every reset, so the policy cannot rely on one exact amount of play."""
         self.model_name = model
-        self.m = R.load(model)
+        self.m = R.load(model, wheel_play=wheel_play)
+        self.randomize = bool(randomize and wheel_play)
+        if wheel_play:
+            p = {**R.WHEEL_PLAY, **(wheel_play if isinstance(wheel_play, dict) else {})}
+            jn = [self.m.joint(j).name for j in range(self.m.njnt)]
+            self._tilt_j = [j for j, n in enumerate(jn) if n.endswith(("_toe", "_camber"))]
+            self._axial_j = [j for j, n in enumerate(jn) if n.endswith("_axial")]
+            wheel_dofs = [self.m.jnt_dofadr[j] for j, n in enumerate(jn) if "_wheel_" in n]
+            self._fric_dofs, self._fric0 = wheel_dofs, self.m.dof_frictionloss[wheel_dofs] / p["pin_mu"]
+        self.play = None
         self.d = mujoco.MjData(self.m)
         self.layout, _ = R.joint_layout(self.m)
         self.n = len(self.layout)
@@ -99,6 +113,13 @@ class SnakeGoalEnv(gym.Env):
     # ------------------------------------------------------------ gym API
     def reset(self, seed=None, options=None):
         super().reset(seed=seed)
+        if self.randomize:
+            r = {k: self.np_random.uniform(*v) for k, v in PLAY_RANDOM.items()}
+            t, ax = np.radians(r["tilt_deg"]), r["axial_mm"] * 1e-3
+            self.m.jnt_range[self._tilt_j] = [-t, t]
+            self.m.jnt_range[self._axial_j] = [-ax, 0.0]
+            self.m.dof_frictionloss[self._fric_dofs] = self._fric0 * r["pin_mu"]
+            self.play = r
         mujoco.mj_resetData(self.m, self.d)
         mujoco.mj_forward(self.m, self.d)
         self.cpg = CPG(self.layout)                                  # default gait, amplitude ramps from 0

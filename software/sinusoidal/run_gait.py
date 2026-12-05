@@ -22,7 +22,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DESCRIPTION = os.path.normpath(os.path.join(HERE, "..", "..", "hardware", "description"))
-MODELS = ("vh9_full", "vh9_bare", "vh17_full", "vh17_bare")
+MODELS = ("vh9_full", "vh9_bare", "vh8_full", "vh8_bare", "vh17_full", "vh17_bare")
 
 
 # ---------------------------------------------------------------- gait
@@ -50,9 +50,72 @@ class SerpenoidGait:
 
 
 # ---------------------------------------------------------------- simulation
-def load(model_name, cone="elliptic", impratio=10.0):
+# Wheel on a bare M2 screw (no bearing): Ø5.25 mm bore on a Ø2 mm screw, 5 mm wide, held only
+# by the rib tab on its outer side. Values are the measured / guessed defaults for load(wheel_play=True).
+WHEEL_PLAY = dict(
+    radial_mm=1.6,      # (bore - screw) / 2: the loaded screw rests in the bottom of the bore
+    axial_mm=1.0,       # float along the screw, inwards from the tab (outer stop = the tab)
+    tilt_deg=15.0,      # toe (yaw) and camber stops of the wobbling wheel
+    pin_mu=0.3,         # PLA on steel: friction of the bore on the screw (spin, slide and tilt)
+)
+WHEEL_PLAY_JOINTS = ("swing", "axial", "toe", "camber")
+STEP_DT = 0.002     # model timestep (description <option timestep>)
+
+
+def _loose_wheel_spec(path, p):
+    """Replace every rigid wheel hinge with: swing about the screw (radial clearance), axial slide,
+    toe and camber tilt (with stops), then the spin hinge. Joint frictions use pin_mu x the static
+    load per wheel, so a bare screw also adds bushing drag to the spin."""
     import mujoco
-    m = mujoco.MjModel.from_xml_path(os.path.join(DESCRIPTION, f"snake_{model_name}.xml"))
+    spec = mujoco.MjSpec.from_file(path)
+    m0 = spec.compile()
+    wheels = [b for b in spec.bodies if "_wheel_" in b.name]
+    n_load = m0.body_subtreemass[1] * 9.81 / len(wheels)            # N per wheel, snake lying flat
+    c, ax, tl = p["radial_mm"] * 1e-3, p["axial_mm"] * 1e-3, np.radians(p["tilt_deg"])
+    f_pin = p["pin_mu"] * n_load
+    for b in wheels:
+        spin = b.joints[0]
+        armature, damping = spin.armature, float(np.atleast_1d(spin.damping)[0])
+        out = 1.0 if b.pos[1] > 0 else -1.0                         # +y wheel (L) is outward along +y
+        spec.delete(spin)
+        b.pos = [b.pos[0], b.pos[1], b.pos[2] + c]                   # wheel centre sits c above the screw
+
+        def add(suffix, jtype, axis, pos=(0, 0, 0), rng=None, fric=0.0, arm=armature, damp=0.0):
+            # frictionloss and damping are always set: joints made here get no "wheel" class, and the
+            # model's main default (servo frictionloss) would otherwise brake the wheels.
+            j = b.add_joint(name=f"{b.name}{suffix}", type=jtype, axis=list(axis), pos=list(pos),
+                            armature=arm, damping=[damp, 0, 0], frictionloss=fric)
+            if rng is not None:
+                # Stops must be near-hard: MuJoCo's default limit softness is relative to the
+                # (tiny, ~1 g) wheel inertia, which lets body loads push the wheel far past its stop.
+                j.limited, j.range = mujoco.mjtLimited.mjLIMITED_TRUE, list(rng)
+                j.solref_limit, j.solimp_limit = [2 * STEP_DT, 1.0], [0.99, 0.999, 1e-4, 0.5, 2]
+            return j
+        H, S = mujoco.mjtJoint.mjJNT_HINGE, mujoco.mjtJoint.mjJNT_SLIDE
+        # a clearance of 0 leaves that joint out, so all-zero play is the ideal wheel again
+        if c > 0:
+            add("_swing", H, (0, 1, 0), pos=(0, 0, -c), fric=f_pin * 1.0e-3)        # wheel rocks fore/aft on the screw
+        if ax > 0:
+            add("_axial", S, (0, out, 0), rng=(-ax, 0.0), fric=f_pin, arm=1e-4)     # negative = inwards
+        if tl > 0:
+            add("_toe", H, (0, 0, 1), rng=(-tl, tl), fric=f_pin * 2.6e-3)
+            add("_camber", H, (1, 0, 0), rng=(-tl, tl), fric=f_pin * 2.6e-3)
+        # spin keeps the description's damping (its rolling drag); the swing hinge gets none, since a
+        # second damper in series with it would halve that drag.
+        add("", H, (0, 1, 0), fric=f_pin * 1.0e-3, damp=damping)                      # spin, original name
+    return spec
+
+
+def load(model_name, cone="elliptic", impratio=10.0, wheel_play=None):
+    """wheel_play: None/False = ideal wheels (as in the description); True = WHEEL_PLAY defaults;
+    dict = WHEEL_PLAY overrides, e.g. {"tilt_deg": 25}."""
+    import mujoco
+    path = os.path.join(DESCRIPTION, f"snake_{model_name}.xml")
+    if wheel_play:
+        p = {**WHEEL_PLAY, **(wheel_play if isinstance(wheel_play, dict) else {})}
+        m = _loose_wheel_spec(path, p).compile()
+    else:
+        m = mujoco.MjModel.from_xml_path(path)
     if cone == "elliptic":
         # Elliptic friction cones + high impratio: wheels resist sideways slip much more
         # faithfully than the default pyramidal cone (which lets contacts creep).
@@ -181,9 +244,10 @@ def main():
     ap.add_argument("--video", help="write an mp4 of the run (needs MUJOCO_GL=egl when headless)")
     ap.add_argument("--plot", help="write a png: centre-of-mass path + joint tracking")
     ap.add_argument("--viewer", action="store_true", help="open the interactive MuJoCo viewer instead")
+    ap.add_argument("--loose-wheels", action="store_true", help="wheels on a bare M2 screw (WHEEL_PLAY), not ideal hinges")
     a = ap.parse_args()
 
-    m = load(a.model, a.cone)
+    m = load(a.model, a.cone, wheel_play=a.loose_wheels)
     layout, names = joint_layout(m)
     gait = SerpenoidGait(layout, a.amp, a.freq, a.phase, a.bias, a.lift, -1 if a.backward else 1)
     if a.viewer:

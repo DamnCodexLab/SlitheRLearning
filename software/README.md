@@ -168,6 +168,37 @@ More on the sliding:
 
 These are the usual gaps between simulation and reality. The plan for them is to measure masses and friction, then randomise the remaining unknowns during RL training.
 
+### Loose wheels (wheel straight on an M2 screw)
+
+The description treats each wheel as an ideal hinge: it spins about its axle and nothing else. The current build pushes the wheel straight onto an M2 screw. The wheel bore is Ø5.25 mm, made for two MR52 bearings (5 × 2 × 2.5 mm), and the screw is Ø2 mm, so the wheel wobbles. `--loose-wheels` (or `load(..., wheel_play=True)`) replaces each wheel hinge with this chain:
+
+| Joint | Models | Default (`run_gait.WHEEL_PLAY`) |
+|---|---|---|
+| `_swing` | the screw resting in the bottom of the bore, wheel rocking fore/aft on it | radial clearance 1.6 mm |
+| `_axial` | float along the screw, inwards from the rib tab | 1.0 mm |
+| `_toe`, `_camber` | wheel wobble about the vertical and the long axis, with stops | ±15° |
+| spin | rolling, plus bore-on-screw friction | μ 0.3 × load per wheel |
+
+The stops are near-hard. MuJoCo's default limit softness scales with the 1 g wheel's tiny inertia, which otherwise let the body push wheels 2× past their stops. With every clearance set to 0, the model reproduces the ideal wheels exactly. The model files in `hardware/description/` are unchanged; the joints are added at load time with `MjSpec`.
+
+Effect on vh9_bare's forward speed (10 s, mm/s):
+
+| Wheels | Default gait (A 30°, 0.5 Hz) | Fast gait (A 42°, 0.95 Hz, the RL policy's choice) |
+|---|---|---|
+| Ideal hinge | 165 | 299 |
+| **Loose, defaults** | **78** | **196** |
+| Screw friction only | 133 | 279 |
+| Radial clearance only | 179 | 302 |
+| Axial float only | 174 | 283 |
+| Tilt ±15° only | 155 | 279 |
+| Loose, tilt ±5° | 103 | 199 |
+
+No single effect matters much alone. Together they halve the default gait's speed and cut the fast gait's by a third. Treat the numbers as a trend: the clearances are measured from the CAD, but the tilt stops and screw friction are estimates. Fitting MR52ZZ bearings plus a washer on the open side should bring the real robot back towards the ideal-hinge row.
+
+```bash
+python software/sinusoidal/run_gait.py --model vh9_bare --loose-wheels --viewer
+```
+
 ## 4. MuJoCo version and physics settings
 
 We use MuJoCo **4.0.1** (Nov 11 2026), the newest release. 4.0.1 fixes a 4.0.0 bug that could make the Newton solver converge slowly or diverge.
@@ -326,6 +357,16 @@ The early collapse and recovery is normal for SAC. `best_model.zip` keeps the be
 **Limits:**
 - **Goal positions:** the policy is told where the goal is. A real robot would need localisation for that, such as an overhead camera or odometry.
 - **No randomisation:** friction, masses and servo behaviour are fixed at the model's estimates. Randomising them in training is the next step toward running on the real robot.
+
+**Loose wheels (bare M2 screw, see section 3):** `train_sac.py --loose-wheels --randomize` trains with a new tilt stop (3–20°), axial float (0.2–2 mm) and screw friction (μ 0.15–0.5) every episode. That run took 150k steps in 132 min and kept 100% evaluation success from 40k steps on. It is saved as `results/sac_vh9_bare_loose.zip`, with `eval_vh9_bare_loose.{png,mp4}`. Both policies, 48 goals each:
+
+| Wheels | Ideal-wheel policy | Loose-wheel policy |
+|---|---|---|
+| Ideal | 48/48, 5.5 s | 48/48, 5.6 s |
+| Loose (±15°, 1 mm) | 48/48, 7.9 s | 48/48, 7.5 s |
+| Very loose (±25°, 2 mm) | 48/48, 10.6 s | 48/48, 10.0 s |
+
+Steering with the CPG bias works with wobbly wheels too, and the ideal-wheel policy already copes. Training on loose wheels gains only about 5% in speed. It settled on a longer body wave (φ about 52° instead of 46°) and slightly larger amplitude. The play costs speed, not success; fixing the wheels (bearings) is worth more than retraining.
 
 **Moving to vh17:** pass `--model vh17_bare` to both scripts. The environment adapts to any layout, with 49 observations for 17 joints. Expect roughly twice the training time, because vh17 simulates about half as fast.
 
