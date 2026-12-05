@@ -65,7 +65,8 @@ Units in the mechanical scripts are millimetres in the CAD frame: x along the bo
 | `make_rib_H.py` | `files/new_body_rib.stl` | `files/body_rib_H.stl` | Rib for H (pitch) modules: the arch becomes an oval loop with no wheel tabs, a wire collector is added underneath, and there's a blind M3 IR mount on each side. |
 | `make_coupler_new.py` | `files/body_coupler.stl` | `files/body_coupler_new.stl` | Original coupler with its mounting block redone for the new rib's 4-hole leg. |
 | `make_caboose_new.py` | `files/caboose.stl` | `files/caboose_new.stl` | Original caboose with its front leg re-drilled for the new coupler. |
-| `make_print_plate.py` | `body_rib_V`, `body_rib_H`, `body_coupler_new`, `body_rib_wire_guide`, `wheel` | `print.stl`, `print.3mf` | Lays out one V module + one H module on a 220 × 220 mm bed. The 3MF keeps each part as its own object. |
+| `make_wheel_new.py` | `files/wheel_new_fusion.stl` (exported from the Fusion design `slitherbot_wheel_new`) | `files/wheel_new.stl` | Wheel used by every VH script: Ø15 × 5 mm, Ø4 mm bore, and a Ø6 × 2 mm deep recess. The dimensions are user parameters in the Fusion design. The script moves the export onto the wheel axle, with the recess on the face away from the rib tab (`RECESS_FACE`). The original `wheel.stl` has a Ø5.25 mm bore for two MR52 bearings. |
+| `make_print_plate.py` | `body_rib_V`, `body_rib_H`, `body_coupler_new`, `body_rib_wire_guide`, `wheel_new` | `print.stl`, `print.3mf` | Lays out one V module + one H module on a 220 × 220 mm bed. The 3MF keeps each part as its own object. |
 
 ### Assembly, checks and exports (`mechanical/pla-mg90s-morphism/`)
 
@@ -102,8 +103,9 @@ flowchart TD
     src --> ribH[make_rib_H.py] --> H["files/body_rib_H.stl"]
     src --> cpl[make_coupler_new.py] --> C["files/body_coupler_new.stl"]
     src --> cab[make_caboose_new.py] --> K["files/caboose_new.stl"]
-    parts["V, H, coupler_new, caboose_new<br/>+ unchanged parts in files/"]
-    V & H & C & K --> parts
+    fw["Fusion: slitherbot_wheel_new<br/>-> files/wheel_new_fusion.stl"] --> whl[make_wheel_new.py] --> WH["files/wheel_new.stl"]
+    parts["V, H, coupler_new, caboose_new, wheel_new<br/>+ unchanged parts in files/"]
+    V & H & C & K & WH --> parts
     parts --> plate[make_print_plate.py] --> P["print.stl / print.3mf"]
     parts --> ana[analyze_vh.py] --> J["vh_validation.json"]
     parts --> view[export_viewer_data.py] --> W["viewer/snake_data.js"]
@@ -115,7 +117,7 @@ flowchart TD
 
 As a checklist:
 
-1. **Parts.** Edit a source STL in `files/`, or a script's constants. Then run the matching generator: `make_rib_V.py`, `make_rib_H.py`, `make_coupler_new.py` or `make_caboose_new.py`.
+1. **Parts.** Edit a source STL in `files/`, or a script's constants. Then run the matching generator: `make_rib_V.py`, `make_rib_H.py`, `make_coupler_new.py`, `make_caboose_new.py` or `make_wheel_new.py`.
 2. **Check.** Run `analyze_vh.py` and confirm it still reports 0 collisions.
 3. **Exports.** Run each of these; they don't depend on each other:
    - `make_print_plate.py`, for printing

@@ -54,7 +54,7 @@ def build_scene(layout=DEFAULT_LAYOUT, thetas=None):
     from export_viewer_data import HEAD_T
     thetas = np.zeros(len(layout)) if thetas is None else np.asarray(thetas)
     rib, ribH, cpl = A.load("body_rib_V"), A.load("body_rib_H"), A.load("body_coupler_new")
-    guide, wheel = A.load("body_rib_wire_guide"), A.load("wheel")
+    guide, wheel = A.load("body_rib_wire_guide"), A.load("wheel_new")
     servo, horn = A.mg90s()
     wc = wheel.bounds.mean(0)
     wr = wheel.copy(); wr.apply_translation([AXIS_PT[0] - wc[0], 0, 0])

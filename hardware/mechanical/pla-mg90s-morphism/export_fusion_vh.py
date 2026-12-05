@@ -22,8 +22,9 @@ OUT = os.path.join(HERE, "assembly", "parts_vh")
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    wheel = A.load("wheel"); wc = wheel.bounds.mean(0)
-    wheel = wheel.simplify_quadric_decimation(face_count=900)
+    wheel = A.load("wheel_new"); wc = wheel.bounds.mean(0)
+    if len(wheel.faces) > 900:
+        wheel = wheel.simplify_quadric_decimation(face_count=900)
     wr = wheel.copy(); wr.apply_translation([S.AXIS_PT[0] - wc[0], 0, 0])
     wl = wr.copy(); wl.apply_transform(np.diag([1, 1, -1, 1]))
     servo, horn = (trimesh.boolean.union(m.split(only_watertight=False), engine="manifold") for m in A.mg90s())
