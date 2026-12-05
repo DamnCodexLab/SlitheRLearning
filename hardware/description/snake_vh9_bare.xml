@@ -47,13 +47,13 @@
         <site name="m01_ir_L" pos="0 0.0332 0.029" quat="0 0 0.707107 0.707107" size="0.002" rgba="1 0 0 1"/>
         <body name="m01_wheel_L" pos="0 0.0165 -0.015" quat="1 0 0 0">
           <joint name="m01_wheel_L" class="wheel" axis="0 1 0"/>
-          <inertial pos="3.89933e-07 1.14745e-07 -2.87797e-07" mass="0.000949904" fullinertia="1.70415e-08 3.01884e-08 1.70413e-08 -1.05748e-13 1.97193e-13 -1.50081e-12"/>
+          <inertial pos="2.76441e-09 5.96747e-05 -2.75699e-11" mass="0.000978308" fullinertia="1.71999e-08 3.03695e-08 1.71999e-08 6.97066e-17 -1.279e-21 -2.77156e-17"/>
           <geom class="visual" mesh="wheel_L" pos="-0.0052 -0.0165 0.015" quat="0.707107 0.707107 -0 -0"/>
           <geom class="collision" type="cylinder" size="0.0075 0.0025" pos="0 0 0" quat="0.707107 0.707107 0 0"/>
         </body>
         <body name="m01_wheel_R" pos="0 -0.0165 -0.015" quat="1 0 0 0">
           <joint name="m01_wheel_R" class="wheel" axis="0 1 0"/>
-          <inertial pos="3.89933e-07 -1.14745e-07 -2.87797e-07" mass="0.000949904" fullinertia="1.70415e-08 3.01884e-08 1.70413e-08 1.05748e-13 1.97193e-13 1.50081e-12"/>
+          <inertial pos="2.76441e-09 -5.96747e-05 -2.75699e-11" mass="0.000978308" fullinertia="1.71999e-08 3.03695e-08 1.71999e-08 -6.97066e-17 -1.27903e-21 2.77156e-17"/>
           <geom class="visual" mesh="wheel_R" pos="-0.0052 0.0165 0.015" quat="0.707107 0.707107 -0 -0"/>
           <geom class="collision" type="cylinder" size="0.0075 0.0025" pos="0 0 0" quat="0.707107 0.707107 0 0"/>
         </body>
@@ -88,13 +88,13 @@
             <site name="m03_ir_L" pos="0 0.0332 0.029" quat="0 0 0.707107 0.707107" size="0.002" rgba="1 0 0 1"/>
             <body name="m03_wheel_L" pos="0 0.0165 -0.015" quat="1 0 0 0">
               <joint name="m03_wheel_L" class="wheel" axis="0 1 0"/>
-              <inertial pos="3.89933e-07 1.14745e-07 -2.87797e-07" mass="0.000949904" fullinertia="1.70415e-08 3.01884e-08 1.70413e-08 -1.05748e-13 1.97193e-13 -1.50081e-12"/>
+              <inertial pos="2.76441e-09 5.96747e-05 -2.75699e-11" mass="0.000978308" fullinertia="1.71999e-08 3.03695e-08 1.71999e-08 6.97066e-17 -1.27876e-21 -2.77156e-17"/>
               <geom class="visual" mesh="wheel_L" pos="-0.0052 -0.0165 0.015" quat="0.707107 0.707107 -0 -0"/>
               <geom class="collision" type="cylinder" size="0.0075 0.0025" pos="0 0 0" quat="0.707107 0.707107 0 0"/>
             </body>
             <body name="m03_wheel_R" pos="0 -0.0165 -0.015" quat="1 0 0 0">
               <joint name="m03_wheel_R" class="wheel" axis="0 1 0"/>
-              <inertial pos="3.89933e-07 -1.14745e-07 -2.87797e-07" mass="0.000949904" fullinertia="1.70415e-08 3.01884e-08 1.70413e-08 1.05748e-13 1.97193e-13 1.50081e-12"/>
+              <inertial pos="2.76441e-09 -5.96747e-05 -2.75699e-11" mass="0.000978308" fullinertia="1.71999e-08 3.03695e-08 1.71999e-08 -6.97066e-17 -1.2789e-21 2.77156e-17"/>
               <geom class="visual" mesh="wheel_R" pos="-0.0052 0.0165 0.015" quat="0.707107 0.707107 -0 -0"/>
               <geom class="collision" type="cylinder" size="0.0075 0.0025" pos="0 0 0" quat="0.707107 0.707107 0 0"/>
             </body>
@@ -129,13 +129,13 @@
                 <site name="m05_ir_L" pos="0 0.0332 0.029" quat="0 0 0.707107 0.707107" size="0.002" rgba="1 0 0 1"/>
                 <body name="m05_wheel_L" pos="0 0.0165 -0.015" quat="1 0 0 0">
                   <joint name="m05_wheel_L" class="wheel" axis="0 1 0"/>
-                  <inertial pos="3.89933e-07 1.14745e-07 -2.87797e-07" mass="0.000949904" fullinertia="1.70415e-08 3.01884e-08 1.70413e-08 -1.05748e-13 1.97193e-13 -1.50081e-12"/>
+                  <inertial pos="2.76441e-09 5.96747e-05 -2.75699e-11" mass="0.000978308" fullinertia="1.71999e-08 3.03695e-08 1.71999e-08 6.97066e-17 -1.279e-21 -2.77156e-17"/>
                   <geom class="visual" mesh="wheel_L" pos="-0.0052 -0.0165 0.015" quat="0.707107 0.707107 -0 -0"/>
                   <geom class="collision" type="cylinder" size="0.0075 0.0025" pos="0 0 0" quat="0.707107 0.707107 0 0"/>
                 </body>
                 <body name="m05_wheel_R" pos="0 -0.0165 -0.015" quat="1 0 0 0">
                   <joint name="m05_wheel_R" class="wheel" axis="0 1 0"/>
-                  <inertial pos="3.89933e-07 -1.14745e-07 -2.87797e-07" mass="0.000949904" fullinertia="1.70415e-08 3.01884e-08 1.70413e-08 1.05748e-13 1.97193e-13 1.50081e-12"/>
+                  <inertial pos="2.76441e-09 -5.96747e-05 -2.75699e-11" mass="0.000978308" fullinertia="1.71999e-08 3.03695e-08 1.71999e-08 -6.97066e-17 -1.27913e-21 2.77156e-17"/>
                   <geom class="visual" mesh="wheel_R" pos="-0.0052 0.0165 0.015" quat="0.707107 0.707107 -0 -0"/>
                   <geom class="collision" type="cylinder" size="0.0075 0.0025" pos="0 0 0" quat="0.707107 0.707107 0 0"/>
                 </body>
@@ -170,13 +170,13 @@
                     <site name="m07_ir_L" pos="0 0.0332 0.029" quat="0 0 0.707107 0.707107" size="0.002" rgba="1 0 0 1"/>
                     <body name="m07_wheel_L" pos="0 0.0165 -0.015" quat="1 0 0 0">
                       <joint name="m07_wheel_L" class="wheel" axis="0 1 0"/>
-                      <inertial pos="3.89933e-07 1.14745e-07 -2.87797e-07" mass="0.000949904" fullinertia="1.70415e-08 3.01884e-08 1.70413e-08 -1.05748e-13 1.97193e-13 -1.50081e-12"/>
+                      <inertial pos="2.76441e-09 5.96747e-05 -2.75699e-11" mass="0.000978308" fullinertia="1.71999e-08 3.03695e-08 1.71999e-08 6.97066e-17 -1.27906e-21 -2.77156e-17"/>
                       <geom class="visual" mesh="wheel_L" pos="-0.0052 -0.0165 0.015" quat="0.707107 0.707107 -0 -0"/>
                       <geom class="collision" type="cylinder" size="0.0075 0.0025" pos="0 0 0" quat="0.707107 0.707107 0 0"/>
                     </body>
                     <body name="m07_wheel_R" pos="0 -0.0165 -0.015" quat="1 0 0 0">
                       <joint name="m07_wheel_R" class="wheel" axis="0 1 0"/>
-                      <inertial pos="3.89933e-07 -1.14745e-07 -2.87797e-07" mass="0.000949904" fullinertia="1.70415e-08 3.01884e-08 1.70413e-08 1.05748e-13 1.97193e-13 1.50081e-12"/>
+                      <inertial pos="2.76441e-09 -5.96747e-05 -2.75699e-11" mass="0.000978308" fullinertia="1.71999e-08 3.03695e-08 1.71999e-08 -6.97066e-17 -1.27906e-21 2.77156e-17"/>
                       <geom class="visual" mesh="wheel_R" pos="-0.0052 0.0165 0.015" quat="0.707107 0.707107 -0 -0"/>
                       <geom class="collision" type="cylinder" size="0.0075 0.0025" pos="0 0 0" quat="0.707107 0.707107 0 0"/>
                     </body>
@@ -208,13 +208,13 @@
                         <site name="m09_ir_L" pos="0 0.0332 0.029" quat="0 0 0.707107 0.707107" size="0.002" rgba="1 0 0 1"/>
                         <body name="m09_wheel_L" pos="0 0.0165 -0.015" quat="1 0 0 0">
                           <joint name="m09_wheel_L" class="wheel" axis="0 1 0"/>
-                          <inertial pos="3.89933e-07 1.14745e-07 -2.87797e-07" mass="0.000949904" fullinertia="1.70415e-08 3.01884e-08 1.70413e-08 -1.05748e-13 1.97193e-13 -1.50081e-12"/>
+                          <inertial pos="2.76441e-09 5.96747e-05 -2.75699e-11" mass="0.000978308" fullinertia="1.71999e-08 3.03695e-08 1.71999e-08 6.97066e-17 -1.27906e-21 -2.77156e-17"/>
                           <geom class="visual" mesh="wheel_L" pos="-0.0052 -0.0165 0.015" quat="0.707107 0.707107 -0 -0"/>
                           <geom class="collision" type="cylinder" size="0.0075 0.0025" pos="0 0 0" quat="0.707107 0.707107 0 0"/>
                         </body>
                         <body name="m09_wheel_R" pos="0 -0.0165 -0.015" quat="1 0 0 0">
                           <joint name="m09_wheel_R" class="wheel" axis="0 1 0"/>
-                          <inertial pos="3.89933e-07 -1.14745e-07 -2.87797e-07" mass="0.000949904" fullinertia="1.70415e-08 3.01884e-08 1.70413e-08 1.05748e-13 1.97193e-13 1.50081e-12"/>
+                          <inertial pos="2.76441e-09 -5.96747e-05 -2.75699e-11" mass="0.000978308" fullinertia="1.71999e-08 3.03695e-08 1.71999e-08 -6.97066e-17 -1.27906e-21 2.77156e-17"/>
                           <geom class="visual" mesh="wheel_R" pos="-0.0052 0.0165 0.015" quat="0.707107 0.707107 -0 -0"/>
                           <geom class="collision" type="cylinder" size="0.0075 0.0025" pos="0 0 0" quat="0.707107 0.707107 0 0"/>
                         </body>

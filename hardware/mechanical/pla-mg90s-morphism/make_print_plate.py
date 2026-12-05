@@ -2,7 +2,7 @@
 Build plate for one V module + one H module:  print.stl (one file) and print.3mf (same plate,
 each part a separate object so the slicer can give them their own settings).
 
-  V module : body_coupler_new, body_rib_V, body_rib_wire_guide, wheel x2
+  V module : body_coupler_new, body_rib_V, body_rib_wire_guide, wheel_new x2
   H module : body_coupler_new, body_rib_H
 
 Each part is turned onto the face that gives the least unsupported overhang (faces steeper
@@ -24,8 +24,8 @@ PLATE = [  # (label, file)
     ("V coupler", "body_coupler_new"),
     ("V rib (IR mounts)", "body_rib_V"),
     ("V wire guide", "body_rib_wire_guide"),
-    ("V wheel 1", "wheel"),
-    ("V wheel 2", "wheel"),
+    ("V wheel 1", "wheel_new"),
+    ("V wheel 2", "wheel_new"),
     ("H coupler", "body_coupler_new"),
     ("H rib (oval, IR mounts)", "body_rib_H"),
 ]

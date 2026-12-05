@@ -21,12 +21,12 @@
     <visual><origin xyz="0 0.0254 0.0165" rpy="1.5708 -0 1.5708"/><geometry><box size="0.0016 0.032 0.014"/></geometry></visual>
   </link>
   <link name="m01_wheel_L">
-    <inertial><origin xyz="3.89933e-07 1.14745e-07 -2.87797e-07" rpy="0 0 0"/><mass value="0.000949904"/><inertia ixx="1.70415e-08" ixy="-1.05748e-13" ixz="1.97193e-13" iyy="3.01884e-08" iyz="-1.50081e-12" izz="1.70413e-08"/></inertial>
+    <inertial><origin xyz="2.76441e-09 5.96747e-05 -2.75699e-11" rpy="0 0 0"/><mass value="0.000978308"/><inertia ixx="1.71999e-08" ixy="6.97066e-17" ixz="-1.279e-21" iyy="3.03695e-08" iyz="-2.77156e-17" izz="1.71999e-08"/></inertial>
     <visual><origin xyz="-0.0052 -0.0165 0.015" rpy="1.5708 -0 0"/><geometry><mesh filename="meshes/wheel_L.stl"/></geometry></visual>
     <collision><origin xyz="0 0 0" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.0075" length="0.005"/></geometry></collision>
   </link>
   <link name="m01_wheel_R">
-    <inertial><origin xyz="3.89933e-07 -1.14745e-07 -2.87797e-07" rpy="0 0 0"/><mass value="0.000949904"/><inertia ixx="1.70415e-08" ixy="1.05748e-13" ixz="1.97193e-13" iyy="3.01884e-08" iyz="1.50081e-12" izz="1.70413e-08"/></inertial>
+    <inertial><origin xyz="2.76441e-09 -5.96747e-05 -2.75699e-11" rpy="0 0 0"/><mass value="0.000978308"/><inertia ixx="1.71999e-08" ixy="-6.97066e-17" ixz="-1.27903e-21" iyy="3.03695e-08" iyz="2.77156e-17" izz="1.71999e-08"/></inertial>
     <visual><origin xyz="-0.0052 0.0165 0.015" rpy="1.5708 -0 0"/><geometry><mesh filename="meshes/wheel_R.stl"/></geometry></visual>
     <collision><origin xyz="0 0 0" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.0075" length="0.005"/></geometry></collision>
   </link>
@@ -56,12 +56,12 @@
     <visual><origin xyz="0 0.0254 0.0165" rpy="1.5708 -0 1.5708"/><geometry><box size="0.0016 0.032 0.014"/></geometry></visual>
   </link>
   <link name="m03_wheel_L">
-    <inertial><origin xyz="3.89933e-07 1.14745e-07 -2.87797e-07" rpy="0 0 0"/><mass value="0.000949904"/><inertia ixx="1.70415e-08" ixy="-1.05748e-13" ixz="1.97193e-13" iyy="3.01884e-08" iyz="-1.50081e-12" izz="1.70413e-08"/></inertial>
+    <inertial><origin xyz="2.76441e-09 5.96747e-05 -2.75699e-11" rpy="0 0 0"/><mass value="0.000978308"/><inertia ixx="1.71999e-08" ixy="6.97066e-17" ixz="-1.27876e-21" iyy="3.03695e-08" iyz="-2.77156e-17" izz="1.71999e-08"/></inertial>
     <visual><origin xyz="-0.0052 -0.0165 0.015" rpy="1.5708 -0 0"/><geometry><mesh filename="meshes/wheel_L.stl"/></geometry></visual>
     <collision><origin xyz="0 0 0" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.0075" length="0.005"/></geometry></collision>
   </link>
   <link name="m03_wheel_R">
-    <inertial><origin xyz="3.89933e-07 -1.14745e-07 -2.87797e-07" rpy="0 0 0"/><mass value="0.000949904"/><inertia ixx="1.70415e-08" ixy="1.05748e-13" ixz="1.97193e-13" iyy="3.01884e-08" iyz="1.50081e-12" izz="1.70413e-08"/></inertial>
+    <inertial><origin xyz="2.76441e-09 -5.96747e-05 -2.75699e-11" rpy="0 0 0"/><mass value="0.000978308"/><inertia ixx="1.71999e-08" ixy="-6.97066e-17" ixz="-1.2789e-21" iyy="3.03695e-08" iyz="2.77156e-17" izz="1.71999e-08"/></inertial>
     <visual><origin xyz="-0.0052 0.0165 0.015" rpy="1.5708 -0 0"/><geometry><mesh filename="meshes/wheel_R.stl"/></geometry></visual>
     <collision><origin xyz="0 0 0" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.0075" length="0.005"/></geometry></collision>
   </link>
@@ -91,12 +91,12 @@
     <visual><origin xyz="0 0.0254 0.0165" rpy="1.5708 -0 1.5708"/><geometry><box size="0.0016 0.032 0.014"/></geometry></visual>
   </link>
   <link name="m05_wheel_L">
-    <inertial><origin xyz="3.89933e-07 1.14745e-07 -2.87797e-07" rpy="0 0 0"/><mass value="0.000949904"/><inertia ixx="1.70415e-08" ixy="-1.05748e-13" ixz="1.97193e-13" iyy="3.01884e-08" iyz="-1.50081e-12" izz="1.70413e-08"/></inertial>
+    <inertial><origin xyz="2.76441e-09 5.96747e-05 -2.75699e-11" rpy="0 0 0"/><mass value="0.000978308"/><inertia ixx="1.71999e-08" ixy="6.97066e-17" ixz="-1.279e-21" iyy="3.03695e-08" iyz="-2.77156e-17" izz="1.71999e-08"/></inertial>
     <visual><origin xyz="-0.0052 -0.0165 0.015" rpy="1.5708 -0 0"/><geometry><mesh filename="meshes/wheel_L.stl"/></geometry></visual>
     <collision><origin xyz="0 0 0" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.0075" length="0.005"/></geometry></collision>
   </link>
   <link name="m05_wheel_R">
-    <inertial><origin xyz="3.89933e-07 -1.14745e-07 -2.87797e-07" rpy="0 0 0"/><mass value="0.000949904"/><inertia ixx="1.70415e-08" ixy="1.05748e-13" ixz="1.97193e-13" iyy="3.01884e-08" iyz="1.50081e-12" izz="1.70413e-08"/></inertial>
+    <inertial><origin xyz="2.76441e-09 -5.96747e-05 -2.75699e-11" rpy="0 0 0"/><mass value="0.000978308"/><inertia ixx="1.71999e-08" ixy="-6.97066e-17" ixz="-1.27913e-21" iyy="3.03695e-08" iyz="2.77156e-17" izz="1.71999e-08"/></inertial>
     <visual><origin xyz="-0.0052 0.0165 0.015" rpy="1.5708 -0 0"/><geometry><mesh filename="meshes/wheel_R.stl"/></geometry></visual>
     <collision><origin xyz="0 0 0" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.0075" length="0.005"/></geometry></collision>
   </link>
@@ -126,12 +126,12 @@
     <visual><origin xyz="0 0.0254 0.0165" rpy="1.5708 -0 1.5708"/><geometry><box size="0.0016 0.032 0.014"/></geometry></visual>
   </link>
   <link name="m07_wheel_L">
-    <inertial><origin xyz="3.89933e-07 1.14745e-07 -2.87797e-07" rpy="0 0 0"/><mass value="0.000949904"/><inertia ixx="1.70415e-08" ixy="-1.05748e-13" ixz="1.97193e-13" iyy="3.01884e-08" iyz="-1.50081e-12" izz="1.70413e-08"/></inertial>
+    <inertial><origin xyz="2.76441e-09 5.96747e-05 -2.75699e-11" rpy="0 0 0"/><mass value="0.000978308"/><inertia ixx="1.71999e-08" ixy="6.97066e-17" ixz="-1.27906e-21" iyy="3.03695e-08" iyz="-2.77156e-17" izz="1.71999e-08"/></inertial>
     <visual><origin xyz="-0.0052 -0.0165 0.015" rpy="1.5708 -0 0"/><geometry><mesh filename="meshes/wheel_L.stl"/></geometry></visual>
     <collision><origin xyz="0 0 0" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.0075" length="0.005"/></geometry></collision>
   </link>
   <link name="m07_wheel_R">
-    <inertial><origin xyz="3.89933e-07 -1.14745e-07 -2.87797e-07" rpy="0 0 0"/><mass value="0.000949904"/><inertia ixx="1.70415e-08" ixy="1.05748e-13" ixz="1.97193e-13" iyy="3.01884e-08" iyz="1.50081e-12" izz="1.70413e-08"/></inertial>
+    <inertial><origin xyz="2.76441e-09 -5.96747e-05 -2.75699e-11" rpy="0 0 0"/><mass value="0.000978308"/><inertia ixx="1.71999e-08" ixy="-6.97066e-17" ixz="-1.27906e-21" iyy="3.03695e-08" iyz="2.77156e-17" izz="1.71999e-08"/></inertial>
     <visual><origin xyz="-0.0052 0.0165 0.015" rpy="1.5708 -0 0"/><geometry><mesh filename="meshes/wheel_R.stl"/></geometry></visual>
     <collision><origin xyz="0 0 0" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.0075" length="0.005"/></geometry></collision>
   </link>
@@ -158,12 +158,12 @@
     <visual><origin xyz="0 0.0254 0.0165" rpy="1.5708 -0 1.5708"/><geometry><box size="0.0016 0.032 0.014"/></geometry></visual>
   </link>
   <link name="m09_wheel_L">
-    <inertial><origin xyz="3.89933e-07 1.14745e-07 -2.87797e-07" rpy="0 0 0"/><mass value="0.000949904"/><inertia ixx="1.70415e-08" ixy="-1.05748e-13" ixz="1.97193e-13" iyy="3.01884e-08" iyz="-1.50081e-12" izz="1.70413e-08"/></inertial>
+    <inertial><origin xyz="2.76441e-09 5.96747e-05 -2.75699e-11" rpy="0 0 0"/><mass value="0.000978308"/><inertia ixx="1.71999e-08" ixy="6.97066e-17" ixz="-1.27906e-21" iyy="3.03695e-08" iyz="-2.77156e-17" izz="1.71999e-08"/></inertial>
     <visual><origin xyz="-0.0052 -0.0165 0.015" rpy="1.5708 -0 0"/><geometry><mesh filename="meshes/wheel_L.stl"/></geometry></visual>
     <collision><origin xyz="0 0 0" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.0075" length="0.005"/></geometry></collision>
   </link>
   <link name="m09_wheel_R">
-    <inertial><origin xyz="3.89933e-07 -1.14745e-07 -2.87797e-07" rpy="0 0 0"/><mass value="0.000949904"/><inertia ixx="1.70415e-08" ixy="1.05748e-13" ixz="1.97193e-13" iyy="3.01884e-08" iyz="1.50081e-12" izz="1.70413e-08"/></inertial>
+    <inertial><origin xyz="2.76441e-09 -5.96747e-05 -2.75699e-11" rpy="0 0 0"/><mass value="0.000978308"/><inertia ixx="1.71999e-08" ixy="-6.97066e-17" ixz="-1.27906e-21" iyy="3.03695e-08" iyz="2.77156e-17" izz="1.71999e-08"/></inertial>
     <visual><origin xyz="-0.0052 0.0165 0.015" rpy="1.5708 -0 0"/><geometry><mesh filename="meshes/wheel_R.stl"/></geometry></visual>
     <collision><origin xyz="0 0 0" rpy="1.5708 -0 0"/><geometry><cylinder radius="0.0075" length="0.005"/></geometry></collision>
   </link>

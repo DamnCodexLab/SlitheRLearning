@@ -51,7 +51,7 @@ def pack(m):
 def main():
     os.makedirs(OUT, exist_ok=True)
     body, horn = A.mg90s()
-    wheel = A.load("wheel")
+    wheel = A.load("wheel_new")
     wheel.apply_translation(-wheel.bounds.mean(0))      # centred on axle, axis = z
     hb, ht = A.load("head_bottom"), A.load("head_top")
     for m in (hb, ht):

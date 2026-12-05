@@ -59,7 +59,7 @@ def servo_solid():
 
 
 def load_parts():
-    wheel = A.load("wheel"); wc = wheel.bounds.mean(0)
+    wheel = A.load("wheel_new"); wc = wheel.bounds.mean(0)
     wr = wheel.copy(); wr.apply_translation([S.AXIS_PT[0] - wc[0], 0, 0])
     wl = wr.copy(); wl.apply_transform(np.diag([1, 1, -1, 1]))
     head = trimesh.util.concatenate([A.load("head_bottom"), A.load("head_top")])

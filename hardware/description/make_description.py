@@ -7,6 +7,8 @@ Outputs (next to this script):
     snake_vh17_bare.urdf / .xml   17 joints, modules only (no caboose, tail or head)
     snake_vh9_full.urdf  / .xml   9 joints  (VHVHVHVHV)
     snake_vh9_bare.urdf  / .xml
+    snake_vh8_full.urdf  / .xml   8 joints  (VHVHVHVH, the current 8-servo build)
+    snake_vh8_bare.urdf  / .xml
     meshes/*.stl                  visual meshes, metres, shared by all files
 
   .urdf  -> Isaac Sim / Isaac Lab (URDF importer); also any URDF tool
@@ -43,7 +45,7 @@ sys.path.insert(0, MECH)
 import snake_vh as S  # noqa: E402
 
 MM = 1e-3
-VARIANTS = {"vh17": "VHVHVHVHVHVHVHVHV", "vh9": "VHVHVHVHV"}
+VARIANTS = {"vh17": "VHVHVHVHVHVHVHVHV", "vh9": "VHVHVHVHV", "vh8": "VHVHVHVH"}
 
 # --- physical parameters (edit here) -----------------------------------------------------
 PLA_DENSITY = 1240.0                       # kg/m^3, solid; real prints are lighter (infill)

@@ -59,49 +59,49 @@
    {
     "joint": "H1",
     "module": 1,
-    "mass_g": 445.1,
-    "kgf_cm": 19.35,
+    "mass_g": 445.5,
+    "kgf_cm": 19.37,
     "modules_lifted": 16
    },
    {
     "joint": "H2",
     "module": 3,
-    "mass_g": 394.5,
-    "kgf_cm": 15.22,
+    "mass_g": 394.8,
+    "kgf_cm": 15.23,
     "modules_lifted": 14
    },
    {
     "joint": "H3",
     "module": 5,
-    "mass_g": 343.8,
-    "kgf_cm": 11.59,
+    "mass_g": 344.1,
+    "kgf_cm": 11.6,
     "modules_lifted": 12
    },
    {
     "joint": "H4",
     "module": 7,
-    "mass_g": 293.1,
+    "mass_g": 293.4,
     "kgf_cm": 8.45,
     "modules_lifted": 10
    },
    {
     "joint": "H5",
     "module": 9,
-    "mass_g": 242.5,
-    "kgf_cm": 5.8,
+    "mass_g": 242.7,
+    "kgf_cm": 5.81,
     "modules_lifted": 8
    },
    {
     "joint": "H6",
     "module": 11,
-    "mass_g": 191.8,
+    "mass_g": 192.0,
     "kgf_cm": 3.66,
     "modules_lifted": 6
    },
    {
     "joint": "H7",
     "module": 13,
-    "mass_g": 141.1,
+    "mass_g": 141.2,
     "kgf_cm": 2.0,
     "modules_lifted": 4
    },
@@ -117,49 +117,49 @@
    {
     "joint": "H1",
     "module": 1,
-    "mass_g": 389.3,
-    "kgf_cm": 14.81,
+    "mass_g": 389.8,
+    "kgf_cm": 14.83,
     "modules_lifted": 16
    },
    {
     "joint": "H2",
     "module": 3,
-    "mass_g": 338.7,
-    "kgf_cm": 11.23,
+    "mass_g": 339.1,
+    "kgf_cm": 11.24,
     "modules_lifted": 14
    },
    {
     "joint": "H3",
     "module": 5,
-    "mass_g": 288.0,
-    "kgf_cm": 8.14,
+    "mass_g": 288.3,
+    "kgf_cm": 8.15,
     "modules_lifted": 12
    },
    {
     "joint": "H4",
     "module": 7,
-    "mass_g": 237.4,
+    "mass_g": 237.6,
     "kgf_cm": 5.55,
     "modules_lifted": 10
    },
    {
     "joint": "H5",
     "module": 9,
-    "mass_g": 186.7,
+    "mass_g": 186.9,
     "kgf_cm": 3.45,
     "modules_lifted": 8
    },
    {
     "joint": "H6",
     "module": 11,
-    "mass_g": 136.0,
-    "kgf_cm": 1.84,
+    "mass_g": 136.2,
+    "kgf_cm": 1.85,
     "modules_lifted": 6
    },
    {
     "joint": "H7",
     "module": 13,
-    "mass_g": 85.4,
+    "mass_g": 85.5,
     "kgf_cm": 0.74,
     "modules_lifted": 4
    },
@@ -175,57 +175,57 @@
    {
     "joint": "H1",
     "module": 1,
-    "mass_g": 26.3,
+    "mass_g": 26.4,
     "kgf_cm": 0.06,
     "modules_lifted": 2
    },
    {
     "joint": "H2",
     "module": 3,
-    "mass_g": 77.0,
+    "mass_g": 77.1,
     "kgf_cm": 0.54,
     "modules_lifted": 4
    },
    {
     "joint": "H3",
     "module": 5,
-    "mass_g": 127.6,
-    "kgf_cm": 1.51,
+    "mass_g": 127.8,
+    "kgf_cm": 1.52,
     "modules_lifted": 6
    },
    {
     "joint": "H4",
     "module": 7,
-    "mass_g": 178.3,
+    "mass_g": 178.5,
     "kgf_cm": 2.99,
     "modules_lifted": 8
    },
    {
     "joint": "H5",
     "module": 9,
-    "mass_g": 229.0,
-    "kgf_cm": 4.95,
+    "mass_g": 229.2,
+    "kgf_cm": 4.96,
     "modules_lifted": 10
    },
    {
     "joint": "H6",
     "module": 11,
-    "mass_g": 279.6,
-    "kgf_cm": 7.41,
+    "mass_g": 280.0,
+    "kgf_cm": 7.42,
     "modules_lifted": 12
    },
    {
     "joint": "H7",
     "module": 13,
-    "mass_g": 330.3,
-    "kgf_cm": 10.37,
+    "mass_g": 330.7,
+    "kgf_cm": 10.39,
     "modules_lifted": 14
    },
    {
     "joint": "H8",
     "module": 15,
-    "mass_g": 381.0,
-    "kgf_cm": 13.83,
+    "mass_g": 381.4,
+    "kgf_cm": 13.84,
     "modules_lifted": 16
    }
   ]
