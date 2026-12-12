@@ -3,26 +3,27 @@ Hard-coded sinusoidal (serpenoid) gait for the Slitherbot snake in MuJoCo.
 
 Every V (yaw) joint follows
     theta_i(t) = A * sin(2*pi*f*t + i*phi) + bias        i = 0, 1, ... counted tail -> head
-which is the same law as the browser viewer (hardware/.../assembly/viewer/index.html).
 With +phi the wave travels from head to tail, which pushes the snake head-first
 (the passive wheels roll along the body but grip sideways). H (pitch) joints hold 0,
 except the last one, which can lift the head.
 
 Examples (run from anywhere, inside the slitherbot-sw env):
-    python software/sinusoidal/run_gait.py                         # vh9_full, 10 s, prints a summary
+    python software/sinusoidal/run_gait.py                         # snake_10, 10 s, prints a summary
     python software/sinusoidal/run_gait.py --video run.mp4 --plot run.png
     python software/sinusoidal/run_gait.py --viewer                # interactive window (WSLg / desktop)
-    python software/sinusoidal/run_gait.py --model vh17_full --amp 35 --phase 40
+    python software/sinusoidal/run_gait.py --model 10 --amp 35 --phase 40
 """
 import argparse
 import os
 import time
+from pathlib import Path
 
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DESCRIPTION = os.path.normpath(os.path.join(HERE, "..", "..", "hardware", "description"))
-MODELS = ("vh9_full", "vh9_bare", "vh8_full", "vh8_bare", "vh17_full", "vh17_bare")
+DEFAULT_MODEL = "10"
+MODELS = tuple(sorted(path.stem.removeprefix("snake_") for path in Path(DESCRIPTION).glob("snake_*.xml")))
 
 
 # ---------------------------------------------------------------- gait
@@ -50,16 +51,24 @@ class SerpenoidGait:
 
 
 # ---------------------------------------------------------------- simulation
-# Wheel on a bare M2 screw (no bearing): Ø5.25 mm bore on a Ø2 mm screw, 5 mm wide, held only
-# by the rib tab on its outer side. Values are the measured / guessed defaults for load(wheel_play=True).
+# Defaults for a wheel on a bare M2 screw. The older V/H models used a Ø5.25 mm bore.
 WHEEL_PLAY = dict(
-    radial_mm=1.6,      # (bore - screw) / 2: the loaded screw rests in the bottom of the bore
+    radial_mm=0.5,      # current Ø3 mm bore on a Ø2 mm screw
     axial_mm=1.0,       # float along the screw, inwards from the tab (outer stop = the tab)
     tilt_deg=15.0,      # toe (yaw) and camber stops of the wobbling wheel
     pin_mu=0.3,         # PLA on steel: friction of the bore on the screw (spin, slide and tilt)
 )
 WHEEL_PLAY_JOINTS = ("swing", "axial", "toe", "camber")
 STEP_DT = 0.002     # model timestep (description <option timestep>)
+
+
+def wheel_play_parameters(model_name, wheel_play):
+    params = WHEEL_PLAY.copy()
+    if str(model_name).startswith("vh"):
+        params["radial_mm"] = 1.6
+    if isinstance(wheel_play, dict):
+        params.update(wheel_play)
+    return params
 
 
 def _loose_wheel_spec(path, p):
@@ -106,13 +115,17 @@ def _loose_wheel_spec(path, p):
     return spec
 
 
+def model_path(model_name):
+    return os.path.join(DESCRIPTION, f"snake_{model_name}.xml")
+
+
 def load(model_name, cone="elliptic", impratio=10.0, wheel_play=None):
     """wheel_play: None/False = ideal wheels (as in the description); True = WHEEL_PLAY defaults;
     dict = WHEEL_PLAY overrides, e.g. {"tilt_deg": 25}."""
     import mujoco
-    path = os.path.join(DESCRIPTION, f"snake_{model_name}.xml")
+    path = model_path(model_name)
     if wheel_play:
-        p = {**WHEEL_PLAY, **(wheel_play if isinstance(wheel_play, dict) else {})}
+        p = wheel_play_parameters(model_name, wheel_play)
         m = _loose_wheel_spec(path, p).compile()
     else:
         m = mujoco.MjModel.from_xml_path(path)
@@ -124,9 +137,14 @@ def load(model_name, cone="elliptic", impratio=10.0, wheel_play=None):
     return m
 
 
+def gait_actuator_order(m):
+    """Actuator indices in the physical chain's tail-to-head joint order."""
+    return np.argsort(m.actuator_trnid[:, 0])
+
+
 def joint_layout(m):
     import mujoco
-    names = [mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_ACTUATOR, a) for a in range(m.nu)]
+    names = [mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_ACTUATOR, a) for a in gait_actuator_order(m)]
     return "".join(n.split("_")[1] for n in names), names
 
 
@@ -137,15 +155,16 @@ def run(m, gait, duration, on_step=None, control_dt=0.02):
     mujoco.mj_forward(m, d)
     com0 = d.subtree_com[1].copy()                      # body 1 = base; subtree = whole snake
     log = {"t": [], "com": [], "q": [], "target": [], "force": []}
-    qadr = m.jnt_qposadr[m.actuator_trnid[:, 0]]
+    order = gait_actuator_order(m)
+    qadr = m.jnt_qposadr[m.actuator_trnid[order, 0]]
     n_sub = max(1, round(control_dt / m.opt.timestep))
     steps = int(duration / m.opt.timestep)
     for i in range(steps):
         if i % n_sub == 0:
-            d.ctrl[:] = gait(d.time)
+            d.ctrl[order] = gait(d.time)
             log["t"].append(d.time); log["com"].append(d.subtree_com[1].copy())
-            log["q"].append(d.qpos[qadr].copy()); log["target"].append(d.ctrl.copy())
-            log["force"].append(d.actuator_force.copy())
+            log["q"].append(d.qpos[qadr]); log["target"].append(d.ctrl[order])
+            log["force"].append(d.actuator_force[order])
         mujoco.mj_step(m, d)
         if on_step is not None and on_step(d) is False:
             break
@@ -159,7 +178,7 @@ def summarize(m, log, layout):
     t = log["t"]
     half = t >= t[-1] / 2                                # steady state: second half of the run
     v = np.polyfit(t[half], com[half, 0], 1)[0] if half.sum() > 2 else float("nan")
-    sat = np.abs(log["force"]) >= 0.99 * m.actuator_forcerange[:, 1]
+    sat = np.abs(log["force"]) >= 0.99 * m.actuator_forcerange[gait_actuator_order(m), 1]
     err = np.degrees(np.abs(log["q"] - log["target"]))
     v_cols = [k for k, c in enumerate(layout) if c == "V"]
     return {
@@ -215,13 +234,14 @@ def viewer(m, gait):
     import mujoco
     import mujoco.viewer
     d = mujoco.MjData(m)
+    order = gait_actuator_order(m)
     n_sub = max(1, round(0.02 / m.opt.timestep))
     with mujoco.viewer.launch_passive(m, d) as v:
         v.cam.distance, v.cam.elevation = 0.9, -35.0
         while v.is_running():
             t0 = time.time()
             for _ in range(n_sub):
-                d.ctrl[:] = gait(d.time)
+                d.ctrl[order] = gait(d.time)
                 mujoco.mj_step(m, d)
             v.cam.lookat[:] = d.subtree_com[1]
             v.sync()
@@ -231,13 +251,13 @@ def viewer(m, gait):
 # ---------------------------------------------------------------- CLI
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--model", choices=MODELS, default="vh9_full")
+    ap.add_argument("--model", choices=MODELS, default=DEFAULT_MODEL)
     ap.add_argument("--amp", type=float, default=30.0, help="V joint amplitude, deg")
     ap.add_argument("--freq", type=float, default=0.5, help="wave frequency, Hz")
     ap.add_argument("--phase", type=float, default=45.0, help="phase lag between neighbouring V joints, deg")
     ap.add_argument("--bias", type=float, default=0.0, help="constant V offset (turning), deg")
     ap.add_argument("--lift", type=float, default=0.0,
-                    help="head lift on the last H joint, deg (on vh9 this tips the snake so ribs and caboose drag)")
+                    help="head lift on the last H joint in a V/H model, deg")
     ap.add_argument("--backward", action="store_true", help="reverse the wave (tail first)")
     ap.add_argument("--duration", type=float, default=10.0, help="simulated seconds")
     ap.add_argument("--cone", choices=("elliptic", "pyramidal"), default="elliptic", help="friction cone")
@@ -249,7 +269,8 @@ def main():
 
     m = load(a.model, a.cone, wheel_play=a.loose_wheels)
     layout, names = joint_layout(m)
-    gait = SerpenoidGait(layout, a.amp, a.freq, a.phase, a.bias, a.lift, -1 if a.backward else 1)
+    gait = SerpenoidGait(layout, a.amp, a.freq, a.phase, a.bias, a.lift, -1 if a.backward else 1,
+                        limit_rad=m.actuator_ctrlrange[0, 1])
     if a.viewer:
         return viewer(m, gait)
 

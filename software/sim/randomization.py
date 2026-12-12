@@ -1,0 +1,45 @@
+import numpy as np
+
+DEFAULTS = dict(friction=(0.5, 1.3), wheel_scale=(0.8, 1.2),
+                motor_delay=(0., 0.060), motor_offset=(-4., 4.),
+                motor_gain=(0.9, 1.1), motor_noise=1.,
+                kp_scale=(0.8, 1.2), torque_scale=(0.8, 1.))
+
+
+class Randomization:
+    def __init__(self, model, settings):
+        self.settings = DEFAULTS | ({} if settings is True else settings)
+        self.kp = model.actuator_gainprm[:, 0].copy()
+        self.torque = model.actuator_forcerange.copy()
+        self.wheels = [i for i, body in enumerate(model.geom_bodyid)
+                       if model.geom_contype[i] and '_wheel_' in model.body(body).name]
+
+    def reset(self, model, rng):
+        self.rng = rng
+        p = self.settings
+        n = model.nu
+        friction = rng.uniform(*p['friction'])
+        # MuJoCo defaults to max mixing. Set the effective coefficients on the robot.
+        model.geom_friction[model.geom_contype != 0, 0] = friction
+        model.geom('floor').friction[0] = 0.
+        model.geom_friction[self.wheels, 0] *= rng.uniform(*p['wheel_scale'], len(self.wheels))
+        kp = self.kp * rng.uniform(*p['kp_scale'], n)
+        model.actuator_gainprm[:, 0] = kp
+        model.actuator_biasprm[:, 1] = -kp
+        model.actuator_forcerange[:] = self.torque * rng.uniform(*p['torque_scale'], (n, 1))
+        self.gain = rng.uniform(*p['motor_gain'], n)
+        self.offset = rng.uniform(*p['motor_offset'], n)
+        self.delay = np.rint(rng.uniform(*p['motor_delay'], n) / model.opt.timestep).astype(int)
+        self.history = np.zeros((self.delay.max() + 1, n))
+        self.columns = np.arange(n)
+        self.cursor = 0
+
+    def command(self, angles):
+        noise = self.rng.normal(0., self.settings['motor_noise'], len(angles))
+        return self.gain * angles + self.offset + noise
+
+    def delayed(self, command):
+        self.history[self.cursor] = command
+        result = self.history[self.cursor - self.delay, self.columns]
+        self.cursor = (self.cursor + 1) % len(self.history)
+        return result
