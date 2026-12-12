@@ -14,8 +14,8 @@ MESHES = PWD / "meshes"
 PARTS = ("rib", "coupler", "wheel")
 MM = 0.001
 
-EXTRA_G_PER_SECTION = 0.0   # shared power/ground wires, screws and tape
-SIGNAL_G_PER_SECTION = 0.0  # one signal wire spanning one section
+EXTRA_G_PER_SECTION = 5.0   # shared power/ground wires, screws and tape
+SIGNAL_G_PER_SECTION = 2.0  # one signal wire spanning one section
 
 # Fusion coordinates in mm. Model coordinates point forward, left and up.
 RIB_PIVOT = (5.2, 0, 0)
