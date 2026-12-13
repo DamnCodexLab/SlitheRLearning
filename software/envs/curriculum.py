@@ -1,7 +1,11 @@
+from math import pi
+
 from .snake_env import GOAL_BOX, TAIL_BOX, SnakeEnv
 
 STAGES = {1: 'Up the right corridor', 2: 'Bottom-right turn',
           3: 'Across the bottom', 4: 'Two turns', 5: 'Full course'}
+
+START_YAW = {1: pi / 2, 2: 0., 3: 0., 4: -pi / 2, 5: pi}
 
 # Tail sampling boxes (lower left, upper right) in metres. All goals are below S1.
 TAIL_BOXES = {
@@ -31,7 +35,7 @@ class CurriculumEnv(SnakeEnv):
         if self.review and stage > 1 and rng.random() < 0.1:
             stage = int(rng.integers(1, stage))
         self.episode_stage = stage
-        return super()._sample_scene(goal, TAIL_BOXES[stage], GOAL_BOX)
+        return super()._sample_scene(goal, TAIL_BOXES[stage], GOAL_BOX, straight_yaw=START_YAW[stage])
 
     def _info(self):
         return dict(super()._info(), stage=self.episode_stage)

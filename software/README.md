@@ -44,7 +44,10 @@ Stage 0 reports five nominal straight trials before SAC starts. It uses
 1 Hz, 18.75° amplitude, 75° phase lag and zero bias. It does not train the policy.
 
 All five stages use the same four tape segments, with S1 extending to
-the right boundary at (175, 121.4) cm. Only the sampling boxes change.
+the right boundary at (175, 121.4) cm. Each episode starts straight, facing
+up in stage 1, right in stages 2 and 3, down in stage 4 and left in stage 5.
+Tail and goal positions are randomized within the boxes below. At reset,
+the body must clear the boundary and tape by an extra 4 cm for lateral motion.
 Coordinates are X × Y in cm. Each observation includes all 234 values.
 
 | Stage | Task | Tail | Goal center |

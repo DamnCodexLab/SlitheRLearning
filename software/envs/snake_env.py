@@ -71,7 +71,7 @@ class SnakeEnv(gym.Env):
         self.remaining = self.arena.route_distance(xy[0])
         return self._get_obs(), self._info()
 
-    def _sample_scene(self, goal, tail_box=TAIL_BOX, goal_box=GOAL_BOX):
+    def _sample_scene(self, goal, tail_box=TAIL_BOX, goal_box=GOAL_BOX, *, straight_yaw=None):
         rng = self.np_random
         arena = self.arena
         if goal is not None:
@@ -80,10 +80,15 @@ class SnakeEnv(gym.Env):
                 raise ValueError('Goal must fit inside the arena and clear all lines')
         limits = np.deg2rad(self.sim.joint_limits)
         for _ in range(1000):
-            self.sim.set_pose(rng.uniform(*tail_box), rng.uniform(-np.pi, np.pi),
-                              rng.uniform(*limits.T))
+            tail = rng.uniform(*tail_box)
+            if straight_yaw is None:
+                self.sim.set_pose(tail, rng.uniform(-np.pi, np.pi), rng.uniform(*limits.T))
+            else:
+                self.sim.set_pose(tail, straight_yaw, np.zeros(self.sim.n_joints))
             xy = self.sim.get_positions()
-            if arena.failure(xy):
+            # Leave room for the first lateral swing in a straight start.
+            margin = 0.04 if straight_yaw is not None else 0.
+            if arena.failure(xy, margin):
                 continue
             # Adjacent joint disks intentionally overlap.
             i, j = np.triu_indices(len(xy), k=2)

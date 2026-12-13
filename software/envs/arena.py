@@ -38,9 +38,9 @@ class Arena:
     def touches_line(self, points, radius):
         return bool(self._line_mask(points, radius).any())
 
-    def failure(self, positions):
+    def failure(self, positions, margin=0.):
         # Conservative disks cover each rib, wheel pair and coupler in each module.
-        radius = self.body_radius
+        radius = self.body_radius + margin
         if np.any((positions < self.low + radius) | (positions > self.high - radius)):
             return 'out_of_bounds'
         if len(self.lines) and self.touches_line(positions, radius):

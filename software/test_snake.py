@@ -153,13 +153,17 @@ class CurriculumTests(unittest.TestCase):
         with CurriculumEnv(randomize=True) as env:
             for stage in range(1, 6):
                 env.set_stage(stage)
-                for seed in range(20):
+                direction = [(0, 1), (1, 0), (1, 0), (0, -1), (-1, 0)][stage - 1]
+                for seed in [123, *range(20)]:
                     obs, info = env.reset(seed=seed)
                     self.assertEqual(info['stage'], stage)
                     self.assertEqual(obs.shape, (234,))
                     self.assertEqual(env.action_space.shape, (4,))
                     xy = env.sim.get_positions()
-                    self.assertIsNone(env.arena.failure(xy))
+                    segments = xy[:-1] - xy[1:]
+                    np.testing.assert_allclose(segments @ direction, np.linalg.norm(segments, axis=1))
+                    np.testing.assert_allclose(env.sim.get_joint_angles(), 0, atol=1e-8)
+                    self.assertIsNone(env.arena.failure(xy, margin=0.04))
                     self.assertTrue(env.arena.connected(xy[0], env.arena.goal))
                     np.testing.assert_allclose(obs[218:], np.ravel(DEFAULT_LINES))
                     self.assertTrue(env.arena.valid_goal(env.arena.goal))
