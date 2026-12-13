@@ -33,7 +33,7 @@ const int servopin[] = {2, 3, 4, 5, 6, 7, 8, 9};  // [Mega port] j1 (tail) ... j
 #define DEG_TO_RAD 0.01745327
 #define DEGREE_TO_PULSE(deg) (USMIN + (float(deg)/180)*(USMAX-USMIN))
 
-const int frequency = 1; // Oscillation frequency of segments.
+const int frequency = 2; // Oscillation frequency of segments.
 const int delayms = 7; // Delay between limb movements
 const float lag = 0.5712; // Phase lag between segments
 const int irpin = 10; // the pin number for IR sensor  [Mega port: was 7, now used by a servo]

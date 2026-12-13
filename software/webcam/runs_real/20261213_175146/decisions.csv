@@ -1,0 +1,1 @@
+t,step,track_state,track_age_s,dist_goal_m,center_x,center_y,head_dir_deg,j1_x,j1_y,j2_x,j2_y,j3_x,j3_y,j4_x,j4_y,j5_x,j5_y,j6_x,j6_y,j7_x,j7_y,j8_x,j8_y,ang_j1,ang_j2,ang_j3,ang_j4,ang_j5,ang_j6,ang_j7,ang_j8,vel_j1,vel_j2,vel_j3,vel_j4,vel_j5,vel_j6,vel_j7,vel_j8,phi_j1,r_j1,rdot_j1,a_freq,a_amp,a_phase,a_bias,freq_hz,amp_deg,phase_deg,bias_deg,policy_ms,late_ms

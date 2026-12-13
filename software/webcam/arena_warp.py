@@ -36,7 +36,10 @@ Keys (live):
     p        print the inner line segments and save them to arena_segments.json
     s        save the warped picture (arena_YYYYmmdd_HHMMSS.png)
   snake tracking (shown in the "arena" window):
-    h        swap head / tail (head = the end without the tether cable)
+    h        swap head / tail (head = the end with the red tape; without it,
+             the end without the tether cable)
+    y        then click on the red head tape in the "arena" window: re-learn
+             its colour (if the head is not recognised)
     k        then click on the snake in the "arena" window: re-learn its colour
              and its position (use it if the tracker locked onto something else)
     x        clear the trail
@@ -47,9 +50,10 @@ can read it live), all in arena coordinates:
     heading_deg, length  body direction (tail -> head) and length along the body
     head_x.. tail_y      the two tips
     state                ok / partial (partly covered) / hidden (last position repeated)
-    head_dir_deg         direction the head module points (P2 -> P1)
-    p1_x, p1_y .. p8_x, p8_y   module centres along the body, P1 = head module
-                         (--modules N for another module count)
+    head_dir_deg         direction the head module points (J1 -> head tip)
+    j1_x, j1_y .. j8_x, j8_y   joint pivots, J1 = head end (sim j01_V) .. J8 =
+                         next to the tail (j08_V); same points as the policy's
+                         sim.get_positions(), here in cm (divide by 100 for m)
 
 How detection works: a black-hat filter keeps only thin dark lines (the tape),
 not big dark objects. Collinear line segments are merged into straight lines,
@@ -406,10 +410,17 @@ def main() -> None:
                          " no value = calibrations/latest.json, or a file name / path")
     ap.add_argument("--no-snake", action="store_true", help="do not track the snake")
     ap.add_argument("--log", help="CSV file to write the snake track to")
-    ap.add_argument("--modules", type=int, default=8,
-                    help="number of snake modules: one output point per module centre")
+    ap.add_argument("--joints", type=int, default=8,
+                    help="number of snake joints (snake_8 = 8): one output point per joint pivot")
     ap.add_argument("--calib-secs", type=float, default=3.0,
                     help="seconds at start-up to fix the corners and the inner lines")
+    ap.add_argument("--policy", nargs="?", const="default", default=None, metavar="ZIP",
+                    help="closed loop: run the SAC policy (default ../best_model.zip) on the"
+                         " tracked snake and drive the CPG; key g = go / stop, o = click a goal")
+    ap.add_argument("--port", help="serial port of the Mega running policy_servo (e.g. COM3);"
+                                   " without it the policy runs dry (nothing is sent)")
+    ap.add_argument("--goal", nargs=2, type=float, default=(165.0, 110.0), metavar=("X", "Y"),
+                    help="goal in arena units (cm) for --policy")
     args = ap.parse_args()
     wl.make_dpi_aware()
     import arena_lines as al  # here, not at the top: arena_lines imports this module
@@ -443,7 +454,9 @@ def main() -> None:
         flat = out.copy()
         tracker = None
         if not args.no_snake:
-            tracker = SnakeTracker(n_modules=args.modules)
+            tracker = SnakeTracker(n_joints=args.joints)
+            tracker.cm_per_px = conv.scale
+            tracker.tape_segments = al.find_segments(flat, axis_only=args.axis_only)
             st = tracker.update(flat)
             if st is None:
                 print("Snake not found.")
@@ -452,9 +465,9 @@ def main() -> None:
                 print(f"Snake at ({x:.1f}, {y:.1f}){u}, head direction "
                       f"{conv.heading(st.head_dir_deg):+.1f} deg, body heading "
                       f"{conv.heading(st.heading_deg):+.1f} deg, length {st.length_px * conv.scale:.1f}{u}")
-                print("Module centres (P1 = head):")
+                print("Joints (J1 = head end, = sim j01_V):")
                 for i, q in enumerate(conv(st.points), 1):
-                    print(f"  P{i}: ({q[0]:.1f}, {q[1]:.1f})")
+                    print(f"  J{i}: ({q[0]:.1f}, {q[1]:.1f})")
         if not args.no_lines:
             rows = al.draw_segments(out, lines_of(flat, tracker), conv)
             print("Segments (S1-S4 = outer border):\n" + (al.format_rows(rows) or "  none"))
@@ -469,7 +482,7 @@ def main() -> None:
     cap = wl.open_camera(wl.resolve_camera(args.camera, names))
     print("Keys: q quit, d re-calibrate, b re-capture lines, l lock/unlock, r pick corners,"
           " w save calibration, s save picture, p print/save lines, h flip head,"
-          " k pick snake colour, x clear trail")
+          " k pick snake colour, y pick head tape colour, x clear trail")
 
     quad, locked, saved = None, False, None
     if args.calib:
@@ -485,17 +498,26 @@ def main() -> None:
     history: deque[np.ndarray] = deque(maxlen=15)
     clicks: list[tuple[int, int]] = []
     picking = False
-    tracker = None if args.no_snake else SnakeTracker(n_modules=args.modules)
+    tracker = None if args.no_snake else SnakeTracker(n_joints=args.joints)
     segs_px: list = []
     seg_rows: list = []
     t_detect = 0.0
     color_click: list[tuple[int, int]] = []
-    picking_color = False
+    picking_color = None          # None / "snake" (key k) / "marker" (key y)
+    ctl = None
+    rec = {"camera": None, "arena": None}
+    if args.policy and tracker:
+        from snake_link import DEFAULT_MODEL, PolicyController
+        ctl = PolicyController(DEFAULT_MODEL if args.policy == "default" else args.policy,
+                               goal_cm=args.goal, port=args.port, arena_cm=args.real)
+        if not args.log:                   # keep the track next to the run log
+            args.log = str(ctl.log.dir / "track.csv")
+        print(f"Policy: g = go / stop, o then click = new goal. Run log in {ctl.log.dir}")
     log = None
     if args.log and tracker:
         log = open(args.log, "w", encoding="utf-8")
         log.write("t_s,x,y,heading_deg,length,head_x,head_y,tail_x,tail_y,state,head_dir_deg,"
-                  + ",".join(f"p{i}_x,p{i}_y" for i in range(1, args.modules + 1)) + "\n")
+                  + ",".join(f"j{i}_x,j{i}_y" for i in range(1, args.joints + 1)) + "\n")
     t0 = time.perf_counter()
 
     # Start-up calibration: for --calib-secs seconds collect border detections
@@ -624,17 +646,36 @@ def main() -> None:
                 conv = PxToReal(size, args.real)
                 st = None
                 if tracker:
-                    if picking_color and color_click:
-                        tracker.set_color_from_patch(flat, *color_click[-1])
-                        picking_color = False
+                    if picking_color == "goal" and color_click:
+                        ctl.set_goal(conv(np.array(color_click[-1], float)))
+                        picking_color = None
                         color_click.clear()
+                    if picking_color and color_click:
+                        if picking_color == "marker":
+                            tracker.set_marker_from_patch(flat, *color_click[-1])
+                        else:
+                            tracker.set_color_from_patch(flat, *color_click[-1])
+                        picking_color = None
+                        color_click.clear()
+                    tracker.cm_per_px = conv.scale
+                    tracker.tape_segments = segs_px
                     st = tracker.update(flat, now)
+                    if ctl:
+                        if st is None or st.held:
+                            ctl.on_frame(now, None if st is None else "hidden")
+                        else:
+                            ctl.on_frame(now, "partial" if st.partial else "ok", conv(st.points),
+                                         conv.heading(st.head_dir_deg), conv(st.tail), conv(st.center))
                 if not args.no_lines and not calib["on"]:
                     al.draw_segments(arena_view, segs_px, conv)
                 if tracker:
                     tracker.draw(arena_view, st, conv, unit)
+                    if ctl:
+                        ctl.draw(arena_view, conv)
                     if picking_color:
-                        cv2.putText(arena_view, "click on the snake", (10, 50),
+                        cv2.putText(arena_view, {"snake": "click on the snake",
+                                                 "goal": "click on the new goal"}.get(
+                                        picking_color, "click on the red head tape"), (10, 50),
                                     cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 255), 2)
                     if log and st is not None:
                         c, hd, tl = conv(st.center), conv(st.head), conv(st.tail)
@@ -652,6 +693,13 @@ def main() -> None:
                     cv2.putText(arena_view, "calibrating...", (10, 50),
                                 cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 255), 2)
                 cv2.imshow("arena", arena_view)
+                if ctl:                            # videos for debugging, in the run folder
+                    for name, img in (("camera", frame), ("arena", arena_view)):
+                        if rec[name] is None:
+                            rec[name] = cv2.VideoWriter(str(ctl.log.dir / f"{name}.mp4"),
+                                                        cv2.VideoWriter_fourcc(*"mp4v"), 15,
+                                                        (img.shape[1], img.shape[0]))
+                        rec[name].write(img)
 
             key = cv2.waitKey(1) & 0xFF
             if key in (ord("q"), 27):
@@ -683,13 +731,26 @@ def main() -> None:
             if tracker and key == ord("h"):
                 tracker.flip_head()
             if tracker and key == ord("k"):
-                picking_color = True
+                picking_color = "snake"
+                color_click.clear()
+            if tracker and key == ord("y"):
+                picking_color = "marker"
                 color_click.clear()
             if tracker and key == ord("x"):
                 tracker.trail.clear()
+            if ctl and key == ord("g"):
+                ctl.toggle()
+            if ctl and key == ord("o"):
+                picking_color = "goal"
+                color_click.clear()
             if cv2.getWindowProperty("camera", cv2.WND_PROP_VISIBLE) < 1:
                 break
     finally:
+        if ctl:
+            ctl.close()
+        for v in rec.values():
+            if v is not None:
+                v.release()
         if log:
             log.close()
             print(f"Track written to {args.log}")
