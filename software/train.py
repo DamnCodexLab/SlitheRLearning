@@ -119,7 +119,7 @@ def train(steps=150_000, path='models/sac', eval_freq=5000, learning_starts=100,
     callback = EpochReport(evaluation, best_model_save_path=path, log_path=path,
                            eval_steps=eval_freq, n_eval_episodes=30, deterministic=True, verbose=0)
     try:
-        model = SAC('MlpPolicy', env, policy_kwargs=dict(net_arch=[64, 64]),
+        model = SAC('MlpPolicy', env, policy_kwargs=dict(net_arch=[256, 256]),
                     learning_starts=learning_starts, seed=42, device=device,
                     gradient_steps=-1, verbose=0)
         model.learn(steps, callback=callback)
