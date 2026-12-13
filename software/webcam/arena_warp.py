@@ -3,7 +3,8 @@
 The tape border becomes the edge of the output picture (top-down view).
 
 Usage:
-    python arena_warp.py --camera C170                  # live
+    python arena_warp.py --camera C170                  # live, calibrate at start
+    python arena_warp.py --camera C170 --calib          # live, saved calibration
     python arena_warp.py --image frame.png              # one still image
 
 Arena coordinates: the OUTER tape rectangle (the one with diagonal marks on its
@@ -19,14 +20,19 @@ agree on and never re-detected, so people in the arena cannot move them. The
 inner lines are found once, on the per-pixel median of those frames. Keep the
 arena clear for these 3 seconds (the snake may be in it).
 
+Every calibration is also kept as calibrations/calib_YYYYmmdd_HHMMSS.json.
+--calib loads calibrations/latest.json, --calib FILE any saved one: corners and
+segments are taken from the file and nothing is detected at start-up, so the
+snake and people can already be in the arena.
+
 Keys (live):
     q / Esc  quit
     d        re-calibrate: corners and inner lines (3 s)
     b        re-capture only the inner lines (3 s), corners kept
     l        unlock / lock the corners (unlocked = follow the border live)
     r        pick the 4 corners by hand: click them in any order
-    w        save corners to the calibration file (loaded next time; then only
-             the lines are captured at start-up)
+    w        save this calibration (corners + segments) as calibrations/latest.json;
+             next time start with --calib to use it and skip calibrating
     p        print the inner line segments and save them to arena_segments.json
     s        save the warped picture (arena_YYYYmmdd_HHMMSS.png)
   snake tracking (shown in the "arena" window):
@@ -35,9 +41,15 @@ Keys (live):
              and its position (use it if the tracker locked onto something else)
     x        clear the trail
 
---log FILE.csv writes one row per frame: time, x, y, heading, length, head, tail
-(arena coordinates, see above), state: ok / partial (partly covered, centre less
-accurate) / hidden (not seen, last position repeated).
+--log FILE.csv writes one row per frame (flushed at once, so another program
+can read it live), all in arena coordinates:
+    t_s, x, y            time; centre of the green body
+    heading_deg, length  body direction (tail -> head) and length along the body
+    head_x.. tail_y      the two tips
+    state                ok / partial (partly covered) / hidden (last position repeated)
+    head_dir_deg         direction the head module points (P2 -> P1)
+    p1_x, p1_y .. p8_x, p8_y   module centres along the body, P1 = head module
+                         (--modules N for another module count)
 
 How detection works: a black-hat filter keeps only thin dark lines (the tape),
 not big dark objects. Collinear line segments are merged into straight lines,
@@ -60,7 +72,7 @@ import numpy as np
 import webcam_live as wl
 from snake_tracker import PxToReal, SnakeTracker
 
-CALIB_FILE = Path(__file__).with_name("arena_corners.json")
+CALIB_DIR = Path(__file__).with_name("calibrations")   # calib_YYYYmmdd_HHMMSS.json + latest.json
 
 
 # ---------------------------------------------------------------- detection
@@ -302,17 +314,37 @@ def draw_quad(img: np.ndarray, quad: np.ndarray | None, color=(0, 255, 0)) -> No
 
 
 # ---------------------------------------------------------------- calibration file
-def load_calib() -> np.ndarray | None:
-    try:
-        return np.array(json.loads(CALIB_FILE.read_text())["corners"], dtype=np.float32)
-    except (OSError, KeyError, ValueError):
-        return None
+def load_calib(name: str) -> dict:
+    """A saved calibration: {"corners": (4,2) camera px, "real": [W, H],
+    "segments": [{"id", "p1", "p2", "length"}] in arena units, "saved": time}.
+    name: "latest", a file in calibrations/, or a path."""
+    path = Path(name)
+    if not path.exists():
+        path = CALIB_DIR / (name if name.endswith(".json") else name + ".json")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["corners"] = np.array(data["corners"], dtype=np.float32)
+    data["path"] = path
+    return data
 
 
-def save_calib(quad: np.ndarray) -> None:
-    CALIB_FILE.write_text(json.dumps({"corners": quad.round(2).tolist()}, indent=2))
-    print(f"Saved corners to {CALIB_FILE.name}")
-
+def save_calib(quad: np.ndarray, real, rows, latest: bool) -> Path:
+    """Write the corners + segments to calibrations/calib_<time>.json; with
+    latest=True also to calibrations/latest.json (what --calib loads)."""
+    CALIB_DIR.mkdir(exist_ok=True)
+    stamp = time.strftime("%Y%m%d_%H%M%S")
+    data = {"saved": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "corners": np.asarray(quad).round(2).tolist(),
+            "real": list(real),
+            "segments": [{"id": f"S{k}", "p1": [round(float(a[0]), 2), round(float(a[1]), 2)],
+                          "p2": [round(float(b[0]), 2), round(float(b[1]), 2)],
+                          "length": round(float(L), 2)}
+                         for k, (a, b, L) in enumerate(rows, 1)]}
+    text = json.dumps(data, indent=2)
+    path = CALIB_DIR / f"calib_{stamp}.json"
+    path.write_text(text, encoding="utf-8")
+    if latest:
+        (CALIB_DIR / "latest.json").write_text(text, encoding="utf-8")
+    return path
 
 
 # ---------------------------------------------------------------- start-up calibration
@@ -369,9 +401,13 @@ def main() -> None:
                     help="inner lines: keep only horizontal / vertical ones")
     ap.add_argument("--out-long", type=int, default=800, help="output long side in pixels")
     ap.add_argument("--debug", action="store_true", help="show the tape mask")
-    ap.add_argument("--no-calib", action="store_true", help="ignore the saved corner file")
+    ap.add_argument("--calib", nargs="?", const="latest", default=None,
+                    help="use a saved calibration (corners + segments) instead of calibrating:"
+                         " no value = calibrations/latest.json, or a file name / path")
     ap.add_argument("--no-snake", action="store_true", help="do not track the snake")
     ap.add_argument("--log", help="CSV file to write the snake track to")
+    ap.add_argument("--modules", type=int, default=8,
+                    help="number of snake modules: one output point per module centre")
     ap.add_argument("--calib-secs", type=float, default=3.0,
                     help="seconds at start-up to fix the corners and the inner lines")
     args = ap.parse_args()
@@ -407,17 +443,21 @@ def main() -> None:
         flat = out.copy()
         tracker = None
         if not args.no_snake:
-            tracker = SnakeTracker()
+            tracker = SnakeTracker(n_modules=args.modules)
             st = tracker.update(flat)
             if st is None:
                 print("Snake not found.")
             else:
                 x, y = conv(st.center)
-                print(f"Snake at ({x:.1f}, {y:.1f}){u}, heading {conv.heading(st.heading_deg):+.1f} deg, "
-                      f"length {st.length_px * conv.scale:.1f}{u}")
+                print(f"Snake at ({x:.1f}, {y:.1f}){u}, head direction "
+                      f"{conv.heading(st.head_dir_deg):+.1f} deg, body heading "
+                      f"{conv.heading(st.heading_deg):+.1f} deg, length {st.length_px * conv.scale:.1f}{u}")
+                print("Module centres (P1 = head):")
+                for i, q in enumerate(conv(st.points), 1):
+                    print(f"  P{i}: ({q[0]:.1f}, {q[1]:.1f})")
         if not args.no_lines:
             rows = al.draw_segments(out, lines_of(flat, tracker), conv)
-            print("Inner segments:\n" + (al.format_rows(rows) or "  none"))
+            print("Segments (S1-S4 = outer border):\n" + (al.format_rows(rows) or "  none"))
         if tracker:
             tracker.draw(out, st, conv, unit)
         dst = Path(args.image).with_name(Path(args.image).stem + "_warped.png")
@@ -428,17 +468,24 @@ def main() -> None:
     names = wl.list_cameras()
     cap = wl.open_camera(wl.resolve_camera(args.camera, names))
     print("Keys: q quit, d re-calibrate, b re-capture lines, l lock/unlock, r pick corners,"
-          " w save corners, s save picture, p print/save lines, h flip head,"
+          " w save calibration, s save picture, p print/save lines, h flip head,"
           " k pick snake colour, x clear trail")
 
-    quad = None if args.no_calib else load_calib()
-    locked = quad is not None
-    if locked:
-        print(f"Loaded corners from {CALIB_FILE.name} (press d to re-detect)")
+    quad, locked, saved = None, False, None
+    if args.calib:
+        try:
+            saved = load_calib(args.calib)
+        except (OSError, KeyError, ValueError) as e:
+            sys.exit(f"Cannot load calibration '{args.calib}': {e}")
+        quad, locked = saved["corners"], True
+        if tuple(saved.get("real", args.real)) != tuple(args.real):
+            print(f"Note: calibration was saved with --real {saved['real']}, now {args.real}")
+        print(f"Using calibration {saved['path'].name} (saved {saved.get('saved', '?')}),"
+              " no start-up calibration. Press d to calibrate anew.")
     history: deque[np.ndarray] = deque(maxlen=15)
     clicks: list[tuple[int, int]] = []
     picking = False
-    tracker = None if args.no_snake else SnakeTracker()
+    tracker = None if args.no_snake else SnakeTracker(n_modules=args.modules)
     segs_px: list = []
     seg_rows: list = []
     t_detect = 0.0
@@ -447,14 +494,26 @@ def main() -> None:
     log = None
     if args.log and tracker:
         log = open(args.log, "w", encoding="utf-8")
-        log.write("t_s,x,y,heading_deg,length,head_x,head_y,tail_x,tail_y,state\n")
+        log.write("t_s,x,y,heading_deg,length,head_x,head_y,tail_x,tail_y,state,head_dir_deg,"
+                  + ",".join(f"p{i}_x,p{i}_y" for i in range(1, args.modules + 1)) + "\n")
     t0 = time.perf_counter()
 
     # Start-up calibration: for --calib-secs seconds collect border detections
     # (unless the corners were loaded) and raw frames. Then the corners are fixed
     # to what most detections agree on, and the inner lines are found ONCE on the
     # median of those frames, so people walking around later change nothing.
-    calib = {"on": True, "t0": None, "quads": [], "frames": [], "t_frame": 0.0}
+    calib = {"on": saved is None, "t0": None, "quads": [], "frames": [], "t_frame": 0.0}
+    if saved is not None and not args.no_lines:
+        # Saved segments are in arena units: map them into this output image.
+        sv_real = saved.get("real", args.real)
+        size = output_size(quad, args.real, args.out_long)
+        conv = PxToReal(size, args.real)
+        k = (args.real[0] / sv_real[0], args.real[1] / sv_real[1])
+        segs_px = [conv.to_px(np.array([[g["p1"][0] * k[0], g["p1"][1] * k[1]],
+                                        [g["p2"][0] * k[0], g["p2"][1] * k[1]]]))
+                   for g in saved.get("segments", [])]
+        seg_rows = al.draw_segments(np.zeros((size[1], size[0], 3), np.uint8), segs_px, conv)
+        print("Segments:\n" + (al.format_rows(seg_rows) or "  none"))
 
     def start_calibration() -> None:
         calib.update(on=True, t0=None, quads=[], frames=[], t_frame=0.0)
@@ -469,7 +528,7 @@ def main() -> None:
         excl = tracker.segment(bg) if tracker else None   # snake standing still
         segs_px = al.find_segments(bg, excl, axis_only=args.axis_only)
         seg_rows = al.draw_segments(bg.copy(), segs_px, conv)
-        print(f"Inner segments (from {len(calib['frames'])} frames):\n"
+        print(f"Segments, S1-S4 = outer border (from {len(calib['frames'])} frames):\n"
               + (al.format_rows(seg_rows) or "  none"))
 
     def on_mouse(event, x, y, flags, param):
@@ -520,10 +579,13 @@ def main() -> None:
                         else:
                             quad, locked = q, True
                             print(f"Corners fixed ({n}/{len(calib['quads'])} detections agree): "
-                                  f"{quad.round(1).tolist()}  (press w to save them)")
+                                  f"{quad.round(1).tolist()}")
                     if locked:
                         finish_lines(quad)
                         calib["on"] = False
+                        path = save_calib(quad, args.real, seg_rows, latest=False)
+                        print(f"Kept as {CALIB_DIR.name}/{path.name}; press w to make it the one"
+                              " --calib loads")
                         if tracker:
                             tracker.reset()
             elif not calib["on"] and not locked and not picking and now - t_detect > 0.3:
@@ -538,7 +600,7 @@ def main() -> None:
             if picking and len(clicks) == 4:
                 quad = order_corners(np.array(clicks, dtype=np.float32))
                 picking, locked = False, True
-                print("Corners set by hand (locked). Press w to save them.")
+                print("Corners set by hand (locked); capturing the lines...")
                 start_calibration()              # re-capture the lines for these corners
 
             view = frame.copy()
@@ -579,7 +641,11 @@ def main() -> None:
                         log.write(f"{now - t0:.3f},{c[0]:.2f},{c[1]:.2f},"
                                   f"{conv.heading(st.heading_deg):.1f},{st.length_px * conv.scale:.2f},"
                                   f"{hd[0]:.2f},{hd[1]:.2f},{tl[0]:.2f},{tl[1]:.2f},"
-                                  f"{'hidden' if st.held else 'partial' if st.partial else 'ok'}\n")
+                                  f"{'hidden' if st.held else 'partial' if st.partial else 'ok'},"
+                                  f"{conv.heading(st.head_dir_deg):.1f},"
+                                  + ",".join(f"{q[0]:.2f},{q[1]:.2f}" for q in conv(st.points))
+                                  + "\n")
+                        log.flush()                # readable live by another program
                     if args.debug and tracker.debug_mask is not None:
                         cv2.imshow("snake mask", tracker.debug_mask)
                 if calib["on"]:
@@ -603,14 +669,16 @@ def main() -> None:
             if key == ord("r"):
                 picking, locked = True, False
                 clicks.clear()
-            if key == ord("w") and quad is not None:
-                save_calib(quad)
+            if key == ord("w") and quad is not None and not calib["on"]:
+                path = save_calib(quad, args.real, seg_rows, latest=True)
+                print(f"Saved calibration to {CALIB_DIR.name}/{path.name} and latest.json"
+                      " (use it next time with --calib)")
             if key == ord("s") and quad is not None:
                 name = time.strftime("arena_%Y%m%d_%H%M%S.png")
                 cv2.imwrite(name, warp(frame, quad, output_size(quad, args.real, args.out_long)))
                 print(f"Saved {name}")
             if key == ord("p"):
-                print("Inner segments:\n" + (al.format_rows(seg_rows) or "  none"))
+                print("Segments (S1-S4 = outer border):\n" + (al.format_rows(seg_rows) or "  none"))
                 save_segments(seg_rows)
             if tracker and key == ord("h"):
                 tracker.flip_head()

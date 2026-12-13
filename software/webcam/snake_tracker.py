@@ -2,8 +2,10 @@
 
 The snake is found by colour (its green ribs), the ribs are joined into one
 body, and anything thinner than the body (the green tether cable) is removed.
-Per frame it reports: centroid, heading (body axis), head / tail ends, body
-length, and a backbone polyline. Positions are in arena units when the real
+A centre line is traced along the body from tip to tip (it follows bends), and
+cut into n_modules equal parts: the centre of each part is one module (P1 =
+head). Per frame it reports: centroid, the module points, the head direction
+(P2 -> P1), the body heading (tail tip -> head tip), the tips and the length. Positions are in arena units when the real
 arena size is known (e.g. cm), otherwise in output-image pixels.
 
 Head vs tail: the tether cable is attached to the TAIL. Each frame we look for
@@ -33,9 +35,11 @@ class SnakeState:
     tail: np.ndarray              # (x, y) pixels
     heading_deg: float            # IMAGE frame: tail -> head, 0 = +x (right), 90 = down
     length_px: float
-    backbone: np.ndarray          # (N, 2) pixels, tail -> head
+    backbone: np.ndarray          # (N, 2) pixels, tail -> head, along the middle of the body
     contour: np.ndarray
     area_px: float
+    points: np.ndarray            # (n_modules, 2) pixels: module centres, [0] = head module
+    head_dir_deg: float           # IMAGE frame: direction the head module points (points[1] -> points[0])
     held: bool = False            # True = not seen this frame, last position kept
     partial: bool = False         # True = seen, but clearly smaller than usual (occluded)
 
@@ -43,14 +47,18 @@ class SnakeState:
 @dataclass
 class _Cand:
     center: np.ndarray
-    axis: np.ndarray
-    end_pos: np.ndarray
-    end_neg: np.ndarray
-    backbone: np.ndarray          # neg -> pos
-    length: float
     area: float
-    contour: np.ndarray
-    body: np.ndarray              # mask of this blob only
+    contour: np.ndarray           # full-image coordinates
+    body: np.ndarray              # mask of this blob, cropped to its box
+    off: np.ndarray               # (x, y) of the crop in the full image
+    path: np.ndarray | None = None  # middle line of the body (set for the chosen blob)
+    length: float = 0.0
+
+    def full_body(self, shape) -> np.ndarray:
+        m = np.zeros(shape[:2], np.uint8)
+        x, y = self.off
+        m[y:y + self.body.shape[0], x:x + self.body.shape[1]] = self.body
+        return m
 
 
 @dataclass
@@ -64,9 +72,10 @@ class SnakeTracker:
     hold_s: float = 2.0           # keep the last position this long when the snake is not seen
     max_speed: float = 0.12       # snake speed limit, arena long sides per second (~20 cm/s)
     min_elong: float = 2.5        # body length / width; people and shoes are stubbier
+    n_modules: int = 8            # one output point per module (snake_v8: m01..m08)
     _motion: deque = field(default_factory=lambda: deque(maxlen=10))
     _invert: bool = False         # user override (key h)
-    _dir: np.ndarray | None = None  # unit vector tail -> head of the last frame (before invert)
+    _nat: tuple | None = None     # (head, tail) of the last frame, before the h override
     _swap: float = 0.0            # evidence that head and tail must be swapped
     _areas: deque = field(default_factory=lambda: deque(maxlen=60))
     _t_seen: float = -1e9
@@ -95,7 +104,7 @@ class SnakeTracker:
 
     def reset(self, seed=None) -> None:
         """Forget the track (e.g. after the arena corners changed)."""
-        self.last, self._dir, self._swap = None, None, 0.0
+        self.last, self._nat, self._swap = None, None, 0.0
         self._areas.clear()
         self._motion.clear()
         self.trail.clear()
@@ -141,28 +150,88 @@ class SnakeTracker:
         cands = inside or cands
         out = []
         for c in cands:
-            group = np.zeros(mask.shape, np.uint8)
-            cv2.drawContours(group, [c], -1, 255, -1)
-            blob = cv2.bitwise_and(mask, group)            # real body pixels only
+            # Work inside the blob's box only (much faster than the full image).
+            x, y, cw, ch = cv2.boundingRect(c)
+            x0, y0 = max(0, x - kg), max(0, y - kg)
+            x1, y1 = min(w, x + cw + kg), min(h, y + ch + kg)
+            group = np.zeros((y1 - y0, x1 - x0), np.uint8)
+            cv2.drawContours(group, [c], -1, 255, -1, offset=(-x0, -y0))
+            blob = cv2.bitwise_and(mask[y0:y1, x0:x1], group)   # real body pixels only
             ys, xs = np.nonzero(blob)
             if len(xs) < 20:
                 continue
             body = cv2.morphologyEx(blob, cv2.MORPH_CLOSE, ker)
-            cnt = max(cv2.findContours(body, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0],
-                      key=cv2.contourArea)
-            pts = cnt.reshape(-1, 2).astype(np.float64)
-            P = np.column_stack([xs, ys]).astype(np.float64)
-            center = P.mean(axis=0)
-            # Body axis from PCA; ends = extreme contour points along it.
-            _, _, vt = np.linalg.svd(P - center, full_matrices=False)
-            axis = vt[0]
-            proj = (pts - center) @ axis
-            bb = self._backbone(P, center, axis)
-            length = float(np.sum(np.linalg.norm(np.diff(bb, axis=0), axis=1))) \
-                if len(bb) > 1 else 0.0
-            out.append(_Cand(center, axis, pts[np.argmax(proj)], pts[np.argmin(proj)],
-                             bb, length, float(len(xs)), cnt, body))
+            cnt = max(cv2.findContours(body, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE,
+                                       offset=(x0, y0))[0], key=cv2.contourArea)
+            center = np.array([xs.mean() + x0, ys.mean() + y0])
+            out.append(_Cand(center, float(len(xs)), cnt, body, np.array([x0, y0])))
         return out
+
+    @staticmethod
+    def _geodesic(mask: np.ndarray, src: tuple[int, int]) -> np.ndarray:
+        """Steps from src to every pixel of mask, moving only inside it (-1 = unreached).
+        Alternating 4- and 8-neighbour steps make the distance close to Euclidean."""
+        m = mask.astype(np.uint16)
+        seen = np.zeros(mask.shape, np.uint16)
+        seen[src] = 1
+        acc = seen.copy()              # how many rounds each pixel has been reached for
+        kers = (cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3)), np.ones((3, 3), np.uint8))
+        n_prev, k = 1, 0
+        while True:
+            seen = cv2.bitwise_and(cv2.dilate(seen, kers[(k + 1) % 2]), m)
+            n = cv2.countNonZero(seen)
+            if n == n_prev:
+                break
+            n_prev, k = n, k + 1
+            acc = cv2.add(acc, seen)
+        dist = (k + 1 - acc.astype(np.int32))  # reached at round k+1-acc
+        dist[acc == 0] = -1
+        return dist
+
+    @classmethod
+    def _centerline(cls, body: np.ndarray, step: int = 2) -> np.ndarray | None:
+        """Line along the middle of the body from one tip to the other, following
+        its bends (an S-shaped snake too). The tips are the two pixels farthest
+        apart when walking inside the body; walking from one tip, all pixels the
+        same number of steps away form a cross-section of the body, and the
+        middle of each cross-section is a point of the line. Done at 1/step size."""
+        ys, xs = np.nonzero(body)
+        if len(xs) < 10:
+            return None
+        x0, y0 = xs.min(), ys.min()
+        crop = body[y0:ys.max() + 1, x0:xs.max() + 1]
+        sw, sh = max(1, crop.shape[1] // step), max(1, crop.shape[0] // step)
+        small = (cv2.resize(crop, (sw, sh), interpolation=cv2.INTER_AREA) > 64).astype(np.uint8)
+        if small.sum() < 5:
+            return None
+        sx, sy = crop.shape[1] / sw, crop.shape[0] / sh
+        dt = cv2.distanceTransform(small, cv2.DIST_L2, 3)
+        d0 = cls._geodesic(small, np.unravel_index(np.argmax(dt), dt.shape))
+        a = np.unravel_index(np.argmax(d0), d0.shape)                 # one tip
+        da = cls._geodesic(small, a)
+        ry, rx = np.nonzero(da >= 0)
+        lv = da[ry, rx]
+        n = lv.max() + 1
+        cnt = np.bincount(lv, minlength=n)
+        good = cnt > 0
+        px = np.bincount(lv, rx, n)[good] / cnt[good]
+        py = np.bincount(lv, ry, n)[good] / cnt[good]
+        pts = np.column_stack([(px + 0.5) * sx - 0.5 + x0, (py + 0.5) * sy - 0.5 + y0])
+        if len(pts) >= 5:                                    # smooth the pixel steps
+            k = 5
+            pad = np.vstack([np.repeat(pts[:1], k // 2, 0), pts, np.repeat(pts[-1:], k // 2, 0)])
+            pts = np.column_stack([np.convolve(pad[:, i], np.ones(k) / k, "valid") for i in (0, 1)])
+        return pts
+
+    @staticmethod
+    def _resample(path: np.ndarray, n: int) -> np.ndarray:
+        """n points at the centres of n equal parts of the path (first part at path[0])."""
+        seg = np.linalg.norm(np.diff(path, axis=0), axis=1)
+        s = np.concatenate([[0.0], np.cumsum(seg)])
+        if s[-1] <= 0:
+            return np.repeat(path[:1], n, 0)
+        q = (np.arange(n) + 0.5) / n * s[-1]
+        return np.column_stack([np.interp(q, s, path[:, 0]), np.interp(q, s, path[:, 1])])
 
     @staticmethod
     def _elongation(c: _Cand) -> float:
@@ -212,6 +281,11 @@ class SnakeTracker:
                     return self.last
             return None
         self._seed = None
+        path = self._centerline(c.body)
+        if path is None:
+            path = np.array([c.center, c.center])
+        c.path = path + c.off
+        c.length = float(np.sum(np.linalg.norm(np.diff(c.path, axis=0), axis=1)))
         ref = float(np.median(self._areas)) if len(self._areas) >= 5 else None
         partial = ref is not None and c.area < 0.7 * ref
         if ref is None or 0.6 * ref <= c.area <= 1.6 * ref:
@@ -220,23 +294,26 @@ class SnakeTracker:
             self._motion.clear()
         self._t_seen = t
 
-        # Orient the PCA axis like last frame's tail -> head (the sign of a PCA
-        # axis is arbitrary, so without this the head could flip at random).
-        axis, end_pos, end_neg, bb = c.axis, c.end_pos, c.end_neg, c.backbone
-        if self._dir is not None and axis @ self._dir < 0:
-            axis, end_pos, end_neg, bb = -axis, end_neg, end_pos, bb[::-1]
-        # Now "+ end = head" unless the evidence says otherwise:
+        # Which tip is the head? Keep last frame's choice: the tip nearer to the
+        # previous head is the head again. It only changes on evidence:
         #  - the tether cable leaves from the TAIL (strong: 3 frames in a row flip it)
         #  - the snake moves head first          (weak: ~10 frames in a row flip it)
+        head, tail, path = c.path[0], c.path[-1], c.path       # path runs head -> tail
+        if self._nat is not None:
+            ph, pt = self._nat
+            keep = np.linalg.norm(head - ph) + np.linalg.norm(tail - pt)
+            swap_ = np.linalg.norm(tail - ph) + np.linalg.norm(head - pt)
+            if swap_ < keep:
+                head, tail, path = tail, head, path[::-1]
         self._motion.append(c.center)
-        cable = None if partial else self._cable_side(c.body, end_pos, end_neg, D)
+        cable = None if partial else self._cable_side(c.full_body(mask.shape), head, tail, D)
         self.tail_by_cable = cable is not None
         moving = None
         if len(self._motion) >= 5:
             v = self._motion[-1] - self._motion[0]
             if np.linalg.norm(v) > 0.015 * D:
-                moving = "pos" if v @ axis > 0 else "neg"
-        if self._dir is None:              # first sight: decide at once
+                moving = "pos" if v @ (head - tail) > 0 else "neg"
+        if self._nat is None:              # first sight: decide at once
             swap = cable == "pos" if cable else moving == "neg"
             self._swap = 0.0
         else:
@@ -248,24 +325,24 @@ class SnakeTracker:
             if swap:
                 self._swap = 0.0
         if swap:
-            axis, end_pos, end_neg, bb = -axis, end_neg, end_pos, bb[::-1]
+            head, tail, path = tail, head, path[::-1]
             self._motion.clear()
-        head, tail = end_pos, end_neg
-        d = head - tail
-        n = np.linalg.norm(d)
-        self._dir = d / n if n > 0 else axis
+        self._nat = (head.copy(), tail.copy())
         if self._invert:                   # user override (key h)
-            head, tail, bb, d = tail, head, bb[::-1], -d
+            head, tail, path = tail, head, path[::-1]
+        d = head - tail
         heading = float(np.degrees(np.arctan2(d[1], d[0])))
-        length = c.length if len(bb) > 1 else float(n)
-        self.last = SnakeState(c.center, head, tail, heading, length, bb, c.contour,
-                               c.area, held=False, partial=partial)
+        pts = self._resample(path, self.n_modules)               # [0] = head module
+        hd = pts[0] - pts[1] if len(pts) > 1 else d
+        head_dir = float(np.degrees(np.arctan2(hd[1], hd[0])))
+        self.last = SnakeState(c.center, head, tail, heading, c.length, path[::-1], c.contour,
+                               c.area, pts, head_dir, held=False, partial=partial)
         self.trail.append(c.center.copy())
         return self.last
 
     def _cable_side(self, body: np.ndarray, end_pos: np.ndarray, end_neg: np.ndarray,
                     D: float) -> str | None:
-        """'pos' / 'neg' = which body end the cable leaves from; None if unclear."""
+        """'pos' = the cable leaves from end_pos, 'neg' = from end_neg, None if unclear."""
         if self.raw_mask is None:
             return None
         k = max(3, int(0.02 * D) | 1)
@@ -281,18 +358,6 @@ class SnakeTracker:
         if hi < 15 * (D / 800) ** 2 or hi < 2 * lo + 5:
             return None
         return "pos" if counts[0] > counts[1] else "neg"
-
-    @staticmethod
-    def _backbone(P: np.ndarray, center: np.ndarray, axis: np.ndarray, n: int = 12) -> np.ndarray:
-        """Mid-line of the body: mean point of each slice across the PCA axis (neg -> pos)."""
-        t = (P - center) @ axis
-        edges = np.linspace(t.min(), t.max(), n + 1)
-        out = []
-        for a, b in zip(edges[:-1], edges[1:]):
-            sel = (t >= a) & (t <= b)
-            if sel.any():
-                out.append(P[sel].mean(axis=0))
-        return np.array(out)
 
     def flip_head(self) -> None:
         """Invert the head / tail decision by hand (if the cable rule gets it wrong)."""
@@ -316,11 +381,24 @@ class SnakeTracker:
         cv2.arrowedLine(img, tuple(state.tail.astype(int)), tuple(state.head.astype(int)),
                         grey if state.held else (0, 0, 255), 2, cv2.LINE_AA, tipLength=0.15)
         cv2.circle(img, tuple(state.head.astype(int)), 5, grey if state.held else (0, 255, 0), -1)
+        D = max(img.shape[:2])
+        for i, p in enumerate(state.points):               # module centres, 1 = head
+            q = tuple(p.astype(int))
+            cv2.circle(img, q, 4, grey if state.held else (0, 140, 255), -1)
+            cv2.putText(img, str(i + 1), (q[0] + 5, q[1] - 5), cv2.FONT_HERSHEY_SIMPLEX,
+                        0.4 * D / 800, (0, 0, 0), 3, cv2.LINE_AA)
+            cv2.putText(img, str(i + 1), (q[0] + 5, q[1] - 5), cv2.FONT_HERSHEY_SIMPLEX,
+                        0.4 * D / 800, (255, 255, 255), 1, cv2.LINE_AA)
+        a = np.radians(state.head_dir_deg)                 # head direction arrow
+        tip = state.points[0] + 0.06 * D * np.array([np.cos(a), np.sin(a)])
+        cv2.arrowedLine(img, tuple(state.points[0].astype(int)), tuple(tip.astype(int)),
+                        grey if state.held else (0, 255, 0), 2, cv2.LINE_AA, tipLength=0.3)
         x, y = to_real(state.center) if to_real else state.center
         L = state.length_px * (to_real.scale if to_real else 1.0)
         hd = to_real.heading(state.heading_deg) if to_real else state.heading_deg
         u = f" {unit}" if unit else ""
-        txt = f"snake ({x:.1f}, {y:.1f}){u}  heading {hd:+.0f} deg  len {L:.1f}"
+        hdir = to_real.heading(state.head_dir_deg) if to_real else state.head_dir_deg
+        txt = f"snake ({x:.1f}, {y:.1f}){u}  head dir {hdir:+.0f} deg  body {hd:+.0f} deg  len {L:.1f}"
         if state.held:
             txt += "  [hidden, last seen]"
         elif state.partial:
