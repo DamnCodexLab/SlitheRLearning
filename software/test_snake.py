@@ -50,8 +50,9 @@ class SnakeTests(unittest.TestCase):
             obs, _ = env.reset(seed=42)
             self.assertEqual(obs.shape, (234,))
             np.testing.assert_allclose(obs[218:] * 100, [
-                21.6, 120.8, 168.9, 121.4, 148.6, 30.4, 149.3, 122.2,
+                21.6, 120.8, 175.0, 121.4, 148.6, 30.4, 149.3, 122.2,
                 21.6, 30.1, 21.6, 120.8, 21.6, 30.1, 148.6, 30.4])
+            self.assertTrue(env.arena.touches_line(np.array([[1.73, 1.214]]), 0.))
             self.assertFalse(env.arena.connected((0.1, 0.75), (0.9, 0.75)))
             self.assertTrue(env.arena.connected((0.5, 0.75), (0.9, 0.75)))
 
@@ -120,7 +121,7 @@ class SnakeTests(unittest.TestCase):
         with SnakeEnv() as env:
             reward = env.arena.reward
             self.assertEqual(reward(0.05, 0.5, None), 0.)
-            self.assertAlmostEqual(reward(0.55, 0.5, None), 0.15 * (np.exp(-1) - 1))
+            self.assertAlmostEqual(reward(2.05, 0.5, None), 0.15 * (np.exp(-1) - 1))
             values = [reward(d, 0.5, None) for d in (0.1, 0.5, 1., 2.)]
             self.assertTrue(np.all(np.diff(values) < 0))
             self.assertGreater(values[-1], -0.15)
@@ -136,7 +137,7 @@ class SnakeTests(unittest.TestCase):
             _, reward, done, timeout, info = env.step(np.zeros(4))
             self.assertTrue(timeout and not done)
             self.assertEqual(info['reason'], 'timeout')
-            ordinary = env.arena.reward(info["distance"], 0.02, None)
+            ordinary = env.arena.reward(info["route_distance"], 0.02, None)
             self.assertAlmostEqual(reward, ordinary - 30)
 
     def test_tail_contact(self):
@@ -147,7 +148,8 @@ class SnakeTests(unittest.TestCase):
 
 class CurriculumTests(unittest.TestCase):
     def test_scenes(self):
-        from envs.curriculum import CurriculumEnv
+        from envs.curriculum import TAIL_BOXES, CurriculumEnv
+        from envs.snake_env import DEFAULT_LINES, GOAL_BOX
         with CurriculumEnv(randomize=True) as env:
             for stage in range(1, 6):
                 env.set_stage(stage)
@@ -159,18 +161,25 @@ class CurriculumTests(unittest.TestCase):
                     xy = env.sim.get_positions()
                     self.assertIsNone(env.arena.failure(xy))
                     self.assertTrue(env.arena.connected(xy[0], env.arena.goal))
-                    lines = (0, 0, 0, 1, 4)[stage-1]
-                    self.assertEqual(len(env.arena.lines), lines)
-                    self.assertTrue(np.all(obs[218 + 4 * lines:] == 0))
-                    if stage <= 3:
-                        self.assertAlmostEqual(info['distance'], 0.5)
-                        delta = env.arena.goal - xy[0]
-                        heading = xy[0] - xy[-1]
-                        cosine = np.dot(delta, heading) / (0.5 * np.linalg.norm(heading))
-                        self.assertGreaterEqual(cosine + 1e-8, np.cos(np.deg2rad((0, 30, 90)[stage-1])))
-                    if stage == 4:
-                        self.assertTrue(env.arena.touches_line(
-                            np.linspace(xy[0], env.arena.goal, 100), env.arena.body_radius))
+                    np.testing.assert_allclose(obs[218:], np.ravel(DEFAULT_LINES))
+                    self.assertTrue(env.arena.valid_goal(env.arena.goal))
+                    for point, (low, high) in zip((xy[-1], env.arena.goal), (TAIL_BOXES[stage], GOAL_BOX)):
+                        self.assertTrue(np.all((low <= point) & (point <= high)))
+
+    def test_full_course(self):
+        from envs.curriculum import CurriculumEnv
+        with CurriculumEnv(stage=5, randomize=True) as env:
+            for seed in range(30):
+                _, info = env.reset(seed=seed)
+                xy = env.sim.get_positions()
+                self.assertTrue(np.all(xy[:, 1] > 1.214))
+                self.assertGreaterEqual(xy[-1, 0], 1.55)
+                self.assertLess(env.arena.goal[1], 1.214)
+                self.assertGreaterEqual(env.arena.goal[0], 1.55)
+                self.assertGreater(info['route_distance'], 4.0)
+                _, reward, _, _, info = env.step(np.zeros(4))
+                self.assertAlmostEqual(reward, env.arena.reward(
+                    info['route_distance'], info['time'], info['reason']))
 
     def test_promotion(self):
         from train import EpochReport

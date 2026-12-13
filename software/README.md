@@ -41,18 +41,24 @@ Another run in the same directory can replace these files.
 ## Curriculum
 
 Stage 0 reports five nominal straight trials before SAC starts. It uses
-1 Hz, 27.5° amplitude, 30° phase lag and zero bias. It does not train the policy.
+1 Hz, 18.75° amplitude, 75° phase lag and zero bias. It does not train the policy.
 
-| Stage | Task |
-| --- | --- |
-| 1 | Straight body, goal 50 cm directly ahead |
-| 2 | Goal 50 cm away, bearing within ±30° |
-| 3 | Goal 50 cm away, bearing within ±90° |
-| 4 | Pass either end of the vertical tape from (102, 60) to (102, 90) cm |
-| 5 | Full map and randomized initial pose described below |
+All five stages use the same four tape segments, with S1 extending to
+the right boundary at (175, 121.4) cm. Only the sampling boxes change.
+Coordinates are X × Y in cm. Each observation includes all 234 values.
 
-The first three stages use an empty arena. Missing tape coordinates are
-zero-padded to keep the input at 234 values. All stages share one SAC model
+| Stage | Task | Tail | Goal center |
+| --- | --- | --- | --- |
+| 1 | Up the right corridor | 155–175 × 5–25 | 155–175 × 100–120 |
+| 2 | Bottom-right turn | 90–110 × 5–25 | 155–175 × 100–120 |
+| 3 | Across the bottom | 0–25 × 0–25 | 155–175 × 100–120 |
+| 4 | Two turns | 5–15 × 110–140 | 155–175 × 100–120 |
+| 5 | Full course | 155–175 × 125–150 | 155–175 × 100–120 |
+
+Stage 5 starts above S1 and ends below it. The only route goes left across
+the top, down the left corridor, right along the bottom and up the right side.
+
+All stages share one SAC model
 and replay buffer. From stage 2, 10% of training resets sample an earlier
 stage uniformly. Evaluation and video always use the current stage.
 
@@ -96,13 +102,13 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
 
   History advances once per RL step (default 0.5 s). Reset fills missing
   frames with the initial pose. Retrain policies after changing input size.
-- [Arena.reward](envs/arena.py) uses the straight-line head-to-goal distance
-  in all stages. For a gap of `g` metres outside the goal circle, the step
-  reward is `0.30 * elapsed_seconds * (exp(-g / 0.50) - 1)`. Inside the
+- [Arena.reward](envs/arena.py) uses the BFS route distance in all stages. For
+  `g = max(0, route_distance - goal_radius)` in metres, the step
+  reward is `0.30 * elapsed_seconds * (exp(-g / 2.0) - 1)`. Inside the
   circle the gap is zero. Success adds 100, collision or leaving the arena
-  costs 50, and timeout costs 30. Route distance remains available in info.
+  costs 50, and timeout costs 30. Physical arrival uses the straight-line distance to the goal center.
 - [SnakeEnv](envs/snake_env.py) defines the action ranges and episode limits.
-  On the full map each reset samples tail XY in [0, 25] × [0, 25] cm, yaw, joint angles
+  Outside the curriculum, plain `SnakeEnv` by default samples tail XY in [0, 25] × [0, 25] cm, yaw, joint angles
   within their limits and goal XY in [155, 175] × [100, 120] cm.
   The full 5 cm radius goal must clear tape and fit inside the arena. Pass `options={"goal": (x, y)}` to fix the goal in metres.
 - [Arena](envs/arena.py) spans 175 cm right and 150 cm up from the bottom

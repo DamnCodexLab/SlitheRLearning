@@ -11,11 +11,15 @@ from .observation import HISTORY, get_observation, observation_space
 # S1 through S4, converted from centimetres to world metres.
 EPISODE_SECONDS = 60
 DEFAULT_LINES = (
-    ((0.216, 1.208), (1.689, 1.214)),
+    ((0.216, 1.208), (1.750, 1.214)),
     ((1.486, 0.304), (1.493, 1.222)),
     ((0.216, 0.301), (0.216, 1.208)),
     ((0.216, 0.301), (1.486, 0.304)),
 )
+
+
+TAIL_BOX = ((0., 0.), (0.25, 0.25))
+GOAL_BOX = ((1.55, 1.00), (1.75, 1.20))
 
 
 class SnakeEnv(gym.Env):
@@ -67,7 +71,7 @@ class SnakeEnv(gym.Env):
         self.remaining = self.arena.route_distance(xy[0])
         return self._get_obs(), self._info()
 
-    def _sample_scene(self, goal):
+    def _sample_scene(self, goal, tail_box=TAIL_BOX, goal_box=GOAL_BOX):
         rng = self.np_random
         arena = self.arena
         if goal is not None:
@@ -76,7 +80,7 @@ class SnakeEnv(gym.Env):
                 raise ValueError('Goal must fit inside the arena and clear all lines')
         limits = np.deg2rad(self.sim.joint_limits)
         for _ in range(1000):
-            self.sim.set_pose(rng.uniform((0., 0.), (0.25, 0.25)), rng.uniform(-np.pi, np.pi),
+            self.sim.set_pose(rng.uniform(*tail_box), rng.uniform(-np.pi, np.pi),
                               rng.uniform(*limits.T))
             xy = self.sim.get_positions()
             if arena.failure(xy):
@@ -85,8 +89,7 @@ class SnakeEnv(gym.Env):
             i, j = np.triu_indices(len(xy), k=2)
             if np.any(np.linalg.norm(xy[i] - xy[j], axis=1) < 2 * arena.body_radius):
                 continue
-            arena.goal = goal if goal is not None else rng.uniform(
-                (1.55, 1.00), (1.75, 1.20))
+            arena.goal = goal if goal is not None else rng.uniform(*goal_box)
             if not arena.valid_goal(arena.goal) or self._check_end():
                 continue
             if arena.connected(xy[0], arena.goal):
@@ -106,7 +109,7 @@ class SnakeEnv(gym.Env):
         truncated = not terminated and self.sim.time >= EPISODE_SECONDS - 1e-9
         if truncated:
             self.reason = 'timeout'
-        reward = self.arena.reward(self.distance, self.sim.time - start, self.reason)
+        reward = self.arena.reward(self.remaining, self.sim.time - start, self.reason)
         return self._get_obs(), reward, terminated, truncated, self._info()
 
     def render(self):

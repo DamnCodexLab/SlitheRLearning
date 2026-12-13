@@ -9,6 +9,7 @@ from stable_baselines3.common.vec_env import SubprocVecEnv
 from stable_baselines3 import SAC
 from stable_baselines3.common.callbacks import EvalCallback
 
+from envs import SnakeEnv
 from envs.curriculum import CurriculumEnv, STAGES
 from trajectory import record_epoch
 
@@ -21,14 +22,25 @@ def make_envs(count, seed, review=False):
                         vec_env_cls=SubprocVecEnv if count > 1 else None)
 
 
+class StraightCheckEnv(SnakeEnv):
+    def _sample_scene(self, goal):
+        tail = self.np_random.uniform((1.60, 0.16), (1.65, 0.23))
+        self.sim.set_pose(tail, np.pi / 2, np.zeros(self.sim.n_joints))
+        xy = self.sim.get_positions()
+        self.arena.goal = xy[0] + [0., 0.50]
+        if self._check_end() or not self.arena.valid_goal(self.arena.goal):
+            raise ValueError('Invalid straight check scene')
+        return xy
+
+
 def check_straight():
     """Stage 0 checks the nominal robot without learning or motor noise."""
     successes = 0
-    with CurriculumEnv(stage=1) as env:
+    with StraightCheckEnv() as env:
         for seed in range(5):
             env.reset(seed=seed)
             while True:
-                _, _, done, timeout, info = env.step(np.array([1., 0., -1., 0.]))
+                _, _, done, timeout, info = env.step(np.array([1., -0.5, 1., 0.]))
                 if done or timeout:
                     break
             successes += info['is_success']

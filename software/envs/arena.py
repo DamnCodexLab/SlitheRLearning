@@ -97,10 +97,11 @@ class Arena:
         delta = self.grid[nearby] - head
         return float(np.min(distances[nearby] + np.linalg.norm(delta, axis=-1)))
 
-    def reward(self, distance, elapsed, reason):
-        # Decay over 50 cm outside the goal. Cap the cost at 18 over 60 seconds.
-        gap = max(0., distance - self.radius)
-        distance_reward = 0.30 * elapsed * np.expm1(-gap / 0.50)
+    def reward(self, route_distance, elapsed, reason):
+        # A 2 m decay length keeps a gradient along the roughly 5 m full route. Cap the cost at 18 over 60 seconds.
+        # Physical arrival takes precedence over grid rounding.
+        gap = 0. if reason == 'success' else max(0., route_distance - self.radius)
+        distance_reward = 0.30 * elapsed * np.expm1(-gap / 2.0)
         bonus = {'success': 100., 'collision': -50., 'out_of_bounds': -50., 'timeout': -30.}
         return float(distance_reward) + bonus.get(reason, 0.)
 
