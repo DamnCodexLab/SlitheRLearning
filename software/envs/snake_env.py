@@ -1,23 +1,33 @@
+from collections import deque
+
 import gymnasium as gym
 import numpy as np
 
 from gait import CPG
 from sim import Simulation
 from .arena import Arena
-from .observation import get_observation, observation_space
+from .observation import HISTORY, get_observation, observation_space
 
-DEFAULT_LINES = (((0.85, -0.35), (0.85, 0.35)),)
+# S1 through S4, converted from centimetres to world metres.
+EPISODE_SECONDS = 60
+DEFAULT_LINES = (
+    ((0.216, 1.208), (1.689, 1.214)),
+    ((1.486, 0.304), (1.493, 1.222)),
+    ((0.216, 0.301), (0.216, 1.208)),
+    ((0.216, 0.301), (1.486, 0.304)),
+)
 
 
 class SnakeEnv(gym.Env):
     metadata = {'render_modes': ['human', 'rgb_array'], 'render_fps': 50}
 
-    def __init__(self, model='snake_10', render_mode=None, randomize=False,
+    def __init__(self, model='snake_8', render_mode=None, randomize=False,
                  obstacle_lines=DEFAULT_LINES, action_dt=0.5):
         self.render_mode = render_mode
         self.sim = Simulation(model, render_mode, randomize)
         self.cpg = CPG(self.sim)
         self.arena = Arena(obstacle_lines)
+        self.sim.camera_center = (*((self.arena.low + self.arena.high) / 2), 0.)
         self.sim.on_physics = self._check_end
         self.sim.draw = self.arena.draw
         self.n_controls = round(action_dt / self.cpg.control_dt)
@@ -27,7 +37,10 @@ class SnakeEnv(gym.Env):
         self.observation_space = observation_space(self.sim.n_joints, len(self.arena.lines))
 
     def _get_obs(self):
-        return get_observation(self.sim.get_positions(), self.arena.lines, self.arena.goal)
+        return get_observation(
+            self.positions, self.sim.get_joint_angles(), self.sim.get_joint_velocities(),
+            self.cpg.phi, self.cpg.r, self.cpg.r_dot, self.arena.goal, self.arena.lines,
+        )
 
     def _action_to_params(self, action):
         f, a, p, b = np.clip(action, -1, 1)
@@ -41,36 +54,58 @@ class SnakeEnv(gym.Env):
             self.reason = 'success'
         return self.reason is not None
 
-    def _get_reward(self):
-        progress = self.prev_distance - self.distance
-        bonus = {'success': 10., 'collision': -10., 'out_of_bounds': -10.}
-        return 10 * progress + bonus.get(self.reason, 0.)
-
     def _info(self):
-        return dict(distance=self.distance, time=self.sim.time,
+        return dict(distance=self.distance, route_distance=self.remaining, time=self.sim.time,
                     is_success=self.reason == 'success', reason=self.reason)
 
     def reset(self, *, seed=None, options=None):
         super().reset(seed=seed)
         self.sim.reset(self.np_random)
         self.cpg.reset()
-        goal = (options or {}).get('goal')
-        self.arena.goal = self.arena.sample_goal(self.np_random) if goal is None else np.asarray(goal, float)
-        if self._check_end():
-            raise ValueError(f'Invalid initial scene: {self.reason}')
-        self.prev_distance = self.distance
+        xy = self._sample_scene((options or {}).get('goal'))
+        self.positions = deque([xy] * (HISTORY + 1), maxlen=HISTORY + 1)
+        self.remaining = self.arena.route_distance(xy[0])
         return self._get_obs(), self._info()
 
+    def _sample_scene(self, goal):
+        rng = self.np_random
+        arena = self.arena
+        if goal is not None:
+            goal = np.asarray(goal, float)
+            if goal.shape != (2,) or not arena.valid_goal(goal):
+                raise ValueError('Goal must fit inside the arena and clear all lines')
+        limits = np.deg2rad(self.sim.joint_limits)
+        for _ in range(1000):
+            self.sim.set_pose(rng.uniform((0., 0.), (0.25, 0.25)), rng.uniform(-np.pi, np.pi),
+                              rng.uniform(*limits.T))
+            xy = self.sim.get_positions()
+            if arena.failure(xy):
+                continue
+            # Adjacent joint disks intentionally overlap.
+            i, j = np.triu_indices(len(xy), k=2)
+            if np.any(np.linalg.norm(xy[i] - xy[j], axis=1) < 2 * arena.body_radius):
+                continue
+            arena.goal = goal if goal is not None else rng.uniform(
+                (1.55, 1.00), (1.75, 1.20))
+            if not arena.valid_goal(arena.goal) or self._check_end():
+                continue
+            if arena.connected(xy[0], arena.goal):
+                return xy
+        raise ValueError('Could not sample a connected start and goal')
+
     def step(self, action):
+        start = self.sim.time
         self.cpg.set_params(**self._action_to_params(action))
         for _ in range(self.n_controls):
             self.cpg.step()
-            if self.reason or self.sim.time >= 30 - 1e-9:
+            if self.reason or self.sim.time >= EPISODE_SECONDS - 1e-9:
                 break
-        reward = self._get_reward()
-        self.prev_distance = self.distance
+        self.positions.append(self.sim.get_positions())
+        previous = self.remaining
+        self.remaining = self.arena.route_distance(self.positions[-1][0])
+        reward = self.arena.reward(previous, self.remaining, self.sim.time - start, self.reason)
         terminated = self.reason is not None
-        truncated = not terminated and self.sim.time >= 30 - 1e-9
+        truncated = not terminated and self.sim.time >= EPISODE_SECONDS - 1e-9
         return self._get_obs(), reward, terminated, truncated, self._info()
 
     def render(self):

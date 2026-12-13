@@ -23,8 +23,41 @@ python eval.py       # Evaluate the best checkpoint over 20 episodes
 python -m unittest -v test_snake
 ```
 
+The default uses one CPU environment. On a GPU node with CUDA-enabled
+PyTorch, run `python train.py --n-envs 16 --device cuda`. MuJoCo still
+runs in CPU workers. Omit `--device cuda` for CPU-only parallel training.
+Evaluation starts on the first batch crossing each 5,000-transition mark.
+
 Training writes `best_model.zip` and `final.zip` to `models/sac/`.
-Another run in the same directory can replace them.
+Every 5,000 steps, it also records the current policy in
+`models/sac/videos/epoch_001.mp4`, `epoch_002.mp4`, and so on.
+Each video uses seed 123 and deterministic actions in a separate episode
+that does not count toward the 30 evaluation episodes.
+Another run in the same directory can replace these files.
+
+## Curriculum
+
+Stage 0 reports five nominal straight trials before SAC starts. It uses
+1 Hz, 27.5° amplitude, 30° phase lag and zero bias. It does not train the policy.
+
+| Stage | Task |
+| --- | --- |
+| 1 | Straight body, goal 50 cm directly ahead |
+| 2 | Goal 50 cm away, bearing within ±30° |
+| 3 | Goal 50 cm away, bearing within ±90° |
+| 4 | Pass either end of the vertical tape from (102, 60) to (102, 90) cm |
+| 5 | Full map and randomized initial pose described below |
+
+The first three stages use an empty arena. Missing tape coordinates are
+zero-padded to keep the input at 234 values. All stages share one SAC model
+and replay buffer. From stage 2, 10% of training resets sample an earlier
+stage uniformly. Evaluation and video always use the current stage.
+
+Two consecutive evaluations with at least 24 successes out of 30 advance
+the task on the next reset. The 150,000-step budget covers all stages.
+The best mean reward resets on promotion. The first evaluation of the new
+stage replaces the previous best checkpoint. `eval.py` reads the stage from
+the saved model. Use `evaluate(stage=5)` to test the full map explicitly.
 
 ## Control the snake
 
@@ -47,9 +80,27 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
 
 ## Change the task
 
-- [Observation](envs/observation.py) flattens `snake_positions`, `obstacle_lines`
-  and `goal` in that order. All coordinates are world XY in metres. Ten joints,
-  one line and one goal give 26 floats. Keep the line count fixed per model.
+- [Observation](envs/observation.py) returns a flat float32 vector of length
+  `27 * n_joints + 4 * n_lines + 2`. Keep the line count fixed per model.
+  For the default eight joints and four lines this gives 234 values.
+
+  | Slice | Values |
+  | --- | --- |
+  | 0:176 | Eleven XY frames from t−10 through t, each with eight joints head first (world metres) |
+  | 176:216 | Eight rows of joint angle (deg), angular velocity (deg/s), CPG phase (rad), amplitude (deg), amplitude rate (deg/s) |
+  | 216:218 | Goal XY (world metres) |
+  | 218: | Tape endpoints x1, y1, x2, y2 per line (world metres) |
+
+  History advances once per RL step (default 0.5 s). Reset fills missing
+  frames with the initial pose. Retrain policies after changing input size.
 - [SnakeEnv](envs/snake_env.py) defines the action ranges and reward.
-- [Arena](envs/arena.py) checks the whole body for tape contact and the head for goal arrival.
+  On the full map each reset samples tail XY in [0, 25] × [0, 25] cm, yaw, joint angles
+  within their limits and goal XY in [155, 175] × [100, 120] cm.
+  The full 5 cm radius goal must clear tape and fit inside the arena. Pass `options={"goal": (x, y)}` to fix the goal in metres.
+- [Arena](envs/arena.py) spans 175 cm right and 150 cm up from the bottom
+  left origin. Supply `obstacle_lines` in metres. The default uses S1–S4 in order. Pass `obstacle_lines=()` for an empty arena.
+  With tape, a four-neighbour grid (spacing up to 2 cm) checks head-to-goal
+  connectivity with a 3.4 cm body radius and 2 cm extra tape clearance.
+  This conservative check may reject narrow passages. It does not verify
+  turning limits or whether the policy can finish within 60 seconds.
 - [Randomization](sim/randomization.py) sets friction, motor delay and angle error ranges.

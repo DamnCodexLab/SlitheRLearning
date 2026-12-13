@@ -10,6 +10,7 @@ dependencies:
   - python=3.12
   - pip
   - numpy
+  - pillow>=10.4          # trajectory frames
   - matplotlib            # plots of gait runs
   - ffmpeg                # mp4 encoding for recorded runs
   - pip:

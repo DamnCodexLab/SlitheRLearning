@@ -21,6 +21,7 @@ class Simulation:
         self.joint_limits = np.rad2deg(m.actuator_ctrlrange[self.act])
         self.random = Randomization(m, randomize) if randomize is not False else None
         self.render_mode = render_mode
+        self.camera_center = (0.7, 0, 0)
         self.viewer = self.renderer = None
         self.on_physics = self.draw = None
         self.reset()
@@ -36,6 +37,14 @@ class Simulation:
         mujoco.mj_resetData(self.m, self.d)
         mujoco.mj_forward(self.m, self.d)
         self.start = None
+
+    def set_pose(self, xy, yaw, angles):
+        """Place the root in metres and set yaw and joint angles in radians."""
+        root = self.d.joint('root').qpos
+        root[:2] = xy
+        root[3:] = [np.cos(yaw / 2), 0., 0., np.sin(yaw / 2)]
+        self.d.qpos[self.m.jnt_qposadr[self.joints]] = angles
+        mujoco.mj_forward(self.m, self.d)
 
     def set_joint(self, joint, angle):
         if not 1 <= joint <= self.n_joints:
@@ -87,7 +96,7 @@ class Simulation:
             self.renderer = mujoco.Renderer(self.m)
         cam = mujoco.MjvCamera()
         mujoco.mjv_defaultCamera(cam)
-        cam.lookat[:] = (0.7, 0, 0)
+        cam.lookat[:] = self.camera_center
         cam.elevation, cam.azimuth, cam.distance = -90., 90., 5.
         self.renderer.update_scene(self.d, camera=cam)
         if self.draw:
@@ -102,7 +111,7 @@ class Simulation:
                 from mujoco.viewer import launch_passive
                 self.viewer = launch_passive(self.m, self.d)
                 self.viewer.cam.distance = 4.
-                self.viewer.cam.lookat[:] = (0.7, 0, 0)
+                self.viewer.cam.lookat[:] = self.camera_center
             if self.draw:
                 with self.viewer.lock():
                     self.viewer.user_scn.ngeom = 0

@@ -4,16 +4,67 @@ import numpy as np
 from stable_baselines3.common.env_checker import check_env
 
 from envs import SnakeEnv
-from envs.observation import get_observation
 from gait import CPG, Sinusoidal
 from sim import Simulation
 
 
 class SnakeTests(unittest.TestCase):
     def test_input_order(self):
-        obs = get_observation([(1, 2), (3, 4)], [((5, 6), (7, 8))], (9, 10))
-        np.testing.assert_array_equal(obs, np.arange(1, 11))
-        self.assertEqual(obs.dtype, np.float32)
+        with SnakeEnv(action_dt=0.02, obstacle_lines=()) as env:
+            obs, _ = env.reset(seed=1)
+            self.assertEqual(obs.dtype, np.float32)
+            self.assertEqual(obs.shape, (218,))
+            history = [env.sim.get_positions()] * 11
+            for _ in range(12):
+                obs, _, done, _, _ = env.step(np.zeros(4))
+                self.assertFalse(done)
+                history = history[1:] + [env.sim.get_positions()]
+                np.testing.assert_allclose(obs[:176].reshape(11, 8, 2), history)
+                np.testing.assert_allclose(obs[176:216].reshape(8, 5).T, [
+                    env.sim.get_joint_angles(), env.sim.get_joint_velocities(),
+                    env.cpg.phi, env.cpg.r, env.cpg.r_dot])
+                np.testing.assert_allclose(obs[216:218], env.arena.goal)
+            obs, _ = env.reset()
+            np.testing.assert_allclose(obs[:176], np.tile(env.sim.get_positions().ravel(), 11))
+
+    def test_map(self):
+        with SnakeEnv() as env:
+            arena = env.arena
+            np.testing.assert_allclose(arena.low, [0, 0])
+            np.testing.assert_allclose(arena.high, [1.75, 1.5])
+            for seed in range(20):
+                env.reset(seed=seed)
+                self.assertEqual(arena.radius, 0.05)
+                tail = env.sim.get_positions()[-1]
+                self.assertTrue(np.all((0 <= tail) & (tail <= 0.25)))
+                self.assertTrue(np.all(arena.goal >= [1.55, 1.00]))
+                self.assertTrue(np.all(arena.goal <= [1.75, 1.20]))
+                self.assertTrue(arena.valid_goal(arena.goal))
+                self.assertIsNone(arena.failure(env.sim.get_positions()))
+                self.assertGreater(env.distance, arena.radius)
+            with self.assertRaises(ValueError):
+                env.reset(options={'goal': (0., 0.)})
+
+    def test_default_lines(self):
+        with SnakeEnv() as env:
+            obs, _ = env.reset(seed=42)
+            self.assertEqual(obs.shape, (234,))
+            np.testing.assert_allclose(obs[218:] * 100, [
+                21.6, 120.8, 168.9, 121.4, 148.6, 30.4, 149.3, 122.2,
+                21.6, 30.1, 21.6, 120.8, 21.6, 30.1, 148.6, 30.4])
+            self.assertFalse(env.arena.connected((0.1, 0.75), (0.9, 0.75)))
+            self.assertTrue(env.arena.connected((0.5, 0.75), (0.9, 0.75)))
+
+    def test_connectivity(self):
+        for height, connected in [(1.5, False), (1.45, False), (1., True)]:
+            lines = [((0.85, 0.), (0.85, height))]
+            with SnakeEnv(obstacle_lines=lines) as env:
+                self.assertEqual(env.arena.connected((0.3, 0.5), (1.3, 0.5)), connected)
+                if not connected:
+                    continue
+                obs, _ = env.reset(seed=42, options={'goal': (1.3, 0.5)})
+                self.assertEqual(obs.shape, (222,))
+                np.testing.assert_allclose(obs[218:], np.ravel(lines))
 
     def test_joint_order_and_gaits(self):
         sim = Simulation()
@@ -33,16 +84,20 @@ class SnakeTests(unittest.TestCase):
         with SnakeEnv(randomize=True) as env:
             check_env(env)
             def rollout(seed):
-                env.reset(seed=seed, options={'goal': (1.6, 0)})
-                return env.step(np.zeros(4))[0][:20]
+                env.reset(seed=seed)
+                return env.step(np.zeros(4))[0][160:176]
             np.testing.assert_allclose(rollout(42), rollout(42))
             self.assertFalse(np.allclose(rollout(42), rollout(43)))
 
     def test_line_and_goal(self):
-        for lines, reason in [([], 'success'), ([((0.52, -1), (0.52, 1))], 'collision')]:
+        for lines, reason in [([], 'success'), ([((0.62, 0.), (0.62, 1.5))], 'collision')]:
             with SnakeEnv(obstacle_lines=lines, action_dt=2.) as env:
-                obs, _ = env.reset(options={'goal': (0.65, 0)})
-                self.assertEqual(obs.shape, (22 + 4 * len(lines),))
+                obs, _ = env.reset(seed=1, options={"goal": (0.5, 0.5)})
+                env.sim.set_pose((0.2, 0.75), 0., np.zeros(8))
+                env.arena.goal = np.array([0.35 if lines else 0.65, 0.75])
+                self.assertFalse(env._check_end())
+                env.remaining = env.arena.route_distance(env.sim.get_positions()[0])
+                self.assertEqual(obs.shape, (218 + 4 * len(lines),))
                 initial = env.cpg.phi.mean()
                 _, _, done, timeout, info = env.step(np.zeros(4))
                 self.assertTrue(done and not timeout)
@@ -50,6 +105,77 @@ class SnakeTests(unittest.TestCase):
                 self.assertLess(info['time'], 2.)
                 self.assertAlmostEqual(env.cpg.phi.mean() - initial, 2 * np.pi * 0.65*info['time'], places=5)
 
+    def test_route_reward(self):
+        with SnakeEnv() as env:
+            arena = env.arena
+            arena.goal = np.array([1.62, 1.05])
+            # Moving down the left corridor leads to the passage below S4.
+            high, low = np.array([0.1, 0.9]), np.array([0.1, 0.7])
+            self.assertTrue(arena.connected(high, arena.goal))
+            self.assertLess(np.linalg.norm(high - arena.goal), np.linalg.norm(low - arena.goal))
+            a, b = arena.route_distance(high), arena.route_distance(low)
+            self.assertGreater(arena.reward(a, b, 0.5, None), 0)
+            self.assertLess(arena.reward(b, a, 0.5, None), 0)
+            self.assertAlmostEqual(arena.reward(a, a, 60, None), -3)
+            for reason in ('collision', 'out_of_bounds'):
+                self.assertEqual(arena.reward(a, a, 0, reason), -30)
+            self.assertEqual(arena.reward(a, a, 0, 'success'), 30)
+
     def test_tail_contact(self):
-        with SnakeEnv(obstacle_lines=[((0., -1.), (0., 1.))]) as env:
+        with SnakeEnv(obstacle_lines=[((0.2, 0.), (0.2, 1.5))]) as env:
+            env.sim.set_pose((0.2, 0.75), 0., np.zeros(8))
             self.assertEqual(env.arena.failure(env.sim.get_positions()), 'collision')
+
+
+class CurriculumTests(unittest.TestCase):
+    def test_scenes(self):
+        from envs.curriculum import CurriculumEnv
+        with CurriculumEnv(randomize=True) as env:
+            for stage in range(1, 6):
+                env.set_stage(stage)
+                for seed in range(20):
+                    obs, info = env.reset(seed=seed)
+                    self.assertEqual(info['stage'], stage)
+                    self.assertEqual(obs.shape, (234,))
+                    self.assertEqual(env.action_space.shape, (4,))
+                    xy = env.sim.get_positions()
+                    self.assertIsNone(env.arena.failure(xy))
+                    self.assertTrue(env.arena.connected(xy[0], env.arena.goal))
+                    lines = (0, 0, 0, 1, 4)[stage-1]
+                    self.assertEqual(len(env.arena.lines), lines)
+                    self.assertTrue(np.all(obs[218 + 4 * lines:] == 0))
+                    if stage <= 3:
+                        self.assertAlmostEqual(info['distance'], 0.5)
+                        delta = env.arena.goal - xy[0]
+                        heading = xy[0] - xy[-1]
+                        cosine = np.dot(delta, heading) / (0.5 * np.linalg.norm(heading))
+                        self.assertGreaterEqual(cosine + 1e-8, np.cos(np.deg2rad((0, 30, 90)[stage-1])))
+                    if stage == 4:
+                        self.assertTrue(env.arena.touches_line(
+                            np.linspace(xy[0], env.arena.goal, 100), env.arena.body_radius))
+
+    def test_promotion(self):
+        from train import EpochReport
+        from envs.curriculum import CurriculumEnv
+        from stable_baselines3.common.monitor import Monitor
+        from stable_baselines3.common.vec_env import DummyVecEnv
+        from types import SimpleNamespace
+        from contextlib import redirect_stdout
+        from io import StringIO
+        with CurriculumEnv(review=True) as train, CurriculumEnv() as evaluation, redirect_stdout(StringIO()):
+            callback = EpochReport(Monitor(evaluation))
+            vector = DummyVecEnv([lambda: Monitor(train)])
+            callback.model = SimpleNamespace(get_env=lambda: vector)
+            train.reset(seed=0)
+            for rate in (0.8, 0.7, 0.9):
+                callback._advance(rate)
+            self.assertEqual(callback.stage, 1)
+            callback._advance(0.8)
+            self.assertEqual(train.episode_stage, 1)
+            self.assertEqual(train.stage, 2)
+            self.assertEqual(evaluation.reset()[1]['stage'], 2)
+            for _ in range(10):
+                callback._advance(1.)
+            self.assertEqual(callback.stage, 5)
+            self.assertEqual(evaluation.reset()[1]['stage'], 5)
+            self.assertEqual({train.reset(seed=i)[1]['stage'] for i in range(200)}, set(range(1, 6)))
