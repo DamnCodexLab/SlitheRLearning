@@ -22,7 +22,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DESCRIPTION = os.path.normpath(os.path.join(HERE, "..", "..", "hardware", "description"))
-MODELS = ("vh9_full", "vh9_bare", "vh8_full", "vh8_bare", "vh17_full", "vh17_bare")
+MODELS = ("vh9_full", "vh9_bare", "vh8_full", "vh8_bare", "v8_full", "v8_bare", "vh17_full", "vh17_bare")
 
 
 # ---------------------------------------------------------------- gait
