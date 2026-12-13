@@ -99,8 +99,9 @@ class Arena:
 
     def reward(self, previous_distance, distance, elapsed, reason):
         progress = previous_distance - distance
-        bonus = {'success': 30., 'collision': -30., 'out_of_bounds': -30.}
-        return 10 * progress - 0.05 * elapsed + bonus.get(reason, 0.)
+        distance_reward = (10 if progress >= 0 else 30) * progress
+        bonus = {'success': 100., 'collision': -50., 'out_of_bounds': -50., 'timeout': -30.}
+        return distance_reward - 0.2 * elapsed + bonus.get(reason, 0.)
 
     def draw(self, scene):
         import mujoco

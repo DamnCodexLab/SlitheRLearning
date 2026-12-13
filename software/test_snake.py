@@ -116,10 +116,23 @@ class SnakeTests(unittest.TestCase):
             a, b = arena.route_distance(high), arena.route_distance(low)
             self.assertGreater(arena.reward(a, b, 0.5, None), 0)
             self.assertLess(arena.reward(b, a, 0.5, None), 0)
-            self.assertAlmostEqual(arena.reward(a, a, 60, None), -3)
+            self.assertAlmostEqual(arena.reward(1., 0.99, 0, None), 0.1)
+            self.assertAlmostEqual(arena.reward(1., 1.01, 0, None), -0.3)
+            self.assertAlmostEqual(arena.reward(a, a, 60, None), -12)
             for reason in ('collision', 'out_of_bounds'):
-                self.assertEqual(arena.reward(a, a, 0, reason), -30)
-            self.assertEqual(arena.reward(a, a, 0, 'success'), 30)
+                self.assertEqual(arena.reward(a, a, 0, reason), -50)
+            self.assertEqual(arena.reward(a, a, 0, 'success'), 100)
+
+    def test_timeout_reward(self):
+        with SnakeEnv() as env:
+            env.reset(seed=123)
+            env.sim.d.time = 59.98
+            before = env.remaining
+            _, reward, done, timeout, info = env.step(np.zeros(4))
+            self.assertTrue(timeout and not done)
+            self.assertEqual(info['reason'], 'timeout')
+            ordinary = env.arena.reward(before, env.remaining, 0.02, None)
+            self.assertAlmostEqual(reward, ordinary - 30)
 
     def test_tail_contact(self):
         with SnakeEnv(obstacle_lines=[((0.2, 0.), (0.2, 1.5))]) as env:

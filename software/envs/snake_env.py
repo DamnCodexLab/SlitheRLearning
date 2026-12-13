@@ -103,9 +103,11 @@ class SnakeEnv(gym.Env):
         self.positions.append(self.sim.get_positions())
         previous = self.remaining
         self.remaining = self.arena.route_distance(self.positions[-1][0])
-        reward = self.arena.reward(previous, self.remaining, self.sim.time - start, self.reason)
         terminated = self.reason is not None
         truncated = not terminated and self.sim.time >= EPISODE_SECONDS - 1e-9
+        if truncated:
+            self.reason = 'timeout'
+        reward = self.arena.reward(previous, self.remaining, self.sim.time - start, self.reason)
         return self._get_obs(), reward, terminated, truncated, self._info()
 
     def render(self):

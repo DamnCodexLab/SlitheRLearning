@@ -93,7 +93,10 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
 
   History advances once per RL step (default 0.5 s). Reset fills missing
   frames with the initial pose. Retrain policies after changing input size.
-- [SnakeEnv](envs/snake_env.py) defines the action ranges and reward.
+- [Arena.reward](envs/arena.py) gives +0.1 per cm of route progress and
+  −0.3 per cm of retreat, minus 0.2 per simulated second. Success adds
+  100, collision or leaving the arena costs 50, and timeout costs 30.
+- [SnakeEnv](envs/snake_env.py) defines the action ranges and episode limits.
   On the full map each reset samples tail XY in [0, 25] × [0, 25] cm, yaw, joint angles
   within their limits and goal XY in [155, 175] × [100, 120] cm.
   The full 5 cm radius goal must clear tape and fit inside the arena. Pass `options={"goal": (x, y)}` to fix the goal in metres.
