@@ -105,7 +105,7 @@ class SnakeTests(unittest.TestCase):
                 self.assertLess(info['time'], 2.)
                 self.assertAlmostEqual(env.cpg.phi.mean() - initial, 2 * np.pi * 0.65*info['time'], places=5)
 
-    def test_route_reward(self):
+    def test_route_distance(self):
         with SnakeEnv() as env:
             arena = env.arena
             arena.goal = np.array([1.62, 1.05])
@@ -114,24 +114,29 @@ class SnakeTests(unittest.TestCase):
             self.assertTrue(arena.connected(high, arena.goal))
             self.assertLess(np.linalg.norm(high - arena.goal), np.linalg.norm(low - arena.goal))
             a, b = arena.route_distance(high), arena.route_distance(low)
-            self.assertGreater(arena.reward(a, b, 0.5, None), 0)
-            self.assertLess(arena.reward(b, a, 0.5, None), 0)
-            self.assertAlmostEqual(arena.reward(1., 0.99, 0, None), 0.1)
-            self.assertAlmostEqual(arena.reward(1., 1.01, 0, None), -0.3)
-            self.assertAlmostEqual(arena.reward(a, a, 60, None), -12)
+            self.assertGreater(a, b)
+
+    def test_distance_reward(self):
+        with SnakeEnv() as env:
+            reward = env.arena.reward
+            self.assertEqual(reward(0.05, 0.5, None), 0.)
+            self.assertAlmostEqual(reward(0.55, 0.5, None), 0.15 * (np.exp(-1) - 1))
+            values = [reward(d, 0.5, None) for d in (0.1, 0.5, 1., 2.)]
+            self.assertTrue(np.all(np.diff(values) < 0))
+            self.assertGreater(values[-1], -0.15)
+            self.assertAlmostEqual(reward(1., 0.25, None), values[2] / 2)
             for reason in ('collision', 'out_of_bounds'):
-                self.assertEqual(arena.reward(a, a, 0, reason), -50)
-            self.assertEqual(arena.reward(a, a, 0, 'success'), 100)
+                self.assertAlmostEqual(reward(1., 0.5, reason), values[2] - 50)
+            self.assertEqual(reward(0.04, 0.5, 'success'), 100)
 
     def test_timeout_reward(self):
         with SnakeEnv() as env:
             env.reset(seed=123)
             env.sim.d.time = 59.98
-            before = env.remaining
             _, reward, done, timeout, info = env.step(np.zeros(4))
             self.assertTrue(timeout and not done)
             self.assertEqual(info['reason'], 'timeout')
-            ordinary = env.arena.reward(before, env.remaining, 0.02, None)
+            ordinary = env.arena.reward(info["distance"], 0.02, None)
             self.assertAlmostEqual(reward, ordinary - 30)
 
     def test_tail_contact(self):

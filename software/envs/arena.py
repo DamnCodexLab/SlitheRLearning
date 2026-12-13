@@ -97,11 +97,12 @@ class Arena:
         delta = self.grid[nearby] - head
         return float(np.min(distances[nearby] + np.linalg.norm(delta, axis=-1)))
 
-    def reward(self, previous_distance, distance, elapsed, reason):
-        progress = previous_distance - distance
-        distance_reward = (10 if progress >= 0 else 30) * progress
+    def reward(self, distance, elapsed, reason):
+        # Decay over 50 cm outside the goal. Cap the cost at 18 over 60 seconds.
+        gap = max(0., distance - self.radius)
+        distance_reward = 0.30 * elapsed * np.expm1(-gap / 0.50)
         bonus = {'success': 100., 'collision': -50., 'out_of_bounds': -50., 'timeout': -30.}
-        return distance_reward - 0.2 * elapsed + bonus.get(reason, 0.)
+        return float(distance_reward) + bonus.get(reason, 0.)
 
     def draw(self, scene):
         import mujoco

@@ -8,10 +8,17 @@ from stable_baselines3.common.env_util import make_vec_env
 from stable_baselines3.common.vec_env import SubprocVecEnv
 from stable_baselines3 import SAC
 from stable_baselines3.common.callbacks import EvalCallback
-from stable_baselines3.common.monitor import Monitor
 
 from envs.curriculum import CurriculumEnv, STAGES
 from trajectory import record_epoch
+
+EVAL_EPISODES = 30
+
+
+def make_envs(count, seed, review=False):
+    return make_vec_env(CurriculumEnv, n_envs=count, seed=seed,
+                        env_kwargs=dict(randomize=True, review=review),
+                        vec_env_cls=SubprocVecEnv if count > 1 else None)
 
 
 def check_straight():
@@ -109,23 +116,24 @@ def train(steps=150_000, path='models/sac', eval_freq=5000, learning_starts=100,
         raise ValueError('Expected 1 <= n_envs <= evaluation interval')
     if device == 'cuda' and not torch.cuda.is_available():
         raise RuntimeError('CUDA unavailable. Check GPU allocation and PyTorch build or use --device cpu.')
-    print(f'SAC device: {device} | MuJoCo environments: {n_envs}', flush=True)
+    n_eval = min(n_envs, EVAL_EPISODES)
+    print(f'SAC device: {device} | Training envs: {n_envs} | Eval envs: {n_eval}', flush=True)
     check_straight()
-    env = make_vec_env(CurriculumEnv, n_envs=n_envs, seed=42,
-                       env_kwargs=dict(randomize=True, review=True),
-                       vec_env_cls=SubprocVecEnv if n_envs > 1 else None)
-    evaluation = Monitor(CurriculumEnv(randomize=True))
-    evaluation.reset(seed=123)
-    callback = EpochReport(evaluation, best_model_save_path=path, log_path=path,
-                           eval_steps=eval_freq, n_eval_episodes=30, deterministic=True, verbose=0)
+    env = make_envs(n_envs, seed=42, review=True)
+    evaluation = None
     try:
+        evaluation = make_envs(n_eval, seed=123)
+        callback = EpochReport(evaluation, best_model_save_path=path, log_path=path,
+                               eval_steps=eval_freq, n_eval_episodes=EVAL_EPISODES,
+                               deterministic=True, verbose=0)
         model = SAC('MlpPolicy', env, policy_kwargs=dict(net_arch=[256, 256]),
                     learning_starts=learning_starts, seed=42, device=device,
-                    gradient_steps=-1, verbose=0)
+                    batch_size=512, gradient_steps=-1, verbose=0)
         model.learn(steps, callback=callback)
         model.save(f'{path}/final')
     finally:
-        evaluation.close()
+        if evaluation is not None:
+            evaluation.close()
         env.close()
 
 

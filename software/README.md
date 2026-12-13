@@ -24,9 +24,12 @@ python -m unittest -v test_snake
 ```
 
 The default uses one CPU environment. On a GPU node with CUDA-enabled
-PyTorch, run `python train.py --n-envs 16 --device cuda`. MuJoCo still
+PyTorch, run `python train.py --n-envs 32 --device cuda`. MuJoCo still
 runs in CPU workers. Omit `--device cuda` for CPU-only parallel training.
 Evaluation starts on the first batch crossing each 5,000-transition mark.
+Training pauses while up to 30 separate workers evaluate 30 episodes.
+SAC uses batches of 512 and one gradient update per collected transition
+after warm-up (`gradient_steps=-1`).
 
 Training writes `best_model.zip` and `final.zip` to `models/sac/`.
 Every 5,000 steps, it also records the current policy in
@@ -93,9 +96,11 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
 
   History advances once per RL step (default 0.5 s). Reset fills missing
   frames with the initial pose. Retrain policies after changing input size.
-- [Arena.reward](envs/arena.py) gives +0.1 per cm of route progress and
-  −0.3 per cm of retreat, minus 0.2 per simulated second. Success adds
-  100, collision or leaving the arena costs 50, and timeout costs 30.
+- [Arena.reward](envs/arena.py) uses the straight-line head-to-goal distance
+  in all stages. For a gap of `g` metres outside the goal circle, the step
+  reward is `0.30 * elapsed_seconds * (exp(-g / 0.50) - 1)`. Inside the
+  circle the gap is zero. Success adds 100, collision or leaving the arena
+  costs 50, and timeout costs 30. Route distance remains available in info.
 - [SnakeEnv](envs/snake_env.py) defines the action ranges and episode limits.
   On the full map each reset samples tail XY in [0, 25] × [0, 25] cm, yaw, joint angles
   within their limits and goal XY in [155, 175] × [100, 120] cm.
