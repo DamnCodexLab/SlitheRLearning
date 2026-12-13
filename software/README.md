@@ -32,6 +32,8 @@ SAC uses batches of 512 and one gradient update per collected transition
 after warm-up (`gradient_steps=-1`).
 
 Training writes `best_model.zip` and `final.zip` to `models/sac/`.
+It also saves the best checkpoint for each evaluated stage as
+`best_model_stage_1.zip`, `best_model_stage_2.zip`, and so on.
 Every 5,000 steps, it also records the current policy in
 `models/sac/videos/epoch_001.mp4`, `epoch_002.mp4`, and so on.
 Each video uses seed 123 and deterministic actions in a separate episode
@@ -71,7 +73,8 @@ stage uniformly. Evaluation and video always use the current stage.
 Two consecutive evaluations with at least 24 successes out of 30 advance
 the task on the next reset. The default 500,000 steps (100 epochs) cover all six stages.
 The best mean reward resets on promotion. The first evaluation of the new
-stage replaces the previous best checkpoint. `eval.py` reads the stage from
+stage updates `best_model.zip`. Each earlier stage keeps its own checkpoint.
+`eval.py` reads the stage from
 the saved model. Use `evaluate(stage=6)` to test the full map explicitly.
 
 ## Control the snake

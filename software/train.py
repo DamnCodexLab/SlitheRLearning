@@ -1,5 +1,7 @@
 import argparse
 from math import ceil
+from pathlib import Path
+from shutil import copyfile
 from time import perf_counter
 
 import numpy as np
@@ -85,6 +87,10 @@ class EpochReport(EvalCallback):
         previous = self.best_mean_reward
         eval_start = perf_counter()
         keep_training = super()._on_step()
+        if self.best_mean_reward > previous:
+            model_dir = Path(self.best_model_save_path)
+            stage_checkpoint = model_dir / f'best_model_stage_{self.stage}.zip'
+            copyfile(model_dir / 'best_model.zip', stage_checkpoint)
         video_start = perf_counter()
         video = record_epoch(self.model, self.best_model_save_path, epoch, stage=self.stage)
         now = perf_counter()
@@ -105,7 +111,7 @@ class EpochReport(EvalCallback):
         print(f'   - Success Rate: {rate:.1%}')
         print(f'   - Avg Episode Length: {np.mean(self.evaluations_length[-1]):.1f} steps')
         if self.best_mean_reward > previous:
-            print('Saving New Best Model')
+            print(f'New best model saved to {stage_checkpoint}')
             if np.isfinite(previous):
                 print(f'   - Previous best reward: {previous:.2f} → {self.best_mean_reward:.2f}')
         else:
