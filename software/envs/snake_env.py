@@ -11,10 +11,10 @@ from .observation import HISTORY, get_observation, observation_space
 # S1 through S4, converted from centimetres to world metres.
 EPISODE_SECONDS = 60
 DEFAULT_LINES = (
-    ((0.216, 1.208), (1.750, 1.214)),
-    ((1.486, 0.304), (1.493, 1.222)),
-    ((0.216, 0.301), (0.216, 1.208)),
-    ((0.216, 0.301), (1.486, 0.304)),
+    ((0.300, 1.200), (1.750, 1.200)),
+    ((1.400, 0.300), (1.400, 1.200)),
+    ((0.300, 0.300), (0.300, 1.200)),
+    ((0.300, 0.300), (1.400, 0.300)),
 )
 
 
