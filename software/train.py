@@ -128,7 +128,7 @@ class EpochReport(EvalCallback):
         print(f'Total time: {perf_counter() - self.start:.1f} seconds', flush=True)
 
 
-def train(steps=500_000, path='models/sac', eval_freq=5000, learning_starts=100,
+def train(steps=2_000_000, path='models/sac', eval_freq=5000, learning_starts=100,
           n_envs=1, device='cpu'):
     if n_envs < 1 or 0 < eval_freq < n_envs:
         raise ValueError('Expected 1 <= n_envs <= evaluation interval')
