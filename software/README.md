@@ -69,7 +69,7 @@ and replay buffer. From stage 2, 10% of training resets sample an earlier
 stage uniformly. Evaluation and video always use the current stage.
 
 Two consecutive evaluations with at least 24 successes out of 30 advance
-the task on the next reset. The 150,000-step budget covers all stages.
+the task on the next reset. The default 500,000 steps (100 epochs) cover all six stages.
 The best mean reward resets on promotion. The first evaluation of the new
 stage replaces the previous best checkpoint. `eval.py` reads the stage from
 the saved model. Use `evaluate(stage=6)` to test the full map explicitly.
