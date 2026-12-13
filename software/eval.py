@@ -7,7 +7,7 @@ def evaluate(path='models/sac/best_model', episodes=20, render_mode=None, stage=
     model = SAC.load(path, device='cpu')
     successes = 0
     if stage is None:
-        stage = getattr(model, 'curriculum_stage', 5)
+        stage = getattr(model, 'curriculum_stage', 6)
     print(f'Stage {stage}')
     with CurriculumEnv(stage=stage, randomize=True, render_mode=render_mode) as env:
         for seed in range(episodes):

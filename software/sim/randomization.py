@@ -9,10 +9,18 @@ DEFAULTS = dict(friction=(0.5, 1.3), wheel_scale=(0.8, 1.2),
 class Randomization:
     def __init__(self, model, settings):
         self.settings = DEFAULTS | ({} if settings is True else settings)
+        self.friction = model.geom_friction[:, 0].copy()
+        self.bias = model.actuator_biasprm[:, 1].copy()
         self.kp = model.actuator_gainprm[:, 0].copy()
         self.torque = model.actuator_forcerange.copy()
         self.wheels = [i for i, body in enumerate(model.geom_bodyid)
                        if model.geom_contype[i] and '_wheel_' in model.body(body).name]
+
+    def restore(self, model):
+        model.geom_friction[:, 0] = self.friction
+        model.actuator_gainprm[:, 0] = self.kp
+        model.actuator_biasprm[:, 1] = self.bias
+        model.actuator_forcerange[:] = self.torque
 
     def reset(self, model, rng):
         self.rng = rng

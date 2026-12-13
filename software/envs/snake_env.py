@@ -62,9 +62,12 @@ class SnakeEnv(gym.Env):
         return dict(distance=self.distance, route_distance=self.remaining, time=self.sim.time,
                     is_success=self.reason == 'success', reason=self.reason)
 
+    def _reset_sim(self):
+        self.sim.reset(self.np_random)
+
     def reset(self, *, seed=None, options=None):
         super().reset(seed=seed)
-        self.sim.reset(self.np_random)
+        self._reset_sim()
         self.cpg.reset()
         xy = self._sample_scene((options or {}).get('goal'))
         self.positions = deque([xy] * (HISTORY + 1), maxlen=HISTORY + 1)

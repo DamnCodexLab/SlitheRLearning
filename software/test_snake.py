@@ -50,9 +50,9 @@ class SnakeTests(unittest.TestCase):
             obs, _ = env.reset(seed=42)
             self.assertEqual(obs.shape, (234,))
             np.testing.assert_allclose(obs[218:] * 100, [
-                21.6, 120.8, 175.0, 121.4, 148.6, 30.4, 149.3, 122.2,
-                21.6, 30.1, 21.6, 120.8, 21.6, 30.1, 148.6, 30.4])
-            self.assertTrue(env.arena.touches_line(np.array([[1.73, 1.214]]), 0.))
+                30, 120, 175, 120, 140, 30, 140, 120,
+                30, 30, 30, 120, 30, 30, 140, 30])
+            self.assertTrue(env.arena.touches_line(np.array([[1.73, 1.20]]), 0.))
             self.assertFalse(env.arena.connected((0.1, 0.75), (0.9, 0.75)))
             self.assertTrue(env.arena.connected((0.5, 0.75), (0.9, 0.75)))
 
@@ -151,12 +151,13 @@ class CurriculumTests(unittest.TestCase):
         from envs.curriculum import TAIL_BOXES, CurriculumEnv
         from envs.snake_env import DEFAULT_LINES, GOAL_BOX
         with CurriculumEnv(randomize=True) as env:
-            for stage in range(1, 6):
+            for stage in range(1, 7):
                 env.set_stage(stage)
-                direction = [(0, 1), (1, 0), (1, 0), (0, -1), (-1, 0)][stage - 1]
+                direction = [(0, 1), (0, 1), (1, 0), (1, 0), (0, -1), (-1, 0)][stage - 1]
                 for seed in [123, *range(20)]:
                     obs, info = env.reset(seed=seed)
                     self.assertEqual(info['stage'], stage)
+                    self.assertEqual(env.sim.random is not None, stage >= 2)
                     self.assertEqual(obs.shape, (234,))
                     self.assertEqual(env.action_space.shape, (4,))
                     xy = env.sim.get_positions()
@@ -170,15 +171,36 @@ class CurriculumTests(unittest.TestCase):
                     for point, (low, high) in zip((xy[-1], env.arena.goal), (TAIL_BOXES[stage], GOAL_BOX)):
                         self.assertTrue(np.all((low <= point) & (point <= high)))
 
+    def test_straight_randomization(self):
+        from envs.curriculum import CurriculumEnv
+        with CurriculumEnv() as env:
+            obs, _ = env.reset(seed=123)
+            self.assertIsNone(env.sim.random)
+            m = env.sim.m
+            params = (m.geom_friction, m.actuator_gainprm, m.actuator_biasprm, m.actuator_forcerange)
+            nominal = [p.copy() for p in params]
+            baseline = env.step(np.zeros(4))[0]
+            env.set_stage(2)
+            np.testing.assert_array_equal(obs, env.reset(seed=123)[0])
+            self.assertIsNotNone(env.sim.random)
+            self.assertFalse(np.array_equal(m.geom_friction, nominal[0]))
+            self.assertFalse(np.array_equal(baseline, env.step(np.zeros(4))[0]))
+            env.set_stage(1)
+            env.reset(seed=123)
+            self.assertIsNone(env.sim.random)
+            for actual, expected in zip(params, nominal):
+                np.testing.assert_array_equal(actual, expected)
+            np.testing.assert_allclose(baseline, env.step(np.zeros(4))[0])
+
     def test_full_course(self):
         from envs.curriculum import CurriculumEnv
-        with CurriculumEnv(stage=5, randomize=True) as env:
+        with CurriculumEnv(stage=6, randomize=True) as env:
             for seed in range(30):
                 _, info = env.reset(seed=seed)
                 xy = env.sim.get_positions()
-                self.assertTrue(np.all(xy[:, 1] > 1.214))
+                self.assertTrue(np.all(xy[:, 1] > 1.20))
                 self.assertGreaterEqual(xy[-1, 0], 1.55)
-                self.assertLess(env.arena.goal[1], 1.214)
+                self.assertLess(env.arena.goal[1], 1.20)
                 self.assertGreaterEqual(env.arena.goal[0], 1.55)
                 self.assertGreater(info['route_distance'], 4.0)
                 _, reward, _, _, info = env.step(np.zeros(4))
@@ -207,6 +229,6 @@ class CurriculumTests(unittest.TestCase):
             self.assertEqual(evaluation.reset()[1]['stage'], 2)
             for _ in range(10):
                 callback._advance(1.)
-            self.assertEqual(callback.stage, 5)
-            self.assertEqual(evaluation.reset()[1]['stage'], 5)
-            self.assertEqual({train.reset(seed=i)[1]['stage'] for i in range(200)}, set(range(1, 6)))
+            self.assertEqual(callback.stage, 6)
+            self.assertEqual(evaluation.reset()[1]['stage'], 6)
+            self.assertEqual({train.reset(seed=i)[1]['stage'] for i in range(200)}, set(range(1, 7)))

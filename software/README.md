@@ -43,9 +43,11 @@ Another run in the same directory can replace these files.
 Stage 0 reports five nominal straight trials before SAC starts. It uses
 1 Hz, 18.75° amplitude, 75° phase lag and zero bias. It does not train the policy.
 
-All five stages use the same four tape segments, with S1 extending to
-the right boundary at (175, 121.4) cm. Each episode starts straight, facing
-up in stage 1, right in stages 2 and 3, down in stage 4 and left in stage 5.
+All six stages use the same four tape segments, with S1 extending to
+the right boundary at (175, 120) cm. Each episode starts straight, facing
+up in stages 1–2, right in stages 3–4, down in stage 5 and left in stage 6.
+Stage 1 uses nominal physics. Stages 2–6 randomize friction and motor response.
+Review episodes use the physics of the sampled stage.
 Tail and goal positions are randomized within the boxes below. At reset,
 the body must clear the boundary and tape by an extra 4 cm for lateral motion.
 Coordinates are X × Y in cm. Each observation includes all 234 values.
@@ -53,12 +55,13 @@ Coordinates are X × Y in cm. Each observation includes all 234 values.
 | Stage | Task | Tail | Goal center |
 | --- | --- | --- | --- |
 | 1 | Up the right corridor | 155–175 × 5–25 | 155–175 × 100–120 |
-| 2 | Bottom-right turn | 90–110 × 5–25 | 155–175 × 100–120 |
-| 3 | Across the bottom | 0–25 × 0–25 | 155–175 × 100–120 |
-| 4 | Two turns | 5–15 × 110–140 | 155–175 × 100–120 |
-| 5 | Full course | 155–175 × 125–150 | 155–175 × 100–120 |
+| 2 | Same straight with randomized physics | 155–175 × 5–25 | 155–175 × 100–120 |
+| 3 | Bottom-right turn | 90–110 × 5–25 | 155–175 × 100–120 |
+| 4 | Across the bottom | 0–25 × 0–25 | 155–175 × 100–120 |
+| 5 | Two turns | 5–15 × 110–140 | 155–175 × 100–120 |
+| 6 | Full course | 155–175 × 125–150 | 155–175 × 100–120 |
 
-Stage 5 starts above S1 and ends below it. The only route goes left across
+Stage 6 starts above S1 and ends below it. The only route goes left across
 the top, down the left corridor, right along the bottom and up the right side.
 
 All stages share one SAC model
@@ -69,7 +72,7 @@ Two consecutive evaluations with at least 24 successes out of 30 advance
 the task on the next reset. The 150,000-step budget covers all stages.
 The best mean reward resets on promotion. The first evaluation of the new
 stage replaces the previous best checkpoint. `eval.py` reads the stage from
-the saved model. Use `evaluate(stage=5)` to test the full map explicitly.
+the saved model. Use `evaluate(stage=6)` to test the full map explicitly.
 
 ## Control the snake
 

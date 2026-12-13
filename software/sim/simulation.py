@@ -19,7 +19,7 @@ class Simulation:
         self.act = [m.actuator(name).id for name in names]
         self.joints = [m.joint(name).id for name in names]
         self.joint_limits = np.rad2deg(m.actuator_ctrlrange[self.act])
-        self.random = Randomization(m, randomize) if randomize is not False else None
+        self.randomizer = Randomization(m, randomize) if randomize is not False else None
         self.render_mode = render_mode
         self.camera_center = (0.7, 0, 0)
         self.viewer = self.renderer = None
@@ -30,7 +30,10 @@ class Simulation:
     def time(self):
         return self.d.time
 
-    def reset(self, rng=None):
+    def reset(self, rng=None, *, randomize=True):
+        self.random = self.randomizer if randomize else None
+        if self.randomizer and not randomize:
+            self.randomizer.restore(self.m)
         if self.random:
             self.random.reset(self.m, rng if rng is not None else np.random.default_rng())
         self.target = np.zeros(self.n_joints)

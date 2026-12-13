@@ -57,7 +57,7 @@ class EpochReport(EvalCallback):
         self.eval_steps = eval_steps
 
     def _advance(self, rate):
-        if self.stage == 5:
+        if self.stage == len(STAGES):
             return
         self.streak = self.streak + 1 if rate >= 0.8 else 0
         print(f'   - Promotion: {self.streak}/2 consecutive passes')
@@ -92,7 +92,7 @@ class EpochReport(EvalCallback):
         print(f"\n{'=' * 60}")
         print(f"Epoch {epoch}/{epochs} completed ({self.num_timesteps:,} steps)")
         print('=' * 60)
-        print(f'Stage {self.stage}/5 - {STAGES[self.stage]}')
+        print(f'Stage {self.stage}/{len(STAGES)} - {STAGES[self.stage]}')
         print('Training Speed:')
         print(f'   - Epoch time: {eval_start - self.epoch_start:.1f}s')
         print(f'   - Eval time: {video_start - eval_start:.1f}s')
