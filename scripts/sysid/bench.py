@@ -24,14 +24,16 @@ DATA = Path(__file__).with_name('data')  # recordings, not in git
 class Robot:
     """The real snake with the interface gait.CPG drives. Without a port nothing moves.
 
-    The board runs policy_servo: it clamps to 55 degrees and straightens the
-    body 0.25 s after the last command, so ending a script is always safe.
+    The board runs inference/arduino/cpg: it clamps to 55 degrees and straightens
+    the body 0.25 s after the last command, so ending a script is always safe.
     """
     n_joints = 8
     joint_limits = np.array([[-55., 55.]] * n_joints)
 
     def __init__(self, port):
-        self.board = Board(port, on_line=lambda line: None) if port else None
+        self.board = Board(port) if port else None
+        if self.board:
+            self.board.state()  # is it the right sketch?
         self.target = np.zeros(self.n_joints)
         self.sent = []  # (time, joint 1 to 8 in degrees)
         self.stop = threading.Event()
@@ -45,8 +47,7 @@ class Robot:
         if self.stop.is_set():
             raise SystemExit('Stopped')
         if self.board:
-            self.board.send(self.target)
-            self.board.read()
+            self.board.send(b'A', np.round(self.target * 100).astype('<i2').tobytes())
         now = time.perf_counter()
         self.sent.append((now, *self.target))
         self.next = (self.next or now) + dt

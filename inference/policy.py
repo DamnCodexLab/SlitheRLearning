@@ -1,8 +1,8 @@
 """Where the snake is -> which gait it should use next, with a trained model.
 
-This repeats training/envs/policy_io.py and training/gait/cpg.py, because the
-computer at the robot has no training environment. test_policy.py compares them:
-run it after every change on either side.
+This repeats training/envs/policy_io.py, because the computer at the robot has no
+training environment. test_policy.py compares them: run it after every change on
+either side.
 """
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ import pickle
 import zipfile
 from collections import OrderedDict, deque
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 
@@ -31,7 +32,6 @@ ACTION_RANGES = dict(freq=(0.5, 3.), amp=(10., 45.), phase=(30., 75.), bias=(-15
 HISTORY = 10
 AMPLITUDE = ACTION_RANGES['amp'][1]  # deg
 AMPLITUDE_RATE = 50.                 # deg/s
-N_JOINTS = 8
 
 
 def action_to_params(action):
@@ -45,39 +45,11 @@ def scale_position(xy):
     return (np.asarray(xy) - ARENA_SIZE / 2) / (ARENA_SIZE.max() / 2)
 
 
-class CPG:
-    """Turns gait settings into servo angles, like training/gait/cpg.py."""
-    DT, MU, A = 0.001, 10., 10.
-
-    def __init__(self):
-        couple = -np.diff(np.eye(N_JOINTS), axis=1)
-        self.couple, self.pull = couple, -self.MU * (couple @ couple.T)
-        self.reset()
-
-    def reset(self):
-        self.set_params(freq=0.5, amp=30., phase=45., bias=0.)
-        self.phi = -np.arange(N_JOINTS) * np.deg2rad(self.phase)
-        self.r, self.r_dot = np.zeros(N_JOINTS), np.zeros(N_JOINTS)
-        self.offset = self.offset_dot = 0.
-
-    def set_params(self, freq, amp, phase, bias):
-        self.amp, self.phase, self.bias = float(amp), float(phase), float(bias)
-        lag = np.full(N_JOINTS - 1, self.MU * np.deg2rad(self.phase))
-        self.drive = 2 * np.pi * float(freq) + self.couple @ lag
-
-    def angles(self):
-        """Servo angles in degrees, head first."""
-        return np.clip(self.r * np.sin(self.phi) + self.offset, -55., 55.)
-
-    def advance(self, seconds):
-        for _ in range(round(seconds / self.DT)):
-            self.phi = self.phi + self.DT * (self.drive + self.pull @ self.phi)
-            acc = self.A * (self.A / 4 * (self.amp - self.r) - self.r_dot)
-            self.r = self.r + self.DT * self.r_dot
-            self.r_dot = self.r_dot + self.DT * acc
-            acc = self.A * (self.A / 4 * (self.bias - self.offset) - self.offset_dot)
-            self.offset += self.DT * self.offset_dot
-            self.offset_dot += self.DT * acc
+class CPGState(NamedTuple):
+    """The gait generator on the board. Only the board knows it: clocks drift apart."""
+    phi: np.ndarray    # rad, per joint, head first
+    r: np.ndarray      # deg
+    r_dot: np.ndarray  # deg/s
 
 
 class Policy:

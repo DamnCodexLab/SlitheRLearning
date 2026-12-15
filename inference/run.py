@@ -1,11 +1,14 @@
 """Let the trained policy drive the real snake.
 
-Camera -> vision.py -> policy.py -> CPG -> servo angles -> arduino/policy_servo.
-Every 0.5 s the policy picks a new gait; the angles go out 50 times a second.
+Camera -> vision.py -> policy.py -> gait -> arduino/cpg, which moves the servos.
+Every 0.5 s the policy sees where the snake is and picks a new gait.
 
 From the repository root, after calibrating the camera with scripts/camera/:
     python -m inference.run --camera Innomaker --port COM3
-    python -m inference.run --camera Innomaker          # dry run, nothing moves
+    python -m inference.run --camera Innomaker      # only show what the camera finds
+
+To see what the policy would do without moving, switch the servo supply off and
+leave the board connected.
 
 Keys in the window:
     g      go / stop
@@ -13,24 +16,22 @@ Keys in the window:
     h      swap head and tail, if the tracker has them the wrong way round
     q      quit
 
-Stopping sends nothing more; the board then straightens the snake by itself.
-Every run is kept in runs_real/<time>/ to find out what went wrong:
+The wave fades out within a second after stopping, and also when the computer or
+the cable fails. Every run is kept in runs_real/<time>/:
     decisions.csv  what the policy saw and chose, every 0.5 s
-    commands.csv   the angles sent to the servos
     arena.mp4      the window
-    log.txt        start, stop and why, and what the board said
+    log.txt        go, stop and why
 """
 import argparse
 import csv
 import struct
-import threading
 import time
 from pathlib import Path
 
 import cv2
 import numpy as np
 
-from .policy import ACTION_SECONDS, ARENA_SIZE, CPG, GOAL_RADIUS, Policy
+from .policy import ACTION_SECONDS, ARENA_SIZE, GOAL_RADIUS, CPGState, Policy
 from .vision import Vision, open_camera
 
 GOAL = (2.03, 1.10)  # m; training used 1.93-2.13 x 1.00-1.20
@@ -40,79 +41,41 @@ HERE = Path(__file__).parent
 
 
 class Board:
-    """Serial connection to arduino/policy_servo: takes the eight servo angles."""
+    """The Arduino running arduino/cpg, which describes the messages."""
 
-    def __init__(self, port, on_line=print):
+    def __init__(self, port):
         import serial
-        self.serial = serial.Serial(port, 115200, timeout=0)
-        self.on_line = on_line  # called with every line the board prints
-        self.received = b''
+        self.serial = serial.Serial(port, 115200, timeout=0.1)
         time.sleep(2.)  # the Mega restarts when the port opens
 
-    def send(self, angles):
-        """Degrees, head first. Positive turns the module ahead of the joint left."""
-        body = np.round(np.asarray(angles) * 100).astype('<i2').tobytes()
-        self.serial.write(b'\xA5\x5A' + body + struct.pack('B', sum(body) & 0xFF))
+    def send(self, letter, data=b''):
+        self.serial.write(b'\xA5' + letter + data + bytes([sum(data) & 0xFF]))
 
-    def read(self):
-        *lines, self.received = (self.received + self.serial.read(self.serial.in_waiting or 0)).split(b'\n')
-        for line in lines:
-            self.on_line(line.decode(errors='replace').strip())
+    def state(self):
+        self.serial.reset_input_buffer()
+        self.send(b'S')
+        answer = self.serial.read(43)
+        if len(answer) < 43 or answer[:2] != b'\xA5S' or sum(answer[2:-1]) & 0xFF != answer[-1]:
+            raise OSError('The board does not answer. Is arduino/cpg on it?')
+        *phi, r, r_dot = struct.unpack('<10f', answer[2:-1])
+        return CPGState(np.array(phi), np.full(8, r), np.full(8, r_dot))
+
+    def walk(self, freq, amp, phase, bias):
+        """Hz, then degrees. Repeat within a second or the snake stops."""
+        self.send(b'G', struct.pack('<4f', freq, amp, phase, bias))
+
+    def stop(self):
+        self.send(b'X')
 
     def close(self):
         self.serial.close()
 
 
-class Body(threading.Thread):
-    """Runs the CPG in real time, beside the slower camera loop, and moves the servos."""
-
-    def __init__(self, board, log_row):
-        super().__init__(daemon=True)
-        self.board, self.log_row = board, log_row
-        self.cpg, self.lock = CPG(), threading.Lock()
-        self.walking = False
-        self.error = None
-
-    def run(self):
-        tick = time.perf_counter()
-        try:
-            while True:
-                tick = max(tick + 0.02, time.perf_counter())
-                with self.lock:
-                    if self.walking:
-                        now = time.perf_counter()
-                        steps = round((now - self.computed) / CPG.DT)
-                        self.cpg.advance(steps * CPG.DT)
-                        self.computed += steps * CPG.DT
-                        angles = self.cpg.angles()
-                        if self.board:
-                            self.board.send(angles)
-                        self.log_row([now, *angles])
-                if self.board:
-                    self.board.read()
-                time.sleep(max(0., tick - time.perf_counter()))
-        except Exception as error:  # for example an unplugged cable
-            self.error = error
-
-    def walk(self, params):
-        """Change the gait, starting to walk if necessary."""
-        with self.lock:
-            self.cpg.set_params(**params)
-            if not self.walking:
-                self.computed = time.perf_counter()
-                self.walking = True
-
-    def stop(self):
-        with self.lock:
-            self.walking = False
-            self.cpg.reset()
-
-
 class Run:
     """One try: from pressing g until the snake arrives, gets lost or is stopped."""
 
-    def __init__(self, policy, body, goal):
-        self.policy, self.body, self.goal = policy, body, goal
+    def __init__(self, policy, board, goal):
+        self.policy, self.board, self.goal = policy, board, goal
         policy.reset()
         self.next = self.seen = time.perf_counter()
         self.snake = None
@@ -121,8 +84,6 @@ class Run:
         """Returns why the run ended, or None, and the decision made now, if any."""
         if snake:
             self.snake, self.seen = snake, now
-        if self.body.error:
-            return f'board: {self.body.error}', None
         if now - self.seen > LOST_SECONDS:
             return 'the snake is hidden', None
         if self.snake is None:
@@ -136,18 +97,20 @@ class Run:
             return None, None
         late = now - self.next
         self.next = self.next + ACTION_SECONDS if late < ACTION_SECONDS else now + ACTION_SECONDS
-        with self.body.lock:
-            observation = self.policy.observe(self.snake, self.body.cpg, self.goal)
+        try:
+            state = self.board.state()
+        except OSError as error:
+            return str(error), None
+        observation = self.policy.observe(self.snake, state, self.goal)
         params = self.policy.decide(observation)
-        self.body.walk(params)
+        self.board.walk(**params)
         return None, [now, now - self.seen, late, *params.values(), *observation]
 
 
 def main(camera, port, model):
     folder = HERE / 'runs_real' / time.strftime('%Y%m%d_%H%M%S')
     folder.mkdir(parents=True)
-    log, decisions, commands = (open(folder / name, 'w', newline='', buffering=1)
-                                for name in ('log.txt', 'decisions.csv', 'commands.csv'))
+    log, decisions = (open(folder / name, 'w', newline='', buffering=1) for name in ('log.txt', 'decisions.csv'))
 
     def say(text):
         print(text)
@@ -156,13 +119,12 @@ def main(camera, port, model):
     policy = Policy(model)
     csv.writer(decisions).writerow(['time', 'snake_age', 'late', 'freq', 'amp', 'phase', 'bias']
                                    + [f'obs{i}' for i in range(policy.model.obs_dim)])
-    csv.writer(commands).writerow(['time'] + [f'joint{i}' for i in range(1, 9)])
     capture, name = open_camera(camera)
     vision = Vision(name)
-    board = Board(port, on_line=lambda line: log.write(f'{time.perf_counter():.3f} board: {line}\n')) if port else None
-    body = Body(board, csv.writer(commands).writerow)
-    body.start()
-    say(f'Model {model}, camera {name}, {"board " + port if port else "dry run: nothing moves"}')
+    board = Board(port) if port else None
+    if board:
+        board.state()  # fails now rather than after pressing g
+    say(f'Model {model}, camera {name}, {"board " + port if port else "no board"}')
 
     goal, run, video = np.array(GOAL), None, None
 
@@ -173,7 +135,7 @@ def main(camera, port, model):
 
     def stop(why):
         nonlocal run
-        body.stop()
+        board.stop()
         run = None
         say(f'STOP: {why}')
 
@@ -209,19 +171,19 @@ def main(camera, port, model):
                 break
             if key == ord('h'):
                 vision.tracker.flip_head()
-            if key == ord('g'):
+            if key == ord('g') and board:
                 if run:
                     stop('key')
                 else:
-                    run = Run(policy, body, goal)
+                    run = Run(policy, board, goal)
                     say(f'GO to {goal.round(2)}')
     finally:
-        body.stop()
         capture.release()
         cv2.destroyAllWindows()
         if video:
             video.release()
         if board:
+            board.stop()
             board.close()
         print(f'Saved in {folder}')
 
@@ -229,6 +191,6 @@ def main(camera, port, model):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--camera', default='0', help='index or part of the name')
-    parser.add_argument('--port', help='for example COM3; without it nothing moves')
+    parser.add_argument('--port', help='for example COM3; without it only the camera runs')
     parser.add_argument('--model', type=Path, default=HERE / 'best_model.zip', help='.zip from training/models/')
     main(**vars(parser.parse_args()))

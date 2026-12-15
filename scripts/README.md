@@ -14,7 +14,7 @@ that when you add one.
 | --- | --- | --- | --- |
 | [camera/lens.py](camera/lens.py) | How much does the camera bend straight lines? | Once per camera model | `inference/calibration/lens_<name>.json` |
 | [camera/arena.py](camera/arena.py) | Where is the arena in the picture, and is the tape where training expects it? | Every time the camera moved | `inference/calibration/arena.json` |
-| [sysid/wiring.py](sysid/wiring.py) | Is every servo on the right pin, turning the right way? | After touching the servos | `inference/arduino/policy_servo` |
+| [sysid/wiring.py](sysid/wiring.py) | Is every servo on the right pin, turning the right way? | After touching the servos | `inference/arduino/cpg/cpg.ino` |
 | [sysid/servo.py](sysid/servo.py) | How late and how fast are the real servos? | Once, and after changing servos or the power supply | `training/sim/config.py`, `hardware/description/make_description.py` |
 | [sysid/recognition.py](sysid/recognition.py) | How much does the recognized snake jitter? | After moving the camera or changing the tracker | `training/sim/config.py` |
 | [sysid/gait.py](sysid/gait.py) | Does the simulated snake crawl like the real one? | After changing the robot, the floor or the model | The same two files |

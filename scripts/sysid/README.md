@@ -7,7 +7,7 @@ put into it, so a policy that works there also works on the floor.
 
 - `pip install -r inference/requirements.txt mujoco`, and `opencv-contrib-python`
   instead of `opencv-python` if `cv2.aruco` is missing
-- `inference/arduino/policy_servo` on the board and a separate 5–6 V supply
+- `inference/arduino/cpg` on the board and a separate 5–6 V supply
 - For `recognition.py` and `gait.py`: a camera calibrated with
   `python -m scripts.camera.arena`
 

@@ -6,7 +6,7 @@ Why:  The policy speaks in "joint 1 at the head, positive is left". One swapped
     all eight move.
 Goal: You saw eight joints move in order from head to tail, each one first to the
     left. If not, fix SERVO_PIN, SIGN or TRIM_DEG in
-    inference/arduino/policy_servo/policy_servo.ino and upload it again.
+    inference/arduino/cpg/cpg.ino and upload it again.
 
 Needed after touching the servos or their cables. Run from the repository root:
     python -m scripts.sysid.wiring --port COM3

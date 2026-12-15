@@ -34,8 +34,8 @@ Say next to a number whether it was measured or is assumed. Never invent a
 measurement, and do not add a second way to set a value, such as an override file
 or a command line option.
 
-`inference/policy.py` repeats part of `training/` on purpose, because the computer
-at the robot has neither MuJoCo nor PyTorch. Change both and run
+`inference/policy.py` and `inference/arduino/cpg/cpg.h` repeat parts of `training/`
+on purpose: the robot has neither MuJoCo nor PyTorch. Change both sides and run
 `python -m unittest inference.test_policy`.
 
 ## Keep it small

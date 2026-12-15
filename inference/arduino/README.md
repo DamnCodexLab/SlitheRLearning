@@ -4,26 +4,28 @@ Signal pins 2 … 9: pin 2 is the servo at the **head**, pin 9 the one at the ta
 
 ```
 arduino/
-├── policy_servo/policy_servo.ino   closed loop: takes joint angles from the PC (run.py)
-└── serpentine/serpentine.ino       the original Slitherbot open-loop gait, ported to the Mega
+├── cpg/cpg.ino                 runs the gait the policy chooses (run.py)
+└── serpentine/serpentine.ino   the original Slitherbot open-loop gait, ported to the Mega
 ```
 
 Only one sketch is on the Mega at a time; uploading one replaces the other.
 
 ```
-arduino-cli compile --fqbn arduino:avr:mega inference/arduino/policy_servo
-arduino-cli upload -p COM4 --fqbn arduino:avr:mega inference/arduino/policy_servo
+arduino-cli compile --fqbn arduino:avr:mega inference/arduino/cpg
+arduino-cli upload -p COM4 --fqbn arduino:avr:mega inference/arduino/cpg
 ```
 
 (or `inference/arduino/serpentine`; in the Arduino IDE choose board "Arduino Mega or Mega 2560" and the port.)
 
-## policy_servo/: closed loop
+## cpg/: the policy's gait
 
-The PC runs the camera, the policy and the CPG and sends the 8 joint angles 50 times a second; the sketch only puts them on the servos. Frame format, limits (±55°, 600°/s, the simulated servo speed) and the 250 ms timeout back to straight are described at the top of the sketch. `inference/run.py` sends the angles. The measurements in `scripts/sysid/` use the same sketch; `wiring.py` there moves one servo at a time.
+`cpg.ino` runs the gait generator and moves the servos. `inference/run.py` sends it a new gait every 0.5 s. The messages and the safety limits are described at the top of the sketch. The generator itself is in `cpg.h`, so that `inference/test_policy.py` can compile it on a computer and compare it with training.
+
+The scripts in `scripts/sysid/` use the same sketch to set single servo angles. Pins, directions and trims are therefore in one place; check them with `scripts/sysid/wiring.py`.
 
 ## serpentine/: the original Slitherbot gait
 
-`serpentine/serpentine.ino` is `serpentine.ino` from [mvipin/slitherbot](https://github.com/mvipin/slitherbot), the project our body design comes from, kept as it is except for the lines our hardware needs. Those lines are marked `[Mega port]`. Upload it in place of `policy_servo` (same wiring). It needs no Serial Monitor: on power-up it goes to the start pose, waits 1 s, then crawls forward without stopping. When the IR sensor sees an obstacle it backs up one wave and turns, then goes on.
+`serpentine/serpentine.ino` is `serpentine.ino` from [mvipin/slitherbot](https://github.com/mvipin/slitherbot), the project our body design comes from, kept as it is except for the lines our hardware needs. Those lines are marked `[Mega port]`. Upload it in place of `cpg` (same wiring). It needs no Serial Monitor: on power-up it goes to the start pose, waits 1 s, then crawls forward without stopping. When the IR sensor sees an obstacle it backs up one wave and turns, then goes on.
 
 | Changed line | Original | Here | Why |
 |---|---|---|---|
@@ -37,7 +39,7 @@ Everything else is the original: the wave `90 + amplitude · cos(arg + (high −
 Things to know:
 
 - The IR pin is a plain `INPUT`, as in the original. With no sensor connected it floats, may read "blocked", and the snake then backs up and turns at random. Connect the sensor, or tie pin 10 to 5 V.
-- 90° maps to 1485 µs here, not the 1500 µs `policy_servo` uses, so the straight pose is about 1.4° off from it.
+- 90° maps to 1485 µs here, not the 1500 µs `cpg` uses, so the straight pose is about 1.4° off from it.
 - With 8 servos and the original lag (32.7° per joint) the body holds only 0.64 of a wave; the original's 16 servos held 1.3. If the snake wiggles but makes little headway, try `lag = 0.785` (45°) or `0.898` (one full wave).
 - The amplitude is 30°.
 - On our robot pin 2 (servo 0) is at the **head** (checked with `scripts/sysid/wiring.py`). If the snake crawls tail first, the wave runs the wrong way for this wiring.

@@ -8,7 +8,7 @@ Goal: Three numbers per joint, next to the simulation's: delay, speed and gain.
     If they differ, change motor_delay and motor_gain in training/sim/config.py
     and SERVO_VELOCITY in hardware/description/make_description.py.
 
-Run from the repository root, with policy_servo on the board and the camera
+Run from the repository root, with inference/arduino/cpg on the board and the camera
 straight above the joint:
     python -m scripts.sysid.servo --markers                       # print markers.png at 100 %
     python -m scripts.sysid.servo --joint 4 --camera C170 --port COM3

@@ -10,8 +10,8 @@ Goal: A table of real and simulated speeds, ideally within about 20 %. If anothe
     training/sim/config.py. If no friction fits, look for another cause first:
     a pulling cable, weak power or a loose wheel.
 
-Run from the repository root, with policy_servo on the board and the camera
-calibrated. Put the snake back at the start before every gait:
+Run from the repository root, with inference/arduino/cpg on the board and the camera
+calibrated. Put the snake back at one end of the arena before every gait:
     python -m scripts.sysid.gait --camera C170 --port COM3
     python -m scripts.sysid.gait --compare scripts/sysid/data/<folder>/gaits.csv
 
@@ -30,7 +30,7 @@ from .bench import Robot, film, find_snake, load_table, new_folder, save_table
 GAITS = [dict(zip(('freq', 'amp', 'phase', 'bias'), gait)) for gait in (
     (2., 45., 45., 0.), (2., 30., 45., 0.), (1., 30., 45., 0.), (3., 30., 45., 0.),
     (2., 30., 75., 0.), (2., 30., 45., 10.), (2., 30., 45., -10.))]
-SECONDS = 5.
+SECONDS = 4.
 SETTLE = 1.5  # ignore the start, in seconds
 
 
@@ -65,7 +65,7 @@ def simulate(gait, floor, axle):
 def measure(camera, port):
     folder, rows = new_folder('gait'), []
     for number, gait in enumerate(GAITS, 1):
-        input(f'{number}/{len(GAITS)} {gait}\nPut the snake at the start, hands off, then press Enter: ')
+        input(f'{number}/{len(GAITS)} {gait}\nPut the snake straight at the start, 1.5 m free ahead. Hands off, then press Enter: ')
         robot, part = Robot(port), folder / str(number)
         part.mkdir()
 
