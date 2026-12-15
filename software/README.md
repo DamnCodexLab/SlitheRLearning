@@ -31,11 +31,13 @@ Training pauses while up to 30 separate workers evaluate 30 episodes.
 SAC uses batches of 512 and one gradient update per collected transition
 after a warm-up of 10,000 transitions (`gradient_steps=-1`).
 
-Training writes `best_model.zip` and `final.zip` to `models/sac/`.
+Training writes `best_model.zip` and `final.zip` to `models/sac_v2/`, or to
+the folder given with `--path`. Checkpoints in `models/sac/` use the old
+234-value observation and cannot run in the current environment.
 It also saves the best checkpoint for each evaluated stage as
 `best_model_stage_1.zip`, `best_model_stage_2.zip`, and so on.
 Every 5,000 steps, it also records the current policy in
-`models/sac/videos/epoch_001.mp4`, `epoch_002.mp4`, and so on.
+`models/sac_v2/videos/epoch_001.mp4`, `epoch_002.mp4`, and so on.
 Each video uses seed 123 and deterministic actions in a separate episode
 that does not count toward the 30 evaluation episodes.
 Another run in the same directory can replace these files.

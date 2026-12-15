@@ -164,7 +164,8 @@ class EpochReport(EvalCallback):
         print(f'Total time: {perf_counter() - self.start:.1f} seconds', flush=True)
 
 
-def train(steps=2_000_000, path='models/sac', eval_freq=5000, learning_starts=10_000,
+# Checkpoints in models/sac use the old 234-value observation and cannot be loaded here.
+def train(steps=2_000_000, path='models/sac_v2', eval_freq=5000, learning_starts=10_000,
           n_envs=1, device='cpu', resume=None, checkpoint_freq=50000):
     if steps <= 0 or checkpoint_freq < 0:
         raise ValueError('Expected steps > 0 and checkpoint_freq >= 0')
@@ -229,7 +230,7 @@ if __name__ == '__main__':
     parser.add_argument('--device', choices=['cpu', 'cuda'], default='cpu')
     parser.add_argument('--resume', type=Path, help='Trusted SAC .zip to continue training')
     parser.add_argument('--steps', type=int, default=2_000_000, help='Additional training steps')
-    parser.add_argument('--path', default='models/sac', help='Output directory')
+    parser.add_argument('--path', default='models/sac_v2', help='Output directory')
     parser.add_argument('--checkpoint-freq', type=int, default=50_000,
                         help='Steps between latest.zip saves (0 disables periodic saves)')
     train(**vars(parser.parse_args()))
