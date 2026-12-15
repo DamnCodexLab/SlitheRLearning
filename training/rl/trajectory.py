@@ -11,7 +11,7 @@ SCALE = 480  # pixels per metre
 LEFT, TOP = 60, 80
 
 
-def record_epoch(model, directory, epoch, seed=123, stage=6):
+def record_epoch(model, directory, epoch, seed=48763, stage=6):
     """Record one fixed scenario independently of the evaluation episodes."""
     path = Path(directory) / 'videos' / f'epoch_{epoch:03d}.mp4'
     path.parent.mkdir(parents=True, exist_ok=True)

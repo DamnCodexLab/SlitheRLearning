@@ -38,7 +38,7 @@ It also saves the best checkpoint for each evaluated stage as
 `best_model_stage_1.zip`, `best_model_stage_2.zip`, and so on.
 Every 5,000 steps, it also records the current policy in
 `models/sac_213/videos/epoch_001.mp4`, `epoch_002.mp4`, and so on.
-Each video uses seed 123 and deterministic actions in a separate episode
+Each video uses seed 48763 and deterministic actions in a separate episode
 that does not count toward the 30 evaluation episodes.
 Another run in the same directory can replace these files.
 
