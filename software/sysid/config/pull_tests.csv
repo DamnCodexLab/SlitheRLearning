@@ -7,4 +7,5 @@
 # breakaway_N: peak force just before it starts to move; steady_N: average force while it moves steadily
 # Delete the example row below before analysing.
 test_id,date,config,direction,mass_kg,added_load_kg,speed_mm_s,breakaway_N,steady_N,surface,notes
-EXAMPLE,2026-12-14,robot,longitudinal,,0,,,,arena floor,delete this row
+T01,2026-12-15,robot,lateral,0.212,0,,,2.0601,arena floor,210 gf
+T02,2026-12-15,robot,longitudinal,0.212,0,,,0.416925,arena floor,40-45 gf
