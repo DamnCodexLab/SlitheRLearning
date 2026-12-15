@@ -19,7 +19,7 @@ Run these commands from `training/` with the environment active.
 ```sh
 python demo.py       # Watch the gait. On macOS use mjpython demo.py
 python train.py      # Train with randomized friction and motor response
-python eval.py       # Evaluate the best checkpoint over 20 episodes
+python eval.py       # Evaluate the newest best_model.zip, or the .zip you name, over 20 episodes
 python -m unittest -v test_snake
 (cd .. && python -m unittest inference.test_policy)  # Does the robot code still match?
 ```
@@ -32,16 +32,16 @@ Training pauses while up to 30 separate workers evaluate 30 episodes.
 SAC uses batches of 512 and one gradient update per collected transition
 after a warm-up of 10,000 transitions (`gradient_steps=-1`).
 
-Training writes `best_model.zip` and `final.zip` to `models/sac_213/`, or to
-the folder given with `--path`. Checkpoints in `models/sac/` and `models/sac_v2/`
-belong to the old 175 cm map. Those in `sac_v2` still load but see wrong positions.
+Every run writes `best_model.zip` and `final.zip` to its own folder
+`models/sac_<date>_<time>/`, or to the one given with `--path`. `--resume` keeps
+writing to the folder of the checkpoint. Models trained before 2026-12-15 belong
+to the old 175 cm map and see wrong positions.
 It also saves the best checkpoint for each evaluated stage as
 `best_model_stage_1.zip`, `best_model_stage_2.zip`, and so on.
 Every 5,000 steps, it also records the current policy in
-`models/sac_213/videos/epoch_001.mp4`, `epoch_002.mp4`, and so on.
+`videos/epoch_001.mp4`, `epoch_002.mp4`, and so on.
 Each video uses seed 48763 and deterministic actions in a separate episode
 that does not count toward the 30 evaluation episodes.
-Another run in the same directory can replace these files.
 
 ## Layout
 

@@ -1,9 +1,14 @@
+import argparse
+from pathlib import Path
+
 from stable_baselines3 import SAC
 
 from envs import SnakeEnv
 
 
-def evaluate(path='models/sac_213/best_model', episodes=20, render_mode=None, stage=None):
+def evaluate(path=None, episodes=20, render_mode=None, stage=None):
+    path = path or max(Path('models').glob('*/best_model.zip'), key=lambda file: file.stat().st_mtime)
+    print(f'Evaluating {path}')
     model = SAC.load(path, device='cpu')
     successes = 0
     if stage is None:
@@ -23,4 +28,6 @@ def evaluate(path='models/sac_213/best_model', episodes=20, render_mode=None, st
 
 
 if __name__ == '__main__':
-    evaluate()
+    parser = argparse.ArgumentParser()
+    parser.add_argument('path', nargs='?', help='a model .zip (default: the newest best_model.zip in models/)')
+    evaluate(parser.parse_args().path)

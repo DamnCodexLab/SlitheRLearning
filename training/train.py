@@ -1,4 +1,5 @@
 import argparse
+import time
 from pathlib import Path
 
 import numpy as np
@@ -30,13 +31,15 @@ def check_gait():
     print(f'Stage 0: the fixed gait crawls at {distance / 5 * 100:.0f} cm/s', flush=True)
 
 
-# Checkpoints in models/sac and models/sac_v2 belong to the old 175 cm map.
-def train(steps=4_000_000, path='models/sac_213', eval_freq=5000, learning_starts=10_000,
+def train(steps=4_000_000, path=None, eval_freq=5000, learning_starts=10_000,
           n_envs=1, device='cpu', resume=None, checkpoint_freq=50000):
+    """Without a path, a new run gets its own folder and a resumed one keeps its folder."""
     # SB3 would silently train on the CPU.
     if device == 'cuda' and not torch.cuda.is_available():
         raise RuntimeError('CUDA unavailable. Check GPU allocation and PyTorch build or use --device cpu.')
+    path = path or (Path(resume).parent if resume else f'models/sac_{time.strftime("%Y%m%d_%H%M%S")}')
     n_eval = min(n_envs, EVAL_EPISODES)
+    print(f'Saving to {path}')
     print(f'SAC device: {device} | Training envs: {n_envs} | Eval envs: {n_eval}', flush=True)
     check_gait()
     env = make_envs(n_envs, seed=42, review=True)
@@ -71,7 +74,8 @@ if __name__ == '__main__':
     parser.add_argument('--device', choices=['cpu', 'cuda'], default='cpu')
     parser.add_argument('--resume', type=Path, help='Trusted SAC .zip to continue training')
     parser.add_argument('--steps', type=int, default=4_000_000, help='Additional training steps')
-    parser.add_argument('--path', default='models/sac_213', help='Output directory')
+    parser.add_argument('--path',
+                        help='Output directory (default: models/sac_<date>_<time>, or the folder of --resume)')
     parser.add_argument('--checkpoint-freq', type=int, default=50_000,
                         help='Steps between latest.zip saves (0 disables periodic saves)')
     train(**vars(parser.parse_args()))
