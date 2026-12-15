@@ -1,19 +1,19 @@
 {
   "name": "innomaker",
   "camera": "Innomaker-U20CAM-1080p-S1",
-  "saved": "2026-12-15 10:05:43",
+  "saved": "2026-12-15 10:30:48",
   "size": [
     1920,
     1080
   ],
   "f": 1152.0,
-  "k1": -0.35711,
-  "k2": 0.11513,
+  "k1": -0.35234,
+  "k2": 0.09957,
   "cx": 959.5,
   "cy": 539.5,
-  "rms_before_px": 6.1,
-  "rms_after_px": 0.89,
-  "points": 1134,
-  "note": "lowered camera; 8 lines (outer + inner tape rectangle), fixed centre",
+  "rms_before_px": 7.17,
+  "rms_after_px": 0.92,
+  "points": 1246,
+  "note": "camera re-positioned 2026-12-15; 8 lines (outer + inner tape rectangle), fixed centre",
   "out_scale": 0.92
 }

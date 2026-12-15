@@ -1,2 +1,4 @@
 opencv-python
+numpy
 pygrabber   # camera names on Windows
+pyserial    # snake_link.py: talks to the Mega (policy_servo)

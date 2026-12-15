@@ -111,6 +111,10 @@ class SnakeTracker:
     max_speed: float = 0.12       # snake speed limit, arena long sides per second (~20 cm/s)
     min_elong: float = 2.5        # body length / width; people and shoes are stubbier
     near_cm: float = 2.5          # dark pixels this close to green count as body (servos)
+    # Head direction: the head block (black servo + wires) sticks out beyond the
+    # last green rib, past near_cm, so it is not in the body mask. Its direction
+    # is J1 -> centroid of the dark / body pixels within head_reach_cm ahead of J1.
+    head_reach_cm: float = 7.0
     min_green: float = 0.25       # share of a candidate that must be green
     max_len: float = 1.8          # x model length: the cable bundle next to the tail can merge in
     smooth: bool = True           # filter the output over time (see _Smoother)
@@ -144,6 +148,7 @@ class SnakeTracker:
     head_by_marker: bool = False  # the marker decided the head this frame
     marker_px: np.ndarray | None = None  # where it was seen (for drawing)
     _hsv: np.ndarray | None = None
+    _dark: np.ndarray | None = None       # dark pixels (tape removed), for the head block
     raw_mask: np.ndarray | None = None
     last: SnakeState | None = None
     debug_mask: np.ndarray | None = None
@@ -212,6 +217,31 @@ class SnakeTracker:
         self.marker_px = where[k]
         return "pos" if k == 0 else "neg"
 
+    def _head_block_dir(self, pts: np.ndarray) -> np.ndarray | None:
+        """J1 -> centroid of the head block (dark or body pixels within
+        head_reach_cm of J1 and > 0.5 cm ahead of it along J2 -> J1), or None."""
+        if self._dark is None or self.debug_mask is None or not self.cm_per_px or len(pts) < 2:
+            return None
+        j1, j2 = pts[0], pts[1]
+        fwd = j1 - j2
+        if np.linalg.norm(fwd) < 1e-6:
+            return None
+        fwd = fwd / np.linalg.norm(fwd)
+        r = self.head_reach_cm / self.cm_per_px
+        h, w = self._dark.shape
+        x0, y0 = max(0, int(j1[0] - r)), max(0, int(j1[1] - r))
+        x1, y1 = min(w, int(j1[0] + r) + 1), min(h, int(j1[1] + r) + 1)
+        if x1 <= x0 or y1 <= y0:
+            return None
+        win = self._dark[y0:y1, x0:x1] | self.debug_mask[y0:y1, x0:x1]
+        ys, xs = np.nonzero(win)
+        rel = np.stack([xs + x0, ys + y0], axis=1).astype(float) - j1
+        cm = self.cm_per_px
+        sel = (np.hypot(rel[:, 0], rel[:, 1]) * cm < self.head_reach_cm) & (rel @ fwd * cm > 0.5)
+        if sel.sum() * cm * cm < 1.0:      # under 1 cm^2: nothing there
+            return None
+        return rel[sel].mean(axis=0)
+
     def reset(self, seed=None) -> None:
         """Forget the track (e.g. after the arena corners changed)."""
         self.last, self._nat, self._swap = None, None, 0.0
@@ -240,6 +270,7 @@ class SnakeTracker:
         tape = self._tape_mask((h, w))
         if tape is not None:               # the black tape lines are not snake
             dark &= ~tape
+        self._dark = dark.copy()
         # Keep only dark patches that lie mostly next to green (servos, the
         # gaps between ribs); a person, a laptop or a shadow is mostly far from
         # green and is dropped as a whole.
@@ -701,6 +732,9 @@ class SnakeTracker:
             short = np.linalg.norm(hd) < 0.3 * self.joint_pitch / (self.cm_per_px or 1e9)
             if short or hd @ back <= 0:    # no green in front of J1: use J2 -> J1
                 hd = back
+        hb = self._head_block_dir(pts)
+        if hb is not None:
+            hd = hb
         if np.linalg.norm(hd) < 1e-6:
             hd = d
         center = c.center

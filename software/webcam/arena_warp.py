@@ -278,6 +278,35 @@ def detect_corners(frame: np.ndarray, debug: dict | None = None) -> np.ndarray |
     return rects[0]["quad"] if rects else None
 
 
+def refine_quad(frame: np.ndarray, quad: np.ndarray, reach: float = 20.0, min_pts: int = 25,
+                max_rms: float = 2.0) -> tuple[np.ndarray | None, str]:
+    """The outer border re-measured near `quad` (TL, TR, BR, BL), for following a
+    slowly drifting camera: on each side, the tape within +-reach px of it is
+    fitted with a straight line and the corners are where the lines meet.
+    Returns (corners, "") or (None, why) when a side is hidden or not straight."""
+    from lens import side_points
+    mask = tape_mask(frame)
+    q = np.asarray(quad, np.float64)
+    lines = []
+    for i in range(4):
+        p = side_points(mask, q[i], q[(i + 1) % 4], reach=reach, skip=0.08, n=100)
+        if len(p) < min_pts:
+            return None, f"side {i + 1} hidden ({len(p)} pts)"
+        vx, vy, x0, y0 = cv2.fitLine(p.astype(np.float32), cv2.DIST_HUBER, 0, 0.01, 0.01).ravel()
+        r = (p - [x0, y0]) @ np.array([-vy, vx])
+        rms = float(np.sqrt(np.mean(r ** 2)))
+        if rms > max_rms:
+            return None, f"side {i + 1} not straight (rms {rms:.1f} px)"
+        lines.append(np.cross([x0, y0, 1.0], [x0 + vx, y0 + vy, 1.0]))
+    out = []
+    for i in range(4):              # corner i = side i-1 meets side i
+        c = np.cross(lines[i - 1], lines[i])
+        if abs(c[2]) < 1e-9:
+            return None, "parallel sides"
+        out.append(c[:2] / c[2])
+    return np.array(out, np.float32), ""
+
+
 def order_corners(pts: np.ndarray) -> np.ndarray:
     """Any 4 points -> TL, TR, BR, BL."""
     pts = np.asarray(pts, dtype=np.float32)
@@ -404,7 +433,11 @@ def main() -> None:
     ap.add_argument("--no-lines", action="store_true", help="do not detect inner tape lines")
     ap.add_argument("--axis-only", action="store_true",
                     help="inner lines: keep only horizontal / vertical ones")
-    ap.add_argument("--out-long", type=int, default=800, help="output long side in pixels")
+    ap.add_argument("--out-long", type=int, default=800,
+                    help="long side (px) of the arena image the tracker works on")
+    ap.add_argument("--view-scale", type=float, default=2.0,
+                    help="the arena window shows the arena re-warped at this many times"
+                         " --out-long (real camera detail; tracking speed unchanged)")
     ap.add_argument("--debug", action="store_true", help="show the tape mask")
     ap.add_argument("--calib", nargs="?", const="latest", default=None,
                     help="use a saved calibration (corners + segments) instead of calibrating:"
@@ -425,6 +458,14 @@ def main() -> None:
     ap.add_argument("--lens", help="lens distortion file (lens.py); default: the saved"
                                    " calibrations/lens_<name>.json matching the camera name")
     ap.add_argument("--no-lens", action="store_true", help="do not undistort the camera picture")
+    ap.add_argument("--no-follow", action="store_true",
+                    help="keep the locked corners fixed (default: follow a slowly drifting"
+                         " camera by re-fitting the 4 border lines about once a second)")
+    ap.add_argument("--follow-secs", type=float, default=1.0, help="seconds between corner updates")
+    ap.add_argument("--follow-alpha", type=float, default=0.3,
+                    help="share of the measured corner change applied per update (slow follow)")
+    ap.add_argument("--follow-max-jump", type=float, default=30.0,
+                    help="px; a bigger measured change is taken as a mistake and ignored")
     args = ap.parse_args()
     from lens import Lens
     wl.make_dpi_aware()
@@ -579,22 +620,88 @@ def main() -> None:
             clicks.append((x, y))
 
     def on_arena_mouse(event, x, y, flags, param):
-        if picking_color and event == cv2.EVENT_LBUTTONDOWN:
-            color_click.append((x, y))
+        if picking_color and event == cv2.EVENT_LBUTTONDOWN:   # window px -> tracker px
+            color_click.append((int(x / args.view_scale), int(y / args.view_scale)))
 
     cv2.namedWindow("camera", cv2.WINDOW_AUTOSIZE)
-    cv2.namedWindow("arena", cv2.WINDOW_AUTOSIZE)
+    cv2.namedWindow("arena", cv2.WINDOW_AUTOSIZE if args.view_scale == 1 else cv2.WINDOW_NORMAL)
+    arena_win_size = None
     cv2.setMouseCallback("camera", on_mouse)
     cv2.setMouseCallback("arena", on_arena_mouse)
 
+    def zoomed_view(frame, quad, flat, drawn):
+        """The arena re-warped at view_scale from the camera picture, with the
+        overlays drawn on the tracker-size image copied on top (upscaled)."""
+        nonlocal arena_win_size
+        s = args.view_scale
+        if s == 1:
+            return drawn
+        h, w = flat.shape[:2]
+        big_size = (round(w * s), round(h * s))
+        big = warp(frame, quad, big_size)
+        # Copy the overlay pixels (where drawn differs from the plain warp) on top.
+        mark = cv2.cvtColor(cv2.absdiff(drawn, flat), cv2.COLOR_BGR2GRAY)
+        mark = cv2.resize(mark, big_size, interpolation=cv2.INTER_NEAREST)
+        up = cv2.resize(drawn, big_size, interpolation=cv2.INTER_NEAREST)
+        cv2.copyTo(up, mark, big)
+        if arena_win_size != big_size:
+            cv2.resizeWindow("arena", *big_size)
+            arena_win_size = big_size
+        return big
+
+    # Following camera drift (locked corners only).
+    follow = {"t": 0.0, "msg": "", "start": None, "n_ok": 0, "n_skip": 0}
+
+    # Loop timing: fps and where the time of one loop goes (shown in the arena window).
+    tm = {k: 0.0 for k in ("read", "lens", "follow", "camera", "track", "arena", "wait")}
+    fps, t_loop, t_print = 0.0, None, time.perf_counter()
+
+    def lap(name: str, t: float) -> float:
+        n = time.perf_counter()
+        tm[name] = 0.9 * tm[name] + 0.1 * (n - t) * 1000
+        return n
+
+    def timing_text() -> str:
+        return f"{fps:4.1f} fps | " + " ".join(f"{k} {v:.0f}" for k, v in tm.items()) + " ms"
+
     try:
         while True:
+            t_ = time.perf_counter()
+            if t_loop is not None:
+                fps = 0.9 * fps + 0.1 / max(t_ - t_loop, 1e-6) if fps else 1 / max(t_ - t_loop, 1e-6)
+            t_loop = t_
             ok, frame = cap.read()
             if not ok:
                 print("Frame grab failed, stopping.")
                 break
+            t_ = lap("read", t_)
             if lens:
                 frame = lens.undistort(frame)
+            t_ = lap("lens", t_)
+            if (quad is not None and locked and not args.no_follow and not calib["on"]
+                    and not picking and t_ - follow["t"] > args.follow_secs):
+                follow["t"] = t_
+                if follow["start"] is None:
+                    follow["start"] = quad.copy()
+                # First update after start: search wider, the camera may have
+                # drifted a lot since the calibration was saved.
+                first = follow["n_ok"] == 0
+                new, why = refine_quad(frame, quad, reach=60.0 if first else 20.0)
+                if new is None:
+                    follow["n_skip"] += 1
+                    follow["msg"] = f"follow: skipped, {why}"
+                else:
+                    dq = new - quad
+                    jump = float(np.max(np.linalg.norm(dq, axis=1)))
+                    if jump > (3 if first else 1) * args.follow_max_jump:
+                        follow["n_skip"] += 1
+                        follow["msg"] = f"follow: jump {jump:.0f}px ignored"
+                    else:
+                        quad = (quad + (1.0 if first else args.follow_alpha) * dq).astype(np.float32)
+                        follow["n_ok"] += 1
+                        drift = float(np.max(np.linalg.norm(quad - follow["start"], axis=1)))
+                        follow["msg"] = f"follow: change {jump:.1f}px, drift {drift:.1f}px"
+                t_ = lap("follow", t_)
 
             now = time.perf_counter()
             if calib["on"] and not picking and frame.mean() > 15:   # skip warm-up black frames
@@ -660,7 +767,12 @@ def main() -> None:
             else:
                 status = "LOCKED" if locked else ("tracking" if quad is not None else "searching...")
             cv2.putText(view, status, (10, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 255), 2)
+            cv2.putText(view, f"{fps:.1f} fps", (10, 55), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 255), 2)
+            if follow["msg"] and locked and not args.no_follow:
+                cv2.putText(view, follow["msg"], (10, 85), cv2.FONT_HERSHEY_SIMPLEX, 0.7,
+                            (0, 255, 255), 2)
             cv2.imshow("camera", view)
+            t_ = lap("camera", t_)
 
             if quad is not None:
                 size = output_size(quad, args.real, args.out_long)
@@ -683,6 +795,7 @@ def main() -> None:
                     tracker.cm_per_px = conv.scale
                     tracker.tape_segments = segs_px
                     st = tracker.update(flat, now)
+                    t_ = lap("track", t_)
                     if ctl:
                         if st is None or st.held:
                             ctl.on_frame(now, None if st is None else "hidden")
@@ -715,7 +828,13 @@ def main() -> None:
                 if calib["on"]:
                     cv2.putText(arena_view, "calibrating...", (10, 50),
                                 cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 255), 2)
-                cv2.imshow("arena", arena_view)
+                shown = zoomed_view(frame, quad, flat, arena_view)
+                txt = timing_text()
+                cv2.putText(shown, txt, (10, shown.shape[0] - 12), cv2.FONT_HERSHEY_SIMPLEX, 0.6,
+                            (0, 0, 0), 4)
+                cv2.putText(shown, txt, (10, shown.shape[0] - 12), cv2.FONT_HERSHEY_SIMPLEX, 0.6,
+                            (0, 255, 255), 1)
+                cv2.imshow("arena", shown)
                 if ctl:                            # videos for debugging, in the run folder
                     for name, img in (("camera", frame), ("arena", arena_view)):
                         if rec[name] is None:
@@ -724,7 +843,14 @@ def main() -> None:
                                                         (img.shape[1], img.shape[0]))
                         rec[name].write(img)
 
+            if quad is not None:
+                t_ = lap("arena", t_)
             key = cv2.waitKey(1) & 0xFF
+            t_ = lap("wait", t_)
+            if time.perf_counter() - t_print > 5:
+                t_print = time.perf_counter()
+                print(timing_text() + (f" | {follow['msg']} (ok {follow['n_ok']}, skipped"
+                                       f" {follow['n_skip']})" if follow["msg"] else ""))
             if key in (ord("q"), 27):
                 break
             if key == ord("d"):                  # full re-calibration (corners + lines)

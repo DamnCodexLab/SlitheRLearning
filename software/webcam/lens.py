@@ -155,8 +155,26 @@ def side_points(mask: np.ndarray, a: np.ndarray, b: np.ndarray, reach: float = 3
     R = np.array([v for c in cands for v in c])
     if len(T) < 10:
         return np.zeros((0, 2))
-    keep = np.ones(len(T), bool)
-    for tol in (12.0, 6.0, 3.0):
+    # RANSAC: the quadratic that most candidates agree on (clutter such as the
+    # snake or cables inside the search band must not pull the fit), then refine.
+    rng = np.random.default_rng(0)
+    idx = rng.integers(0, len(T), size=(300, 3))
+    A = np.stack([T[idx] ** 2, T[idx], np.ones_like(T[idx])], axis=2)     # (300, 3, 3)
+    ok = np.abs(np.linalg.det(A)) > 1e-6
+    if not ok.any():
+        return np.zeros((0, 2))
+    K = np.linalg.solve(A[ok], R[idx[ok]][..., None])[..., 0]            # a, b, c per trial
+    K = K[np.abs(K[:, 0]) <= 2 * reach]   # far more bowed than any tape side
+    if not len(K):
+        return np.zeros((0, 2))
+    inl = np.abs(R[None, :] - (K[:, :1] * T ** 2 + K[:, 1:2] * T + K[:, 2:])) < 3.0
+    # count distinct steps (not candidates) that agree with each trial
+    tq = np.round(T * 1e4).astype(np.int64)
+    score = [len(np.unique(tq[m])) for m in inl]
+    keep = inl[int(np.argmax(score))]
+    if keep.sum() < 6:
+        return np.zeros((0, 2))
+    for tol in (3.0, 2.0):
         if keep.sum() < 6:
             break
         k = np.polyfit(T[keep], R[keep], 2)
