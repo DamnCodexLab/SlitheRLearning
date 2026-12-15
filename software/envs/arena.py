@@ -97,13 +97,14 @@ class Arena:
         delta = self.grid[nearby] - head
         return float(np.min(distances[nearby] + np.linalg.norm(delta, axis=-1)))
 
-    def reward(self, route_distance, elapsed, reason):
+    def reward(self, route_distance, elapsed, reason, progress):
         # A 2 m decay length keeps a gradient along the roughly 5 m full route. Cap the cost at 18 over 60 seconds.
         # Physical arrival takes precedence over grid rounding.
         gap = 0. if reason == 'success' else max(0., route_distance - self.radius)
         distance_reward = 0.30 * elapsed * np.expm1(-gap / 2.0)
+        # Each metre gained along the route earns 10, so speed pays off every step.
         bonus = {'success': 100., 'collision': -50., 'out_of_bounds': -50., 'timeout': -30.}
-        return float(distance_reward) + bonus.get(reason, 0.)
+        return float(distance_reward) + 10. * progress + bonus.get(reason, 0.)
 
     def draw(self, scene):
         import mujoco

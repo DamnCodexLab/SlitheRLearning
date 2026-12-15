@@ -29,7 +29,7 @@ runs in CPU workers. Omit `--device cuda` for CPU-only parallel training.
 Evaluation starts on the first batch crossing each 5,000-transition mark.
 Training pauses while up to 30 separate workers evaluate 30 episodes.
 SAC uses batches of 512 and one gradient update per collected transition
-after warm-up (`gradient_steps=-1`).
+after a warm-up of 10,000 transitions (`gradient_steps=-1`).
 
 Training writes `best_model.zip` and `final.zip` to `models/sac/`.
 It also saves the best checkpoint for each evaluated stage as
@@ -103,15 +103,18 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
   For the default eight joints and four lines this gives 224 values. It holds
   only what the real robot has: the video recognition's eight servo axis
   points and head direction, and the controller's own CPG state and last action.
+  Every group is scaled to about [−1, 1]: positions by `scale_position`
+  (arena centre at 0, half the longer side as 1), phase by π, amplitude by
+  45° and amplitude rate by 50°/s.
 
   | Slice | Values |
   | --- | --- |
-  | 0:176 | Eleven recognized frames from t−10 through t, each with eight servo axis XY points head first (world metres) |
+  | 0:176 | Eleven recognized frames from t−10 through t, each with eight servo axis XY points head first (scaled) |
   | 176:178 | Direction the head module faces at t, as a unit vector |
-  | 178:202 | Eight rows of CPG phase wrapped to [−π, π) (rad), amplitude (deg), amplitude rate (deg/s) |
+  | 178:202 | Eight rows of CPG phase wrapped to [−π, π) / π, amplitude / 45°, amplitude rate / (50°/s) |
   | 202:206 | Previous action, zero after reset |
-  | 206:208 | Goal XY (world metres) |
-  | 208: | Tape endpoints x1, y1, x2, y2 per line (world metres) |
+  | 206:208 | Goal XY (scaled) |
+  | 208: | Tape endpoints x1, y1, x2, y2 per line (scaled) |
 
   History advances once per RL step (default 0.5 s). Reset fills missing
   frames with the initial pose. Retrain policies after changing input size.
@@ -123,8 +126,9 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
   the true body.
 - [Arena.reward](envs/arena.py) uses the BFS route distance in all stages. For
   `g = max(0, route_distance - goal_radius)` in metres, the step
-  reward is `0.30 * elapsed_seconds * (exp(-g / 2.0) - 1)`. Inside the
-  circle the gap is zero. Success adds 100, collision or leaving the arena
+  reward is `0.30 * elapsed_seconds * (exp(-g / 2.0) - 1) + 10 * progress`,
+  where progress is how far the route distance shrank during the step.
+  Inside the circle the gap is zero. Success adds 100, collision or leaving the arena
   costs 50, and timeout costs 30. Physical arrival uses the straight-line distance to the goal center.
 - [SnakeEnv](envs/snake_env.py) defines the action ranges and episode limits.
   Outside the curriculum, plain `SnakeEnv` by default samples tail XY in [0, 25] × [0, 25] cm, yaw, joint angles

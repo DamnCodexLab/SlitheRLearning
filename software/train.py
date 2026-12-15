@@ -164,7 +164,7 @@ class EpochReport(EvalCallback):
         print(f'Total time: {perf_counter() - self.start:.1f} seconds', flush=True)
 
 
-def train(steps=2_000_000, path='models/sac', eval_freq=5000, learning_starts=100,
+def train(steps=2_000_000, path='models/sac', eval_freq=5000, learning_starts=10_000,
           n_envs=1, device='cpu', resume=None, checkpoint_freq=50000):
     if steps <= 0 or checkpoint_freq < 0:
         raise ValueError('Expected steps > 0 and checkpoint_freq >= 0')

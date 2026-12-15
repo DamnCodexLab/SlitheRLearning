@@ -4,6 +4,7 @@ import numpy as np
 from stable_baselines3.common.env_checker import check_env
 
 from envs import SnakeEnv
+from envs.observation import AMPLITUDE, AMPLITUDE_RATE, scale_position
 from gait import CPG, Sinusoidal
 from sim import Simulation
 
@@ -11,6 +12,8 @@ from sim import Simulation
 class SnakeTests(unittest.TestCase):
     def test_input_order(self):
         with SnakeEnv(action_dt=0.02, obstacle_lines=()) as env:
+            def scale(xy):
+                return scale_position(xy, env.arena.low, env.arena.high)
             obs, _ = env.reset(seed=1)
             self.assertEqual(obs.dtype, np.float32)
             self.assertEqual(obs.shape, (208,))
@@ -20,15 +23,16 @@ class SnakeTests(unittest.TestCase):
                 obs, _, done, _, _ = env.step(action)
                 self.assertFalse(done)
                 history = history[1:] + [env.sim.get_positions()]
-                np.testing.assert_allclose(obs[:176].reshape(11, 8, 2), history, rtol=1e-6)
+                np.testing.assert_allclose(obs[:176].reshape(11, 8, 2), scale(history), rtol=1e-5)
                 yaw = env.sim.get_head_yaw()
                 np.testing.assert_allclose(obs[176:178], [np.cos(yaw), np.sin(yaw)], rtol=1e-6, atol=1e-7)
                 np.testing.assert_allclose(obs[178:202].reshape(8, 3).T, [
-                    np.mod(env.cpg.phi + np.pi, 2 * np.pi) - np.pi, env.cpg.r, env.cpg.r_dot], rtol=1e-6)
+                    (np.mod(env.cpg.phi + np.pi, 2 * np.pi) - np.pi) / np.pi,
+                    env.cpg.r / AMPLITUDE, env.cpg.r_dot / AMPLITUDE_RATE], rtol=1e-5, atol=1e-7)
                 np.testing.assert_allclose(obs[202:206], action, rtol=1e-6)
-                np.testing.assert_allclose(obs[206:208], env.arena.goal, rtol=1e-6)
+                np.testing.assert_allclose(obs[206:208], scale(env.arena.goal), rtol=1e-5)
             obs, _ = env.reset()
-            np.testing.assert_allclose(obs[:176], np.tile(env.sim.get_positions().ravel(), 11), rtol=1e-6)
+            np.testing.assert_allclose(obs[:176], np.tile(scale(env.sim.get_positions()).ravel(), 11), rtol=1e-5)
             np.testing.assert_array_equal(obs[202:206], 0)
 
     def test_head_yaw(self):
@@ -60,9 +64,10 @@ class SnakeTests(unittest.TestCase):
         with SnakeEnv() as env:
             obs, _ = env.reset(seed=42)
             self.assertEqual(obs.shape, (224,))
-            np.testing.assert_allclose(obs[208:] * 100, [
-                30, 120, 175, 120, 140, 30, 140, 120,
-                30, 30, 30, 120, 30, 30, 140, 30])
+            centimetres = np.reshape([30, 120, 175, 120, 140, 30, 140, 120,
+                                      30, 30, 30, 120, 30, 30, 140, 30], (-1, 2))
+            expected = scale_position(centimetres / 100, env.arena.low, env.arena.high)
+            np.testing.assert_allclose(obs[208:], expected.ravel(), rtol=1e-5, atol=1e-7)
             self.assertTrue(env.arena.touches_line(np.array([[1.73, 1.20]]), 0.))
             self.assertFalse(env.arena.connected((0.1, 0.75), (0.9, 0.75)))
             self.assertTrue(env.arena.connected((0.5, 0.75), (0.9, 0.75)))
@@ -76,7 +81,8 @@ class SnakeTests(unittest.TestCase):
                     continue
                 obs, _ = env.reset(seed=42, options={'goal': (1.3, 0.5)})
                 self.assertEqual(obs.shape, (212,))
-                np.testing.assert_allclose(obs[208:], np.ravel(lines))
+                expected = scale_position(np.reshape(lines, (-1, 2)), env.arena.low, env.arena.high)
+                np.testing.assert_allclose(obs[208:], expected.ravel(), rtol=1e-5, atol=1e-7)
 
     def test_joint_order_and_gaits(self):
         sim = Simulation()
@@ -131,24 +137,26 @@ class SnakeTests(unittest.TestCase):
     def test_distance_reward(self):
         with SnakeEnv() as env:
             reward = env.arena.reward
-            self.assertEqual(reward(0.05, 0.5, None), 0.)
-            self.assertAlmostEqual(reward(2.05, 0.5, None), 0.15 * (np.exp(-1) - 1))
-            values = [reward(d, 0.5, None) for d in (0.1, 0.5, 1., 2.)]
+            self.assertEqual(reward(0.05, 0.5, None, 0.), 0.)
+            self.assertAlmostEqual(reward(2.05, 0.5, None, 0.), 0.15 * (np.exp(-1) - 1))
+            values = [reward(d, 0.5, None, 0.) for d in (0.1, 0.5, 1., 2.)]
             self.assertTrue(np.all(np.diff(values) < 0))
             self.assertGreater(values[-1], -0.15)
-            self.assertAlmostEqual(reward(1., 0.25, None), values[2] / 2)
+            self.assertAlmostEqual(reward(1., 0.25, None, 0.), values[2] / 2)
+            self.assertAlmostEqual(reward(1., 0.5, None, 0.1), values[2] + 1)
+            self.assertAlmostEqual(reward(1., 0.5, None, -0.1), values[2] - 1)
             for reason in ('collision', 'out_of_bounds'):
-                self.assertAlmostEqual(reward(1., 0.5, reason), values[2] - 50)
-            self.assertEqual(reward(0.04, 0.5, 'success'), 100)
+                self.assertAlmostEqual(reward(1., 0.5, reason, 0.), values[2] - 50)
+            self.assertEqual(reward(0.04, 0.5, 'success', 0.), 100)
 
     def test_timeout_reward(self):
         with SnakeEnv() as env:
-            env.reset(seed=123)
+            start = env.reset(seed=123)[1]['route_distance']
             env.sim.d.time = 59.98
             _, reward, done, timeout, info = env.step(np.zeros(4))
             self.assertTrue(timeout and not done)
             self.assertEqual(info['reason'], 'timeout')
-            ordinary = env.arena.reward(info["route_distance"], 0.02, None)
+            ordinary = env.arena.reward(info["route_distance"], 0.02, None, start - info['route_distance'])
             self.assertAlmostEqual(reward, ordinary - 30)
 
     def test_tail_contact(self):
@@ -177,7 +185,8 @@ class CurriculumTests(unittest.TestCase):
                     np.testing.assert_allclose(env.sim.get_joint_angles(), 0, atol=1e-8)
                     self.assertIsNone(env.arena.failure(xy, margin=0.04))
                     self.assertTrue(env.arena.connected(xy[0], env.arena.goal))
-                    np.testing.assert_allclose(obs[208:], np.ravel(DEFAULT_LINES))
+                    expected = scale_position(np.reshape(DEFAULT_LINES, (-1, 2)), env.arena.low, env.arena.high)
+                    np.testing.assert_allclose(obs[208:], expected.ravel(), rtol=1e-5, atol=1e-7)
                     self.assertTrue(env.arena.valid_goal(env.arena.goal))
                     for point, (low, high) in zip((xy[-1], env.arena.goal), (TAIL_BOXES[stage], GOAL_BOX)):
                         self.assertTrue(np.all((low <= point) & (point <= high)))
@@ -224,9 +233,10 @@ class CurriculumTests(unittest.TestCase):
                 self.assertLess(env.arena.goal[1], 1.20)
                 self.assertGreaterEqual(env.arena.goal[0], 1.55)
                 self.assertGreater(info['route_distance'], 4.0)
+                start = info['route_distance']
                 _, reward, _, _, info = env.step(np.zeros(4))
                 self.assertAlmostEqual(reward, env.arena.reward(
-                    info['route_distance'], info['time'], info['reason']))
+                    info['route_distance'], info['time'], info['reason'], start - info['route_distance']))
 
     def test_promotion(self):
         from train import EpochReport

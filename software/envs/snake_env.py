@@ -43,8 +43,9 @@ class SnakeEnv(gym.Env):
         self.observation_space = observation_space(self.sim.n_joints, len(self.arena.lines))
 
     def _get_obs(self):
+        arena = self.arena
         return get_observation(self.positions, self.head, self.cpg.phi, self.cpg.r, self.cpg.r_dot,
-                               self.action, self.arena.goal, self.arena.lines)
+                               self.action, arena.goal, arena.lines, arena.low, arena.high)
 
     def _action_to_params(self, action):
         f, a, p, b = np.clip(action, -1, 1)
@@ -120,12 +121,13 @@ class SnakeEnv(gym.Env):
         # The policy sees tracked points; progress and failure use the true body.
         points, self.head = self.tracker.observe()
         self.positions.append(points)
-        self.remaining = self.arena.route_distance(self.sim.get_positions()[0])
+        previous, self.remaining = self.remaining, self.arena.route_distance(self.sim.get_positions()[0])
         terminated = self.reason is not None
         truncated = not terminated and self.sim.time >= EPISODE_SECONDS - 1e-9
         if truncated:
             self.reason = 'timeout'
-        reward = self.arena.reward(self.remaining, self.sim.time - start, self.reason)
+        reward = self.arena.reward(self.remaining, self.sim.time - start, self.reason,
+                                   previous - self.remaining)
         return self._get_obs(), reward, terminated, truncated, self._info()
 
     def render(self):
