@@ -1,7 +1,7 @@
 // Servo receiver for the closed-loop policy (software/webcam/snake_link.py).
-// Arduino Mega 2560, 8 MG90S servos, all swinging side to side. Same wiring as snake_gait.
-// Checked on the robot (snake_link.py --test): pin 2 is at the HEAD, pin 9 at the TAIL
-// (the arduino/README says the opposite). Servo power from a separate 5-6 V / 3 A supply.
+// Arduino Mega 2560, 8 MG90S servos, all swinging side to side.
+// Checked on the robot (snake_link.py --test): pin 2 is at the HEAD, pin 9 at the TAIL.
+// Servo power from a separate 5-6 V / 3 A supply.
 //
 // The PC runs the camera, the policy and the CPG, and sends the 8 joint angles 50 times a
 // second. This sketch only puts them on the servos. Angles arrive in SIMULATION order and
@@ -28,7 +28,7 @@ const int SIGN[N] = {1, 1, 1, 1, 1, 1, 1, 1};
 const float TRIM_DEG[N] = {0, 0, 0, 0, 0, 0, 0, 0};
 
 const float LIMIT_DEG = 55.0f;     // = simulation joint range (+-0.9599 rad)
-const float US_PER_DEG = 2000.0f / 180.0f;   // 500..2500 us = 180 deg (servo_set_angle)
+const float US_PER_DEG = 2000.0f / 180.0f;   // 500..2500 us = 180 deg
 const float MAX_RATE = 400.0f;     // deg/s, below the MG90S no-load speed (~600 deg/s)
 const unsigned long TIMEOUT_MS = 250;
 const float HOME_RATE = 30.0f;     // deg/s while easing back to straight after a timeout
