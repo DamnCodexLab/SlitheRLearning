@@ -458,9 +458,9 @@ def main() -> None:
                                    " without it the policy runs dry (nothing is sent)")
     ap.add_argument("--goal", nargs=2, type=float, default=(203.0, 110.0), metavar=("X", "Y"),
                     help="goal in arena cm for --policy (training goals: x 193-213, y 100-120)")
-    ap.add_argument("--sim-offset", type=float, default=38.0, metavar="CM",
-                    help="--policy: real x minus this = simulator x (213 cm arena vs 175 cm"
-                         " simulated; 38 lines up the right walls)")
+    ap.add_argument("--sim-offset", type=float, default=0.0, metavar="CM",
+                    help="--policy: real x minus this = simulator x (0: the simulated arena"
+                         " is the real one)")
     ap.add_argument("--lens", help="lens distortion file (lens.py); default: the saved"
                                    " calibrations/lens_<name>.json matching the camera name")
     ap.add_argument("--no-lens", action="store_true", help="do not undistort the camera picture")

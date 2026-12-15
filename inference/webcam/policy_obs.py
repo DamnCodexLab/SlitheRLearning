@@ -1,5 +1,5 @@
 """Build the observation of the SAC policy from the camera track, exactly as the
-simulator does (training/envs/observation.py, snake_env.py), and print what the
+simulator does (training/envs/policy_io.py, snake_env.py), and print what the
 policy would command.
 
 Observation (224 values for 4 lines), every value scaled like training:
@@ -11,17 +11,14 @@ Observation (224 values for 4 lines), every value scaled like training:
     goal (x, y)                                                -> scale_position
     lines (x1, y1, x2, y2) each                                -> scale_position
 scale_position(xy) = (xy - centre) / (largest half-size), with the simulated
-arena: 0..1.75 m x 0..1.50 m.
+arena: 0..2.13 m x 0..1.50 m.
 
-Real arena -> simulator: the real arena is 213 cm wide, the simulated one 175.
-The two are aligned at the RIGHT wall: x_sim = (x_cm - 38) / 100, y_sim = y_cm / 100
-(SIM_OFFSET_CM). The tape there matches the simulated lines to a few cm
-(inner right line 182 cm -> 1.44 m vs 1.40; bottom 30.2 -> 0.302 vs 0.30), which is
-where the stage-3 task (bottom-right turn) happens. Left of x = 38 cm is outside
-the simulated arena.
+The simulated arena is the real one (training/envs/config.py), with the same
+origin: x_sim = x_cm / 100, y_sim = y_cm / 100.
 
 The lines given to the policy are the ones it was trained with (read from the zip;
-else DEFAULT_LINES), not the measured tape: the policy has only ever seen those.
+else DEFAULT_LINES), not the tape as the camera sees it. A model trained on another
+map is refused: its positions would be scaled wrongly.
 
 What comes from where:
     positions, head    camera (joint pivots J1..J8, head direction)
@@ -48,19 +45,19 @@ N_ACTIONS = 4
 ACTION_DT = 0.5
 N_JOINTS = 8
 JOINT_LIMIT = 55.0          # deg, snake_8.xml range +-0.959931 rad
-AMPLITUDE = 45.0            # deg, training/envs/observation.py
+AMPLITUDE = 45.0            # deg, training/envs/policy_io.py
 AMPLITUDE_RATE = 50.0       # deg/s
 SIM_LOW = np.array([0.0, 0.0])
-SIM_HIGH = np.array([1.75, 1.50])          # training/envs/arena.py
-SIM_OFFSET_CM = np.array([38.0, 0.0])      # real cm - this = sim cm (right walls aligned)
-# training/envs/snake_env.py DEFAULT_LINES (sim metres)
+SIM_HIGH = np.array([2.13, 1.50])          # training/envs/config.py ARENA_SIZE
+SIM_OFFSET_CM = np.array([0.0, 0.0])       # real cm - this = sim cm
+# training/envs/config.py LINES (sim metres)
 DEFAULT_LINES = np.array([
-    ((0.300, 1.200), (1.750, 1.200)),
-    ((1.400, 0.300), (1.400, 1.200)),
-    ((0.300, 0.300), (0.300, 1.200)),
-    ((0.300, 0.300), (1.400, 0.300)),
+    ((0.269, 1.212), (2.130, 1.215)),
+    ((1.811, 0.309), (1.821, 1.215)),
+    ((0.271, 0.302), (0.269, 1.212)),
+    ((0.271, 0.302), (1.811, 0.309)),
 ])
-# Training goals (GOAL_BOX): sim x 1.55-1.75, y 1.00-1.20 m = real x 193-213, y 100-120 cm.
+# Training goals (GOAL_BOX): x 193-213, y 100-120 cm.
 DEFAULT_GOAL_CM = (203.0, 110.0)
 INFERENCE_DIR = Path(__file__).resolve().parents[1]
 
@@ -101,21 +98,25 @@ def sim_to_real(m, offset_cm=SIM_OFFSET_CM):
 
 def model_lines(model) -> np.ndarray:
     """The lines (n, 2, 2) in sim metres the model saw in training (all stored envs
-    agree), else DEFAULT_LINES."""
+    agree), else DEFAULT_LINES. Raises ValueError for a model of another map."""
     n = (model.obs_dim - obs_size(0)) // 4
-    try:
-        o = model.last_training_obs().reshape(-1, model.obs_dim)[:, obs_size(0):]
-        if n > 0 and np.allclose(o, o[0]):
-            return unscale_position(o[0].reshape(-1, 2)).reshape(n, 2, 2)
-    except Exception:
-        pass
     if n != len(DEFAULT_LINES):
         raise ValueError(f"model wants {n} lines; DEFAULT_LINES has {len(DEFAULT_LINES)}")
-    return DEFAULT_LINES.copy()
+    try:
+        o = model.last_training_obs().reshape(-1, model.obs_dim)[:, obs_size(0):]
+    except Exception:
+        return DEFAULT_LINES.copy()
+    if not np.allclose(o, o[0]):
+        return DEFAULT_LINES.copy()
+    lines = unscale_position(o[0].reshape(-1, 2)).reshape(n, 2, 2)
+    if not np.allclose(lines, DEFAULT_LINES, atol=0.005):
+        raise ValueError("this model was trained on another map than DEFAULT_LINES / SIM_HIGH "
+                         "(training/envs/config.py); its positions would be scaled wrongly")
+    return lines
 
 
 def action_to_params(action) -> dict:
-    """training/envs/snake_env.py SnakeEnv._action_to_params."""
+    """training/envs/policy_io.py action_to_params."""
     f, a, p, b = np.clip(action, -1, 1)
     return dict(freq=1.75 + 1.25 * f, amp=27.5 + 17.5 * a, phase=52.5 + 22.5 * p, bias=15 * b)
 
