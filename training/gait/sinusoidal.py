@@ -12,6 +12,10 @@ class Sinusoidal(Gait):
     def r(self):
         return self.amp
 
+    @property
+    def offset(self):
+        return self.bias
+
     def get_phases(self):
         return self.head_phase - self.indices * np.deg2rad(self.phase)
 

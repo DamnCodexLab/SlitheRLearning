@@ -22,7 +22,7 @@ class Gait:
 
     def get_angles(self):
         lo, hi = self.robot.joint_limits.T
-        return np.clip(self.r * np.sin(self.get_phases()) + self.bias, lo, hi)
+        return np.clip(self.r * np.sin(self.get_phases()) + self.offset, lo, hi)
 
     def step(self):
         angles = self.get_angles()

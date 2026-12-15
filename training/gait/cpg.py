@@ -20,6 +20,8 @@ class CPG(Gait):
         self.phi = -self.indices * np.deg2rad(self.phase)
         self.r = np.zeros(self.robot.n_joints)
         self.r_dot = np.zeros_like(self.r)
+        # Steering follows bias as r follows amp, so a new bias never jerks the joints.
+        self.offset = self.offset_dot = 0.
 
     def set_params(self, **params):
         super().set_params(**params)
@@ -31,9 +33,9 @@ class CPG(Gait):
         return self.phi.copy()
 
     def get_velocities(self):
-        """Unclipped command derivative in deg/s with fixed bias."""
+        """Unclipped command derivative in deg/s."""
         rate = self.drive + self.A @ self.phi
-        return self.r_dot * np.sin(self.phi) + self.r * np.cos(self.phi) * rate
+        return self.r_dot * np.sin(self.phi) + self.r * np.cos(self.phi) * rate + self.offset_dot
 
     def _advance(self, elapsed):
         for _ in range(round(elapsed / self.dt)):
@@ -41,3 +43,6 @@ class CPG(Gait):
             acc = self.a * (self.a / 4 * (self.amp - self.r) - self.r_dot)
             self.r += self.dt * self.r_dot
             self.r_dot += self.dt * acc
+            acc = self.a * (self.a / 4 * (self.bias - self.offset) - self.offset_dot)
+            self.offset += self.dt * self.offset_dot
+            self.offset_dot += self.dt * acc

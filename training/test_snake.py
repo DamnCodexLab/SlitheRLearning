@@ -98,6 +98,20 @@ class SnakeTests(unittest.TestCase):
             self.assertAlmostEqual(sim.time, 0.1)
             np.testing.assert_allclose(np.diff(gait.get_phases()), -np.pi / 4)
 
+    def test_smooth_steering(self):
+        cpg = CPG(Simulation())
+        cpg.set_params(amp=0., bias=-15.)
+        cpg.run(2.)
+        np.testing.assert_allclose(cpg.get_angles(), -15., atol=0.1)
+        cpg.set_params(bias=15.)
+        angles = [cpg.get_angles()]
+        for _ in range(50):
+            cpg.step()
+            angles.append(cpg.get_angles())
+        steps = np.diff(angles, axis=0)
+        self.assertTrue(np.all((steps >= 0) & (steps < 1.5)))
+        np.testing.assert_allclose(angles[-1], 15., atol=1.5)
+
     def test_randomization(self):
         with SnakeEnv(randomize=True) as env:
             check_env(env)

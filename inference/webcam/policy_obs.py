@@ -138,6 +138,7 @@ class CPG:
         self.phi = -self.idx * np.deg2rad(self.phase)
         self.r = np.zeros(self.n)
         self.r_dot = np.zeros(self.n)
+        self.offset = self.offset_dot = 0.0    # steering, follows bias as r follows amp
 
     def set_params(self, freq, amp, phase, bias):
         self.freq, self.amp, self.phase, self.bias = map(float, (freq, amp, phase, bias))
@@ -146,7 +147,7 @@ class CPG:
 
     def angles(self) -> np.ndarray:
         """Servo commands in deg, J1 first."""
-        return np.clip(self.r * np.sin(self.phi) + self.bias, -JOINT_LIMIT, JOINT_LIMIT)
+        return np.clip(self.r * np.sin(self.phi) + self.offset, -JOINT_LIMIT, JOINT_LIMIT)
 
     def advance(self, seconds: float):
         for _ in range(round(seconds / self.dt)):
@@ -154,6 +155,9 @@ class CPG:
             acc = self.a * (self.a / 4 * (self.amp - self.r) - self.r_dot)
             self.r = self.r + self.dt * self.r_dot
             self.r_dot = self.r_dot + self.dt * acc
+            acc = self.a * (self.a / 4 * (self.bias - self.offset) - self.offset_dot)
+            self.offset = self.offset + self.dt * self.offset_dot
+            self.offset_dot = self.offset_dot + self.dt * acc
 
 
 def _hdg(v) -> float:

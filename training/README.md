@@ -116,7 +116,7 @@ sim = Simulation("snake_8")
 gait = CPG(sim)  # Use Sinusoidal(sim) for the baseline
 gait.set_params(freq=0.5, amp=30, phase=45, bias=0)
 gait.run(2)
-gait.set_params(bias=10)
+gait.set_params(bias=10)  # Steering eases in over about half a second
 gait.run(1)
 print(sim.get_positions())
 sim.close()
