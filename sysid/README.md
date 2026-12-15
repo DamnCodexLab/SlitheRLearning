@@ -245,7 +245,7 @@ If a parameter fails, disable it in sysid.yaml and fix it from bench or pull tes
 python -m sysid.identify export --fit sysid/results/sysid/fit_<time> --name snake_8_cal
 ```
 
-- `export` writes `sysid/models/snake_8_cal.xml` and `snake_8_cal_sim.yaml`. The yaml holds randomization ranges centred on the fit, ±2σ with a 15 % minimum, under the keys of `sim/randomization.py` (`friction`, `axle_friction`, `motor_delay`). A fitted `wheel_damping` is kept in the model but not randomized.
+- `export` writes `sysid/models/snake_8_cal.xml` and `snake_8_cal_sim.yaml`. The yaml holds randomization ranges centred on the fit, ±2σ with a 15 % minimum, under the keys of `training/sim/config.py` (`friction`, `axle_friction`, `motor_delay`). A fitted `wheel_damping` is kept in the model but not randomized.
 - Training does not read these files. Copy the accepted values to where training keeps them, then regenerate the models (`python hardware/description/make_description.py 8 10`) and commit:
 
 | Result | Goes to |
@@ -253,7 +253,7 @@ python -m sysid.identify export --fit sysid/results/sysid/fit_<time> --name snak
 | Wheel axle friction (the wheel `frictionloss` in the exported XML) | `WHEEL_FRICTION` in `hardware/description/make_description.py` |
 | `servo_kp`, `servo_damping`, `servo_force` | `SERVO_KP`, `SERVO_DAMPING`, `SERVO_EFFORT` in the same file |
 | `wheel_mu` | the geom `friction` in the same file; below 1, also set it on the floor, because MuJoCo uses the larger of the two |
-| `randomize` ranges | `DEFAULTS` in `training/sim/randomization.py` |
+| `randomize` ranges | `RANDOMIZATION` in `training/sim/config.py` |
 
 Per-joint gain and offset belong in the deployment servo mapping (`TRIM_DEG` in `policy_servo.ino`), not in the sim.
 

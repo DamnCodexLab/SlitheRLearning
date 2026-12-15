@@ -31,8 +31,9 @@ def cmd_export(args):
                          'command': {k: params.get(k) for k in COMMAND_KEYS},
                          'source': str(fit_dir)}, header=(
         'Training does not read this file. Copy the values by hand (sysid/README.md step 7).'
-        + '\nrandomize: for DEFAULTS in training/sim/randomization.py; ranges centred on fitted or measured values (+-2 sigma, at least +-min_spread).'
-        + '\nKeys not listed (e.g. wheel_scale, kp_scale, motor_offset) keep their DEFAULTS.'
+        + '\nrandomize: for RANDOMIZATION in training/sim/config.py; ranges centred on fitted'
+        + '\nor measured values (+-2 sigma, at least +-min_spread).'
+        + '\nKeys not listed (e.g. wheel_scale, kp_scale, motor_offset) keep their values there.'
         + '\ncommand: motor_gain/offset are not applied by the training simulation. Put -offset/gain into'
         + '\nTRIM_DEG of arduino/policy_servo (then re-run the actuator sweep) so the real offsets are ~0.'))
     print(f'wrote {xml}\nwrote {cfg_path}')
@@ -60,7 +61,7 @@ def randomization_ranges(fr, params, min_spread, model_file):
 
     def known(name):
         """Fitted, or measured on the bench. Anything else (a model value) keeps the training
-        range of sim/randomization.py instead of being narrowed around it."""
+        range of sim/config.py instead of being narrowed around it."""
         if params.get(name) is None:
             return False
         origin = str((fr.get('fixed_origin') or {}).get(name, ''))

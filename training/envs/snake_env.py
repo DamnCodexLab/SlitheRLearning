@@ -1,45 +1,37 @@
 from collections import deque
+from functools import partial
 
 import gymnasium as gym
 import numpy as np
 
 from gait import CPG
-from sim import Simulation
+from sim import Simulation, Tracker, draw_map
 from .arena import Arena
-from .observation import HISTORY, N_ACTIONS, get_observation, observation_space
-from .tracking import Tracker
-
-# S1 through S4, converted from centimetres to world metres.
-EPISODE_SECONDS = 60
-DEFAULT_LINES = (
-    ((0.300, 1.200), (1.750, 1.200)),
-    ((1.400, 0.300), (1.400, 1.200)),
-    ((0.300, 0.300), (0.300, 1.200)),
-    ((0.300, 0.300), (1.400, 0.300)),
-)
-
-
-TAIL_BOX = ((0., 0.), (0.25, 0.25))
-GOAL_BOX = ((1.55, 1.00), (1.75, 1.20))
+from .config import (ACTION_SECONDS, BOTTOM_LEFT, EPISODE_SECONDS, GOAL_BOX, LINES,
+                     START_MARGIN)
+from .policy_io import (HISTORY, N_ACTIONS, action_space, action_to_params, get_observation,
+                        observation_space)
+from .reward import step_reward
 
 
 class SnakeEnv(gym.Env):
     metadata = {'render_modes': ['human', 'rgb_array'], 'render_fps': 50}
 
     def __init__(self, model='snake_8', render_mode=None, randomize=False,
-                 obstacle_lines=DEFAULT_LINES, action_dt=0.5):
+                 obstacle_lines=LINES, action_dt=ACTION_SECONDS):
         self.render_mode = render_mode
         self.sim = Simulation(model, render_mode, randomize)
         self.cpg = CPG(self.sim)
         self.tracker = Tracker(self.sim, self.cpg.control_dt)
         self.arena = Arena(obstacle_lines)
         self.sim.camera_center = (*((self.arena.low + self.arena.high) / 2), 0.)
-        self.sim.on_physics = self._check_end
-        self.sim.draw = self.arena.draw
+        self.sim.on_physics = self._after_physics
+        self.sim.draw = partial(draw_map, arena=self.arena)
+        self.on_running = None  # called after each physics step of a running episode
         self.n_controls = round(action_dt / self.cpg.control_dt)
         if self.n_controls < 1 or not np.isclose(self.n_controls * self.cpg.control_dt, action_dt):
             raise ValueError('action_dt must be a positive multiple of control_dt')
-        self.action_space = gym.spaces.Box(-1., 1., (N_ACTIONS,), np.float32)
+        self.action_space = action_space()
         self.observation_space = observation_space(self.sim.n_joints, len(self.arena.lines))
 
     def _get_obs(self):
@@ -47,9 +39,11 @@ class SnakeEnv(gym.Env):
         return get_observation(self.positions, self.head, self.cpg.phi, self.cpg.r, self.cpg.r_dot,
                                self.action, arena.goal, arena.lines, arena.low, arena.high)
 
-    def _action_to_params(self, action):
-        f, a, p, b = np.clip(action, -1, 1)
-        return dict(freq=1.75 + 1.25*f, amp=27.5 + 17.5*a, phase=52.5 + 22.5*p, bias=15*b)
+    def _after_physics(self):
+        ended = self._check_end()
+        if not ended and self.on_running:
+            self.on_running()
+        return ended
 
     def _check_end(self):
         xy = self.sim.get_positions()
@@ -79,7 +73,7 @@ class SnakeEnv(gym.Env):
         self.remaining = self.arena.route_distance(xy[0])
         return self._get_obs(), self._info()
 
-    def _sample_scene(self, goal, tail_box=TAIL_BOX, goal_box=GOAL_BOX, *, straight_yaw=None):
+    def _sample_scene(self, goal, tail_box=BOTTOM_LEFT, goal_box=GOAL_BOX, *, straight_yaw=None):
         rng = self.np_random
         arena = self.arena
         if goal is not None:
@@ -94,8 +88,7 @@ class SnakeEnv(gym.Env):
             else:
                 self.sim.set_pose(tail, straight_yaw, np.zeros(self.sim.n_joints))
             xy = self.sim.get_positions()
-            # Leave room for the first lateral swing in a straight start.
-            margin = 0.04 if straight_yaw is not None else 0.
+            margin = START_MARGIN if straight_yaw is not None else 0.
             if arena.failure(xy, margin):
                 continue
             # Adjacent joint disks intentionally overlap.
@@ -112,7 +105,7 @@ class SnakeEnv(gym.Env):
     def step(self, action):
         start = self.sim.time
         self.action = np.clip(action, -1., 1.)
-        self.cpg.set_params(**self._action_to_params(action))
+        self.cpg.set_params(**action_to_params(action))
         for _ in range(self.n_controls):
             self.cpg.step()
             self.tracker.record()
@@ -126,8 +119,8 @@ class SnakeEnv(gym.Env):
         truncated = not terminated and self.sim.time >= EPISODE_SECONDS - 1e-9
         if truncated:
             self.reason = 'timeout'
-        reward = self.arena.reward(self.remaining, self.sim.time - start, self.reason,
-                                   previous - self.remaining)
+        reward = step_reward(self.remaining, self.sim.time - start, self.reason,
+                             previous - self.remaining)
         return self._get_obs(), reward, terminated, truncated, self._info()
 
     def render(self):

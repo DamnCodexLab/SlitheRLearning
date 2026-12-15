@@ -57,15 +57,11 @@ def record_epoch(model, directory, epoch, seed=123, stage=6):
             draw.text((245, 48), 'Goal', '#148052', small)
             return np.asarray(image)
 
-        check_end = sim.on_physics
-
         def capture():
-            done = check_end()
-            if not done and sim.time + 1e-9 >= len(trail) / fps:
+            if sim.time + 1e-9 >= len(trail) / fps:
                 video.append_data(frame('Running'))
-            return done
 
-        sim.on_physics = capture
+        env.on_running = capture
         video.append_data(frame('Running'))
         while True:
             action, _ = model.predict(obs, deterministic=True)

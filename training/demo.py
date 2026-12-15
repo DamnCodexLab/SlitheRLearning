@@ -3,7 +3,7 @@ from sim import Simulation
 
 
 if __name__ == '__main__':
-    sim = Simulation('snake_10', render_mode='human')
+    sim = Simulation('snake_8', render_mode='human')
     try:
         gait = CPG(sim)
         gait.set_params(freq=0.5, amp=30, phase=45, bias=0)

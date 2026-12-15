@@ -188,7 +188,8 @@ class ModelTests(unittest.TestCase):
             self.assertAlmostEqual(v, self.P[k], places=6, msg=k)
 
     def test_export_ranges_use_setup_randomization(self):
-        from sim.randomization import DEFAULTS, Randomization
+        from sim.config import RANDOMIZATION
+        from sim.randomization import Randomization
         from sysid.identify.export import randomization_ranges
         fr = {'fitted': {'wheel_mu': {'one_sigma_interval': [0.55, 0.65]},
                          'wheel_crr': {'one_sigma_interval': [0.18, 0.22]},
@@ -196,7 +197,7 @@ class ModelTests(unittest.TestCase):
         params = {'wheel_mu': 0.6, 'wheel_crr': 0.2, 'wheel_damping': 2e-5}
         out = randomization_ranges(fr, params, 0.15, model_path('snake_8'))
         self.assertEqual(set(out), {'friction', 'axle_friction'})
-        self.assertTrue(set(out) <= set(DEFAULTS))
+        self.assertTrue(set(out) <= set(RANDOMIZATION))
         m = mujoco.MjModel.from_xml_path(str(model_path('snake_8')))
         mp = ModelParams(m)
         lo, hi = out['axle_friction']

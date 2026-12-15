@@ -15,7 +15,7 @@ def model_path(model):
 
 
 class Simulation:
-    def __init__(self, model='snake_10', render_mode=None, randomize=False):
+    def __init__(self, model='snake_8', render_mode=None, randomize=False):
         self.m = m = mujoco.MjModel.from_xml_path(str(model_path(model)))
         self.d = mujoco.MjData(m)
         self.dt = m.opt.timestep
@@ -30,7 +30,8 @@ class Simulation:
         self.render_mode = render_mode
         self.camera_center = (0.7, 0, 0)
         self.viewer = self.renderer = None
-        self.on_physics = self.draw = None
+        self.on_physics = None  # called after every physics step; returning True stops step()
+        self.draw = None        # called with the scene before it is shown
         self.reset()
 
     @property

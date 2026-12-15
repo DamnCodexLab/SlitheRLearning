@@ -42,6 +42,32 @@ Each video uses seed 123 and deterministic actions in a separate episode
 that does not count toward the 30 evaluation episodes.
 Another run in the same directory can replace these files.
 
+## Layout
+
+Calls only go down this table. Training reads the robot from
+`hardware/description/snake_8.xml` and imports nothing from the other
+top-level folders.
+
+| Path | Job | Called by |
+| --- | --- | --- |
+| `train.py`, `eval.py`, `demo.py` | Commands. `train.py` holds the SAC settings | You |
+| `rl/` | Evaluation, promotion, checkpoints, videos and the stage 0 check | `train.py` |
+| `envs/` | The RL environment: map, stages, actions, observation and reward | SAC, `rl/` |
+| `gait/` | CPG: turns gait settings into joint angles and steps the simulation | `envs/` |
+| `sim/` | MuJoCo and everything that imitates the real robot and camera. Only this folder imports `mujoco` | `gait/`, `envs/` |
+
+The simulation checks for a collision after every physics step through the
+`on_physics` callback the environment gives it.
+
+Change numbers in two files:
+
+- [envs/config.py](envs/config.py): map, stages, action ranges and reward
+- [sim/config.py](sim/config.py): randomization and recognition errors,
+  including the results of `sysid/` that do not fit in the robot XML
+
+[envs/policy_io.py](envs/policy_io.py) defines what the policy sees and what
+its actions mean. The code that runs the policy on the robot must match it.
+
 ## Curriculum
 
 Stage 0 reports five nominal straight trials before SAC starts. It uses
@@ -73,7 +99,7 @@ and replay buffer. From stage 2, 10% of training resets sample an earlier
 stage uniformly. Evaluation and video always use the current stage.
 
 Two consecutive evaluations with at least 24 successes out of 30 advance
-the task on the next reset. The default 500,000 steps (100 epochs) cover all six stages.
+the task on the next reset. The default is 2,000,000 steps (400 epochs). It may end before stage 6; continue with `--resume`.
 The best mean reward resets on promotion. The first evaluation of the new
 stage updates `best_model.zip`. Each earlier stage keeps its own checkpoint.
 `eval.py` reads the stage from
@@ -85,7 +111,7 @@ the saved model. Use `evaluate(stage=6)` to test the full map explicitly.
 from gait import CPG, Sinusoidal
 from sim import Simulation
 
-sim = Simulation("snake_10")
+sim = Simulation("snake_8")
 gait = CPG(sim)  # Use Sinusoidal(sim) for the baseline
 gait.set_params(freq=0.5, amp=30, phase=45, bias=0)
 gait.run(2)
@@ -100,7 +126,7 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
 
 ## Change the task
 
-- [Observation](envs/observation.py) returns a flat float32 vector of length
+- [Observation](envs/policy_io.py) returns a flat float32 vector of length
   `25 * n_joints + 4 * n_lines + 8`. Keep the line count fixed per model.
   For the default eight joints and four lines this gives 224 values. It holds
   only what the real robot has: the video recognition's eight servo axis
@@ -121,18 +147,18 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
   History advances once per RL step (default 0.5 s). Reset fills missing
   frames with the initial pose. Retrain policies after changing input size.
 
-  [Tracking](envs/tracking.py) stands in for the video recognition. In
+  [Tracking](sim/tracking.py) stands in for the video recognition. In
   stages 2–6 frames arrive 0–150 ms late, points carry 5 mm noise, the head
   direction 3° noise, and 5% of frames repeat the last report. These values
   are assumptions until the recognition is measured. Rewards and failures use
   the true body.
-- [Arena.reward](envs/arena.py) uses the BFS route distance in all stages. For
+- [Reward](envs/reward.py) uses the BFS route distance in all stages. For
   `g = max(0, route_distance - goal_radius)` in metres, the step
   reward is `0.30 * elapsed_seconds * (exp(-g / 2.0) - 1) + 10 * progress`,
   where progress is how far the route distance shrank during the step.
   Inside the circle the gap is zero. Success adds 100, collision or leaving the arena
   costs 50, and timeout costs 30. Physical arrival uses the straight-line distance to the goal center.
-- [SnakeEnv](envs/snake_env.py) defines the action ranges and episode limits.
+- [envs/config.py](envs/config.py) sets the action ranges and episode limits.
   Outside the curriculum, plain `SnakeEnv` by default samples tail XY in [0, 25] × [0, 25] cm, yaw, joint angles
   within their limits and goal XY in [155, 175] × [100, 120] cm.
   The full 5 cm radius goal must clear tape and fit inside the arena. Pass `options={"goal": (x, y)}` to fix the goal in metres.
@@ -142,7 +168,7 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
   connectivity with a 3.4 cm body radius and 2 cm extra tape clearance.
   This conservative check may reject narrow passages. It does not verify
   turning limits or whether the policy can finish within 60 seconds.
-- [Randomization](sim/randomization.py) sets friction, motor delay, angle error and
+- [sim/config.py](sim/config.py) sets friction, motor delay, angle error and
   wheel axle friction ranges. In stages 2–6 the hand-held cable pulls the tail
   with 0–0.1 N in a random horizontal direction, fixed for the episode. This
   range is an assumption until the cable is measured. Servo joint damping models back-EMF, so a servo
@@ -172,5 +198,5 @@ The raw pulls are in [sysid/config/pull_tests.csv](../sysid/config/pull_tests.cs
 Gaits recorded on the real robot can refine the friction: the system
 identification in [sysid/](../sysid/README.md) fits `wheel_mu` and the axle
 friction to them. Copy its results into `make_description.py` and the
-`DEFAULTS` of [randomization.py](sim/randomization.py), so training has one
-source for every value.
+`RANDOMIZATION` of [sim/config.py](sim/config.py), so training has one source
+for every value.

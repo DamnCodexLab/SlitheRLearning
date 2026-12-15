@@ -2,16 +2,20 @@ from collections import deque
 
 import numpy as np
 
+from .config import ARENA_SIZE, BODY_RADIUS, GOAL_RADIUS, LINE_WIDTH
+
 
 class Arena:
-    def __init__(self, obstacle_lines, line_width=0.02, goal_radius=0.05):
+    """Tape lines, goal, collisions and the route between them."""
+
+    def __init__(self, obstacle_lines):
         self.lines = np.asarray(obstacle_lines, float).reshape(-1, 2, 2)
-        self.width = line_width
-        self.radius = goal_radius
+        self.width = LINE_WIDTH
+        self.radius = GOAL_RADIUS
         self.goal = np.zeros(2)
         self.low = np.array([0., 0.])
-        self.high = np.array([1.75, 1.50])
-        self.body_radius = 0.034
+        self.high = np.array(ARENA_SIZE)
+        self.body_radius = BODY_RADIUS
         self.start = self.lines[:, 0]
         self.delta = self.lines[:, 1] - self.start
         lengths_sq = (self.delta ** 2).sum(axis=1)
@@ -96,36 +100,3 @@ class Arena:
         nearby = np.s_[max(i-1, 0):i+2, max(j-1, 0):j+2]
         delta = self.grid[nearby] - head
         return float(np.min(distances[nearby] + np.linalg.norm(delta, axis=-1)))
-
-    def reward(self, route_distance, elapsed, reason, progress):
-        # A 2 m decay length keeps a gradient along the roughly 5 m full route. Cap the cost at 18 over 60 seconds.
-        # Physical arrival takes precedence over grid rounding.
-        gap = 0. if reason == 'success' else max(0., route_distance - self.radius)
-        distance_reward = 0.30 * elapsed * np.expm1(-gap / 2.0)
-        # Each metre gained along the route earns 10, so speed pays off every step.
-        bonus = {'success': 100., 'collision': -50., 'out_of_bounds': -50., 'timeout': -30.}
-        return float(distance_reward) + 10. * progress + bonus.get(reason, 0.)
-
-    def draw(self, scene):
-        import mujoco
-
-        def add(kind, size, pos, color):
-            geom = scene.geoms[scene.ngeom]
-            mujoco.mjv_initGeom(geom, kind, np.array(size, float), np.array(pos, float),
-                               np.eye(3).ravel(), np.array(color, np.float32))
-            scene.ngeom += 1
-            return geom
-
-        add(mujoco.mjtGeom.mjGEOM_CYLINDER, [self.radius, 0.001, 0],
-            [*self.goal, 0.001], [0, 1, 0, 0.7])
-        center = (self.low + self.high) / 2
-        half = (self.high - self.low) / 2
-        for x, y in (self.low, self.high):
-            add(mujoco.mjtGeom.mjGEOM_BOX, [0.003, half[1], 0.001],
-                [x, center[1], 0.001], [0.3, 0.3, 0.3, 1])
-            add(mujoco.mjtGeom.mjGEOM_BOX, [half[0], 0.003, 0.001],
-                [center[0], y, 0.001], [0.3, 0.3, 0.3, 1])
-        for a, b in self.lines:
-            kind = mujoco.mjtGeom.mjGEOM_CAPSULE
-            geom = add(kind, [1, 1, 1], [0, 0, 0], [0, 0, 0, 1])
-            mujoco.mjv_connector(geom, kind, self.width / 2, np.r_[a, 0.], np.r_[b, 0.])

@@ -4,7 +4,9 @@ import numpy as np
 from stable_baselines3.common.env_checker import check_env
 
 from envs import SnakeEnv
-from envs.observation import AMPLITUDE, AMPLITUDE_RATE, scale_position
+from envs.config import GOAL_BOX, LINES, STAGES
+from envs.policy_io import AMPLITUDE, AMPLITUDE_RATE, scale_position
+from envs.reward import step_reward
 from gait import CPG, Sinusoidal
 from sim import Simulation
 
@@ -135,19 +137,17 @@ class SnakeTests(unittest.TestCase):
             self.assertGreater(a, b)
 
     def test_distance_reward(self):
-        with SnakeEnv() as env:
-            reward = env.arena.reward
-            self.assertEqual(reward(0.05, 0.5, None, 0.), 0.)
-            self.assertAlmostEqual(reward(2.05, 0.5, None, 0.), 0.15 * (np.exp(-1) - 1))
-            values = [reward(d, 0.5, None, 0.) for d in (0.1, 0.5, 1., 2.)]
-            self.assertTrue(np.all(np.diff(values) < 0))
-            self.assertGreater(values[-1], -0.15)
-            self.assertAlmostEqual(reward(1., 0.25, None, 0.), values[2] / 2)
-            self.assertAlmostEqual(reward(1., 0.5, None, 0.1), values[2] + 1)
-            self.assertAlmostEqual(reward(1., 0.5, None, -0.1), values[2] - 1)
-            for reason in ('collision', 'out_of_bounds'):
-                self.assertAlmostEqual(reward(1., 0.5, reason, 0.), values[2] - 50)
-            self.assertEqual(reward(0.04, 0.5, 'success', 0.), 100)
+        self.assertEqual(step_reward(0.05, 0.5, None, 0.), 0.)
+        self.assertAlmostEqual(step_reward(2.05, 0.5, None, 0.), 0.15 * (np.exp(-1) - 1))
+        values = [step_reward(d, 0.5, None, 0.) for d in (0.1, 0.5, 1., 2.)]
+        self.assertTrue(np.all(np.diff(values) < 0))
+        self.assertGreater(values[-1], -0.15)
+        self.assertAlmostEqual(step_reward(1., 0.25, None, 0.), values[2] / 2)
+        self.assertAlmostEqual(step_reward(1., 0.5, None, 0.1), values[2] + 1)
+        self.assertAlmostEqual(step_reward(1., 0.5, None, -0.1), values[2] - 1)
+        for reason in ('collision', 'out_of_bounds'):
+            self.assertAlmostEqual(step_reward(1., 0.5, reason, 0.), values[2] - 50)
+        self.assertEqual(step_reward(0.04, 0.5, 'success', 0.), 100)
 
     def test_timeout_reward(self):
         with SnakeEnv() as env:
@@ -156,7 +156,7 @@ class SnakeTests(unittest.TestCase):
             _, reward, done, timeout, info = env.step(np.zeros(4))
             self.assertTrue(timeout and not done)
             self.assertEqual(info['reason'], 'timeout')
-            ordinary = env.arena.reward(info["route_distance"], 0.02, None, start - info['route_distance'])
+            ordinary = step_reward(info["route_distance"], 0.02, None, start - info['route_distance'])
             self.assertAlmostEqual(reward, ordinary - 30)
 
     def test_tail_contact(self):
@@ -167,8 +167,7 @@ class SnakeTests(unittest.TestCase):
 
 class CurriculumTests(unittest.TestCase):
     def test_scenes(self):
-        from envs.curriculum import TAIL_BOXES, CurriculumEnv
-        from envs.snake_env import DEFAULT_LINES, GOAL_BOX
+        from envs.curriculum import CurriculumEnv
         with CurriculumEnv(randomize=True) as env:
             for stage in range(1, 7):
                 env.set_stage(stage)
@@ -185,10 +184,10 @@ class CurriculumTests(unittest.TestCase):
                     np.testing.assert_allclose(env.sim.get_joint_angles(), 0, atol=1e-8)
                     self.assertIsNone(env.arena.failure(xy, margin=0.04))
                     self.assertTrue(env.arena.connected(xy[0], env.arena.goal))
-                    expected = scale_position(np.reshape(DEFAULT_LINES, (-1, 2)), env.arena.low, env.arena.high)
+                    expected = scale_position(np.reshape(LINES, (-1, 2)), env.arena.low, env.arena.high)
                     np.testing.assert_allclose(obs[208:], expected.ravel(), rtol=1e-5, atol=1e-7)
                     self.assertTrue(env.arena.valid_goal(env.arena.goal))
-                    for point, (low, high) in zip((xy[-1], env.arena.goal), (TAIL_BOXES[stage], GOAL_BOX)):
+                    for point, (low, high) in zip((xy[-1], env.arena.goal), (STAGES[stage].tail_box, GOAL_BOX)):
                         self.assertTrue(np.all((low <= point) & (point <= high)))
 
     def test_straight_randomization(self):
@@ -235,11 +234,11 @@ class CurriculumTests(unittest.TestCase):
                 self.assertGreater(info['route_distance'], 4.0)
                 start = info['route_distance']
                 _, reward, _, _, info = env.step(np.zeros(4))
-                self.assertAlmostEqual(reward, env.arena.reward(
+                self.assertAlmostEqual(reward, step_reward(
                     info['route_distance'], info['time'], info['reason'], start - info['route_distance']))
 
     def test_promotion(self):
-        from train import EpochReport
+        from rl.callbacks import EpochReport
         from envs.curriculum import CurriculumEnv
         from stable_baselines3.common.monitor import Monitor
         from stable_baselines3.common.vec_env import DummyVecEnv
