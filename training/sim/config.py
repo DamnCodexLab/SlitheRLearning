@@ -4,9 +4,11 @@ Results from sysid/ that do not fit in the robot XML go here. Masses, nominal
 friction and servo strength belong in hardware/description/make_description.py.
 Stage 1 ignores this file. Each episode of stages 2-6 draws from these ranges.
 """
+from typing import Any
+
 import numpy as np
 
-RANDOMIZATION = dict(
+RANDOMIZATION: dict[str, Any] = dict(
     # Contact
     friction=(0.5, 1.3),             # wheel on floor; the sideways pull measured 1.0
     wheel_scale=(0.8, 1.2),          # per wheel, times friction; assumed
@@ -23,7 +25,7 @@ RANDOMIZATION = dict(
 )
 
 # Video recognition; assumed
-RECOGNITION = dict(
+RECOGNITION: dict[str, Any] = dict(
     noise=0.005,                     # m, standard deviation per coordinate
     heading_noise=np.deg2rad(3.),    # rad, standard deviation
     delay=(0.05, 0.25),              # s, fixed for the episode; the tracker's smoothing alone adds 45-75 ms
