@@ -10,8 +10,10 @@ import numpy as np
 
 from ..common import model_path, zoh
 
-# MG90S datasheet (TowerPro): 1.8 kg cm at 4.8 V = 0.176 N m, 0.1 s/60 deg = 10.5 rad/s.
-DATASHEET = {'stall_torque_Nm': 0.176, 'no_load_speed_rad_s': 10.5, 'source': 'TowerPro MG90S datasheet, 4.8 V'}
+# MG90S datasheet (TowerPro): 1.8 kg cm at 4.8 V = 0.176 N m, 0.1 s/60 deg = 10.5 rad/s, 13.4 g
+# (the servo mass make_description.py uses).
+DATASHEET = {'stall_torque_Nm': 0.176, 'no_load_speed_rad_s': 10.5, 'servo_mass_kg': 0.0134,
+             'source': 'TowerPro MG90S datasheet, 4.8 V'}
 
 
 def load_inertia(joint, moving):

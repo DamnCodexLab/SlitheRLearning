@@ -6,10 +6,10 @@ The values come from `python -m sysid.audit`, which reads `hardware/description/
 
 | Parameter | Value in sim | Source | Reasonable? | Identifiable from |
 |---|---|---|---|---|
-| Total mass | 313 g; modules 31–43 g, base 16 g, head 13 g | Solid PLA (1240 kg/m³ × mesh volume) + 13.4 g per servo + wiring estimate | **Doubtful.** Printed parts are not solid, so PLA mass is likely too high. | **Scale.** Use `physical init/apply`. Locomotion data cannot separate mass from friction. |
-| Wheel radius / width | 7.5 mm / 7 mm | CAD | Plausible; check tyre wear | Caliper |
+| Total mass | 313 g; modules 31–43 g, base 16 g, head 13 g | Solid PLA (1240 kg/m³ × mesh volume) + 13.4 g per servo + wiring estimate | **Doubtful.** Printed parts are not solid, so PLA mass is likely too high. | **Scale** (total mass only). `physical apply` keeps the datasheet servo masses and scales the rest. Locomotion data cannot separate mass from friction. |
+| Wheel radius / width | 7.5 mm / 7 mm | CAD | Plausible; check tyre wear | CAD; not re-measured |
 | Load distribution | All weight on 16 wheels, 0.11–0.23 N each; base, tail and head never touch | Geometry | Check that the real tail/tether does not drag | Look at the robot from the side. A dragging tether adds friction the model lacks. |
-| Joint range | ±55° (joint and ctrlrange) | "carried over from the previous design" | **Unverified** for this rib geometry | Measure (`physical_params.yaml`). Hardware tools use a 30° soft limit until then. |
+| Joint range | ±55° (joint and ctrlrange) | "carried over from the previous design" | Mechanical stop is ±60° (design spec) | Spec, in `physical_params.yaml`. `physical apply` sets joint range ±60° and ctrlrange ±55°; hardware tools use a 55° soft limit. |
 | Sliding friction (wheel–floor) | μ = 1 on wheel geoms and floor (max mixing) | Default | **Unknown.** Training randomizes μ 0.5–1.3 and zeroes the floor. | **Yes:** lateral pull test, or from locomotion (`wheel_mu`) |
 | Rolling resistance | condim 3, so MuJoCo ignores the geom rolling coefficient (0.005). Only effect: wheel axle damping 1e-5 N·m·s/rad, frictionloss 0 | make_description `WHEEL_DAMPING` | **Unverified.** Axle damping acts as velocity-proportional rolling drag F = b·v/r²: at 0.15 m/s that is 0.027 N per wheel, about 14 % of the wheel load (equivalent c_rr ≈ 0.14), and zero when the robot is at rest. Real rolling resistance is mostly Coulomb-like. | **Partly:** longitudinal pull test, or `wheel_crr` (mapped to axle frictionloss = crr·r·N). Velocity-proportional axle damping needs a speed sweep, so it is off by default. |
 | Wheel axle joint friction / damping | Same as above | — | Not to be confused with sliding friction. In MuJoCo it resists wheel spin, not sliding. | As above |

@@ -169,6 +169,23 @@ class ModelTests(unittest.TestCase):
         for k, v in ModelParams(m2).read(m2).items():
             self.assertAlmostEqual(v, self.P[k], places=6, msg=k)
 
+    @unittest.skipUnless(HAS_YAML, 'needs pyyaml')
+    def test_physical_apply(self):
+        from sysid import physical
+        from sysid.common import save_yaml
+        with tempfile.TemporaryDirectory() as tmp:
+            params, out = Path(tmp) / 'p.yaml', Path(tmp) / 'm.xml'
+            save_yaml(params, {'spec': {'joint_range_deg': 60, 'control_limit_deg': 55},
+                               'measured': {'total_mass_kg': 0.25}})
+            physical.main(['apply', '--params', str(params), '--out', str(out)])
+            m = mujoco.MjModel.from_xml_path(str(out))
+            self.assertAlmostEqual(m.body_subtreemass[1], 0.25, places=6)
+            np.testing.assert_allclose(np.degrees(m.jnt_range[m.actuator_trnid[:, 0], 1]), 60, atol=1e-3)
+            np.testing.assert_allclose(np.degrees(m.actuator_ctrlrange[:, 1]), 55, atol=1e-3)
+            base = mujoco.MjModel.from_xml_path(str(model_path('snake_8')))
+            head = m.body('m08').id         # no servo: scaled by the non-servo factor only
+            self.assertLess(m.body_mass[head], base.body_mass[head])
+
     def test_randomization_optional_keys(self):
         from sim.randomization import Randomization
         m = mujoco.MjModel.from_xml_path(str(model_path('snake_8')))

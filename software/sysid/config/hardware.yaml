@@ -21,10 +21,9 @@ us_per_deg: 10.0          # snake_gait.ino uses 10 us/deg; servo_set_angle.ino u
 # identifying: the actuator offsets are then modelled in simulation instead.
 trim_deg: [0, 0, 0, 0, 0, 0, 0, 0]
 
-# Largest |command| in degrees the PC tools will send. The model allows 55 deg,
-# but README says that limit is unchecked on the snap-fit build. Raise only
-# after checking the mechanical stop by hand.
-soft_limit_deg: 30
+# Largest |command| in degrees the PC tools will send: 5 deg inside the +-60 deg
+# mechanical stop (spec in physical_params.yaml), equal to the model ctrlrange.
+soft_limit_deg: 55
 
 # The firmware detaches all servos when no command arrives for this long.
 watchdog_ms: 300

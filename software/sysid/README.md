@@ -38,7 +38,7 @@ Code layout:
 - Upload `arduino/sysid_bridge/sysid_bridge.ino` (Mega). Servos stay **detached** until the PC arms them.
 - **Nothing moves without `--arm`.** Without it, commands are only logged. `--port fake` runs everything without a board.
 - Limits:
-  - The PC refuses commands above `soft_limit_deg` in `config/hardware.yaml` (30° until the joint range is measured).
+  - The PC refuses commands above `soft_limit_deg` in `config/hardware.yaml` (55°, 5° inside the ±60° mechanical stop).
   - The firmware clamps pulses to 1500 ± 600 µs.
   - The firmware watchdog (300 ms) detaches all servos if the PC stops sending.
 - Stop: Space, Esc or `q` in the preview, or Ctrl+C. Any of these disarms immediately. Runs also stop when:
@@ -115,17 +115,27 @@ If a check fails, fix the cause (recalibrate the arena, improve the lighting, fi
 
 ### 2. Physical parameters
 
+**Measure:** only the total mass. Weigh the whole robot with the tether lifted off the scale, and write the reading into `measured.total_mass_kg` in `config/physical_params.yaml`.
+
 ```
-python -m sysid.physical init
 python -m sysid.physical show
 python -m sysid.physical apply
 ```
 
-- `init` writes `config/physical_params.yaml`, with model values and every `measured` field null.
-- Fill only what you measured: masses (scale), wheel radius and width, pitch, joint limits (move each joint by hand to the mechanical stop), servo stall torque if tested.
-- `apply` writes `sysid/models/snake_8_measured.xml` and a list of changes.
+- `show` lists every value with its source and says what is still to measure.
+- `apply` writes `sysid/models/snake_8_measured.xml` and a list of changes. To use the result, set `model:` in `config/sysid.yaml`.
 
-**Accept:** total mass within 2 % of the scale reading. After you measure the joint limits, set `soft_limit_deg` in `config/hardware.yaml` 5° inside them.
+| Source | Values | Measured here? |
+|---|---|---|
+| CAD (`hardware/mechanical`, via `make_description.py`) | joint pitch, wheel radius, width and track, rib height | No |
+| Datasheet (MG90S) | servo mass 13.4 g, stall torque, no-load speed | No. Step 3 measures the servo response; `--stall-torque` there replaces the datasheet torque. |
+| Spec (`physical_params.yaml`) | joint range ±60° (mechanical stop), control limit ±55° | No |
+| Estimate (model) | printed parts at solid-PLA density, wiring 5 g + 2 g per section | Replaced by the scale reading |
+| Measured | total mass | **Yes** |
+
+`apply` always sets the joint range to ±60° and the ctrlrange to ±55°. If the total mass is measured, it keeps the datasheet servo masses and scales the rest of every body (printed parts and wiring) to match the reading. Inertias scale with each body's mass, and centres of mass do not move. Without a mass reading, the model mass estimate is kept and `apply` says so. `soft_limit_deg` in `config/hardware.yaml` is already 55°.
+
+**Accept:** the mass reading is filled in, and `apply` reports the new total.
 
 ### 3. Actuator identification
 
@@ -208,7 +218,7 @@ Every source is logged at its own rate:
 - CPG states;
 - meta, with the stop reason.
 
-Runs that need more than `soft_limit_deg` are refused until you raise the limit after step 2. Put the robot back at the start mark between runs. The tool prompts you, and resumes a session if interrupted.
+Runs that need more than `soft_limit_deg` (55°) are refused. Put the robot back at the start mark between runs. The tool prompts you, and resumes a session if interrupted.
 
 **Accept:** ≥ 2 completed repeats per combination; tracking `ok` > 95 % per run; the robot never reached the geofence.
 
