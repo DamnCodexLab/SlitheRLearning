@@ -73,10 +73,23 @@ def best_mode(index: int) -> tuple[int, int, str | None]:
         return 0, 0, None
     if not formats:
         return 0, 0, None
-    # Prefer uncompressed modes (real sensor output); fall back to anything.
-    raw = [f for f in formats if f["media_type_str"] not in COMPRESSED] or formats
-    f = max(raw, key=lambda f: (f["width"] * f["height"], f["max_framerate"]))
+    # The largest uncompressed size is the real sensor size; bigger compressed
+    # modes are driver upscales (C170). At or below it, take the largest mode
+    # that still runs >= 15 fps, preferring uncompressed on ties: some cameras
+    # (Innomaker U20CAM) only do 1080p at 5 fps raw but 30 fps as MJPG.
+    area = lambda f: f["width"] * f["height"]
+    raw = [f for f in formats if f["media_type_str"] not in COMPRESSED]
+    cap_area = max(map(area, raw)) if raw else max(map(area, formats))
+    ok = [f for f in formats if area(f) <= cap_area and f["max_framerate"] >= 15] or formats
+    f = max(ok, key=lambda f: (area(f), f["media_type_str"] not in COMPRESSED, f["max_framerate"]))
     return f["width"], f["height"], f["media_type_str"]
+
+
+# Per-camera driver settings, by part of the camera name. Innomaker U20CAM's
+# default colours are pale (snake ribs S~59, red marker S<120): max saturation.
+CAMERA_TWEAKS = {
+    "innomaker": {cv2.CAP_PROP_SATURATION: 110},
+}
 
 
 def resolve_camera(spec: str, names: list[str]) -> int:
@@ -99,13 +112,23 @@ def open_camera(index: int, width: int = 0, height: int = 0) -> cv2.VideoCapture
     fourcc = None
     if not (width and height):
         width, height, fourcc = best_mode(index)
+    # DirectShow drivers differ on the order: C170 wants the pixel format
+    # before the size, Innomaker after it (else it falls back to 5-fps YUY2).
+    # Setting it on both sides works for both.
     if fourcc and len(fourcc) == 4:
-        # Pixel format must be set before the resolution.
         cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*fourcc))
     if width:
         cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
     if height:
         cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
+    if fourcc and len(fourcc) == 4:
+        cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*fourcc))
+    names = list_cameras()
+    name = names[index].lower() if index < len(names) else ""
+    for key, props in CAMERA_TWEAKS.items():
+        if key in name:
+            for prop, val in props.items():
+                cap.set(prop, val)
     return cap
 
 

@@ -103,7 +103,7 @@ class _Cand:
 class SnakeTracker:
     # HSV range of the snake's green ribs (OpenCV: H 0-179).
     hsv_lo: tuple = (38, 60, 30)
-    hsv_hi: tuple = (95, 255, 255)
+    hsv_hi: tuple = (100, 255, 255)  # Innomaker shows the ribs at H ~80-97
     trail_len: int = 300
     trail: deque = field(default_factory=lambda: deque(maxlen=300))
     # Robustness (people walking in the arena, hands, cables):
@@ -705,7 +705,7 @@ class SnakeTracker:
             hd = d
         center = c.center
         if self.smooth:
-            k = self.cm_per_px or 175.0 / D            # filter in cm
+            k = self.cm_per_px or 213.0 / D            # filter in cm
             u = hd / max(np.linalg.norm(hd), 1e-9) * 5.0  # head direction as a 5 cm vector
             if (self.last is not None and not self.last.held
                     and np.linalg.norm(pts[0] - self.last.points[0]) * k > 15.0):

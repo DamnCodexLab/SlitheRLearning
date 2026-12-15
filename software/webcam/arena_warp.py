@@ -8,7 +8,7 @@ Usage:
     python arena_warp.py --image frame.png              # one still image
 
 Arena coordinates: the OUTER tape rectangle (the one with diagonal marks on its
-corners) runs from (0, 0) at the bottom-left to (175, 150) at the top-right;
+corners) runs from (0, 0) at the bottom-left to (213, 150) at the top-right;
 +x right, +y up, headings 0 deg = +x, 90 deg = +y. Change with --real WxH.
 
 Inner black tape lines are found as straight segments and labelled on the
@@ -331,7 +331,7 @@ def load_calib(name: str) -> dict:
     return data
 
 
-def save_calib(quad: np.ndarray, real, rows, latest: bool) -> Path:
+def save_calib(quad: np.ndarray, real, rows, latest: bool, lens: str = "") -> Path:
     """Write the corners + segments to calibrations/calib_<time>.json; with
     latest=True also to calibrations/latest.json (what --calib loads)."""
     CALIB_DIR.mkdir(exist_ok=True)
@@ -339,6 +339,7 @@ def save_calib(quad: np.ndarray, real, rows, latest: bool) -> Path:
     data = {"saved": time.strftime("%Y-%m-%d %H:%M:%S"),
             "corners": np.asarray(quad).round(2).tolist(),
             "real": list(real),
+            "lens": lens,             # corners are in this lens's undistorted picture
             "segments": [{"id": f"S{k}", "p1": [round(float(a[0]), 2), round(float(a[1]), 2)],
                           "p2": [round(float(b[0]), 2), round(float(b[1]), 2)],
                           "length": round(float(L), 2)}
@@ -397,7 +398,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Warp the black-tape rectangle into a flat image")
     ap.add_argument("--camera", default="0", help="camera index or part of its name")
     ap.add_argument("--image", help="process one image file instead of a camera")
-    ap.add_argument("--real", type=parse_wh, default=(175.0, 150.0),
+    ap.add_argument("--real", type=parse_wh, default=(213.0, 150.0),
                     help="outer rectangle size WxH: bottom-left = (0,0), top-right = (W,H)")
     ap.add_argument("--unit", default="", help="unit name shown after numbers, e.g. cm")
     ap.add_argument("--no-lines", action="store_true", help="do not detect inner tape lines")
@@ -421,7 +422,11 @@ def main() -> None:
                                    " without it the policy runs dry (nothing is sent)")
     ap.add_argument("--goal", nargs=2, type=float, default=(165.0, 110.0), metavar=("X", "Y"),
                     help="goal in arena units (cm) for --policy")
+    ap.add_argument("--lens", help="lens distortion file (lens.py); default: the saved"
+                                   " calibrations/lens_<name>.json matching the camera name")
+    ap.add_argument("--no-lens", action="store_true", help="do not undistort the camera picture")
     args = ap.parse_args()
+    from lens import Lens
     wl.make_dpi_aware()
     import arena_lines as al  # here, not at the top: arena_lines imports this module
     unit = args.unit
@@ -444,6 +449,10 @@ def main() -> None:
         frame = cv2.imread(args.image)
         if frame is None:
             sys.exit(f"Cannot read {args.image}")
+        if args.lens and not args.no_lens:
+            lens = Lens.load(args.lens)
+            frame = lens.undistort(frame)
+            print(f"Lens: {lens.tag()}")
         quad = detect_corners(frame)
         if quad is None:
             sys.exit("Border not found.")
@@ -479,7 +488,15 @@ def main() -> None:
         return
 
     names = wl.list_cameras()
-    cap = wl.open_camera(wl.resolve_camera(args.camera, names))
+    cam_idx = wl.resolve_camera(args.camera, names)
+    cap = wl.open_camera(cam_idx)
+    cam_name = names[cam_idx] if cam_idx < len(names) else ""
+    lens = None
+    if not args.no_lens:
+        lens = Lens.load(args.lens) if args.lens else Lens.for_camera(cam_name)
+    lens_tag = lens.tag() if lens else ""
+    print(f"Camera: {cam_name or cam_idx}; lens: "
+          + (f"{lens_tag} ({lens.path.name}), picture undistorted" if lens else "none"))
     print("Keys: q quit, d re-calibrate, b re-capture lines, l lock/unlock, r pick corners,"
           " w save calibration, s save picture, p print/save lines, h flip head,"
           " k pick snake colour, y pick head tape colour, x clear trail")
@@ -491,6 +508,10 @@ def main() -> None:
         except (OSError, KeyError, ValueError) as e:
             sys.exit(f"Cannot load calibration '{args.calib}': {e}")
         quad, locked = saved["corners"], True
+        if saved.get("lens", "") != lens_tag:
+            print(f"WARNING: {saved['path'].name} was calibrated with lens"
+                  f" '{saved.get('lens', '') or 'none (raw picture)'}', now"
+                  f" '{lens_tag or 'none'}': the corners will be off. Press d to re-calibrate.")
         if tuple(saved.get("real", args.real)) != tuple(args.real):
             print(f"Note: calibration was saved with --real {saved['real']}, now {args.real}")
         print(f"Using calibration {saved['path'].name} (saved {saved.get('saved', '?')}),"
@@ -572,6 +593,8 @@ def main() -> None:
             if not ok:
                 print("Frame grab failed, stopping.")
                 break
+            if lens:
+                frame = lens.undistort(frame)
 
             now = time.perf_counter()
             if calib["on"] and not picking and frame.mean() > 15:   # skip warm-up black frames
@@ -605,7 +628,7 @@ def main() -> None:
                     if locked:
                         finish_lines(quad)
                         calib["on"] = False
-                        path = save_calib(quad, args.real, seg_rows, latest=False)
+                        path = save_calib(quad, args.real, seg_rows, latest=False, lens=lens_tag)
                         print(f"Kept as {CALIB_DIR.name}/{path.name}; press w to make it the one"
                               " --calib loads")
                         if tracker:
@@ -718,7 +741,7 @@ def main() -> None:
                 picking, locked = True, False
                 clicks.clear()
             if key == ord("w") and quad is not None and not calib["on"]:
-                path = save_calib(quad, args.real, seg_rows, latest=True)
+                path = save_calib(quad, args.real, seg_rows, latest=True, lens=lens_tag)
                 print(f"Saved calibration to {CALIB_DIR.name}/{path.name} and latest.json"
                       " (use it next time with --calib)")
             if key == ord("s") and quad is not None:

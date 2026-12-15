@@ -140,7 +140,7 @@ class PolicyController:
     """Feed it every tracker frame with on_frame(); toggle with start() / stop()."""
 
     def __init__(self, model_path=DEFAULT_MODEL, goal_cm=(165.0, 110.0), port: str | None = None,
-                 arena_cm=(175.0, 150.0), goal_radius_cm=5.0, lost_s=1.0, margin_cm=2.0):
+                 arena_cm=(213.0, 150.0), goal_radius_cm=5.0, lost_s=1.0, margin_cm=2.0):
         self.actor = SacActor(model_path)
         self.lines = model_lines(self.actor)
         self.goal_cm = np.asarray(goal_cm, float)
