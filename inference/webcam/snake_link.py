@@ -13,9 +13,9 @@ Timing, as in the simulator (training/envs/snake_env.py):
 
 Every run writes a folder runs_real/<time>/ for debugging:
     config.json      model, goal, lines, port, settings
-    decisions.csv    one row per policy step: what the camera saw, the angles/velocities
-                     put in the observation, the action and the CPG settings
-    obs.npy          the exact 234-value observations given to the policy (one per step)
+    decisions.csv    one row per policy step: what the camera saw, the joint angles it
+                     measured (for comparison only), the action and the CPG settings
+    obs.npy          the exact observations given to the policy (one per step, policy_obs.py)
     commands.csv     every frame sent to the Arduino (50 Hz): angles and CPG phase/amplitude
     arduino.log      everything the Arduino printed, with PC time
     events.log       start / stop and why, serial errors, timing warnings
@@ -34,11 +34,11 @@ from pathlib import Path
 import numpy as np
 
 from inference.webcam.policy_np import SacActor
-from inference.webcam.policy_obs import ACTION_DT, CPG, ObsBuilder, action_to_params, model_lines
+from inference.webcam.policy_obs import (ACTION_DT, CPG, DEFAULT_GOAL_CM, DEFAULT_MODEL, SIM_HIGH, SIM_LOW,
+                                         SIM_OFFSET_CM, ObsBuilder, model_lines, real_to_sim)
 
 SEND_HZ = 50
 RUNS_DIR = Path(__file__).with_name("runs_real")
-DEFAULT_MODEL = Path(__file__).resolve().parents[1] / "best_model.zip"
 
 
 # ---------------------------------------------------------------- serial
@@ -110,7 +110,7 @@ class RunLog:
         self.dec = self._csv("decisions.csv",
                              ["t", "step", "track_state", "track_age_s", "dist_goal_m", "center_x", "center_y",
                               "head_dir_deg"] + [f"{a}_{c}" for a in j for c in "xy"]
-                             + [f"ang_{a}" for a in j] + [f"vel_{a}" for a in j]
+                             + [f"ang_{a}" for a in j]
                              + ["phi_j1", "r_j1", "rdot_j1",
                                 "a_freq", "a_amp", "a_phase", "a_bias",
                                 "freq_hz", "amp_deg", "phase_deg", "bias_deg", "policy_ms", "late_ms"])
@@ -161,21 +161,24 @@ class RunLog:
 class PolicyController:
     """Feed it every tracker frame with on_frame(); toggle with start() / stop()."""
 
-    def __init__(self, model_path=DEFAULT_MODEL, goal_cm=(165.0, 110.0), port: str | None = None,
-                 arena_cm=(213.0, 150.0), goal_radius_cm=5.0, lost_s=1.0, margin_cm=2.0):
+    def __init__(self, model_path=DEFAULT_MODEL, goal_cm=DEFAULT_GOAL_CM, port: str | None = None,
+                 arena_cm=(213.0, 150.0), goal_radius_cm=5.0, lost_s=1.0, margin_cm=2.0,
+                 sim_offset_cm=SIM_OFFSET_CM):
         self.actor = SacActor(model_path)
         self.lines = model_lines(self.actor)
+        self.sim_offset_cm = np.asarray(sim_offset_cm, float)
         self.goal_cm = np.asarray(goal_cm, float)
         self.arena_cm = np.asarray(arena_cm, float)
         self.goal_radius_cm, self.lost_s, self.margin_cm = goal_radius_cm, lost_s, margin_cm
         self.log = RunLog(dict(model=str(model_path), goal_cm=list(goal_cm), lines_m=self.lines.tolist(),
                                port=port, action_dt=ACTION_DT, send_hz=SEND_HZ,
                                goal_radius_cm=goal_radius_cm, lost_s=lost_s, margin_cm=margin_cm,
+                               sim_offset_cm=self.sim_offset_cm.tolist(), obs_dim=self.actor.obs_dim,
                                net=[w.shape for w, _ in self.actor.layers]))
         self.link = SerialLink(port, on_line=self.log.arduino) if port else None
         if not port:
             self.log.event("no serial port: dry run (angles are computed and logged, not sent)")
-        self.b = ObsBuilder(self.goal_cm / 100.0, self.lines)
+        self.b = ObsBuilder(real_to_sim(self.goal_cm, self.sim_offset_cm), self.lines, self.sim_offset_cm)
         self.lock = threading.Lock()
         self.running = False
         self.params = None
@@ -195,8 +198,7 @@ class PolicyController:
             self.log.event("start refused: no snake seen yet")
             return
         with self.lock:
-            self.b.cpg.reset()
-            self.b.positions = None        # history refilled from the current pose, like env.reset
+            self.b.reset()                 # CPG defaults, no last action, history from the current pose
             self.running, self.step = True, 0
             self._t_next = time.perf_counter()
             self._t_cpg = time.perf_counter()
@@ -215,7 +217,7 @@ class PolicyController:
 
     def set_goal(self, goal_cm) -> None:
         self.goal_cm = np.asarray(goal_cm, float)
-        self.b.goal = self.goal_cm / 100.0
+        self.b.goal = real_to_sim(self.goal_cm, self.sim_offset_cm)
         self.log.event(f"goal set to {self.goal_cm.round(1).tolist()} cm")
 
     # -- camera side (main thread)
@@ -242,6 +244,10 @@ class PolicyController:
         if np.any(pts < lo) or np.any(pts > hi):
             self.stop("snake at the arena border")
             return
+        sim = real_to_sim(pts, self.sim_offset_cm)
+        if np.any(sim < SIM_LOW) or np.any(sim > SIM_HIGH):
+            self.stop(f"snake outside the simulated arena (real x < {self.sim_offset_cm[0]:.0f} cm)")
+            return
         if now < self._t_next:
             return
         late = (now - self._t_next) * 1000
@@ -258,15 +264,14 @@ class PolicyController:
             t1 = time.perf_counter()
             act = self.actor(obs)
             pms = (time.perf_counter() - t1) * 1000
-            p = action_to_params(act)
-            self.b.cpg.set_params(**p)
+            p = self.b.set_action(act)
+            ang = self.b.last_angles
             phi, r, rd = self.b.cpg.phi[0], self.b.cpg.r[0], self.b.cpg.r_dot[0]
         self.action, self.params = act, p
-        st = obs[176:216].reshape(8, 5)
         c = center if center is not None else pts.mean(axis=0)
         self.log.decision([self.log.t(now), self.step, state, round(now - self._t_seen, 3), d_goal / 100,
                            float(c[0]), float(c[1]), hd] + [float(v) for v in pts.ravel()]
-                          + [float(v) for v in st[:, 0]] + [float(v) for v in st[:, 1]]
+                          + [float(v) for v in ang]
                           + [float(phi), float(r), float(rd)] + [float(v) for v in act]
                           + [p["freq"], p["amp"], p["phase"], p["bias"], pms, late_ms], obs)
         self.step += 1
@@ -319,6 +324,10 @@ class PolicyController:
         col = (0, 200, 0) if self.running else (0, 0, 255)
         cv2.circle(img, tuple(g), rad, col, 2, cv2.LINE_AA)
         cv2.drawMarker(img, tuple(g), col, cv2.MARKER_CROSS, 12, 2)
+        # left edge of the simulated arena (the policy knows nothing left of it)
+        x0 = float(self.sim_offset_cm[0])
+        a, b = conv.to_px(np.array([[x0, 0.0], [x0, float(self.arena_cm[1])]])).astype(int)
+        cv2.line(img, tuple(a), tuple(b), (0, 140, 255), 1, cv2.LINE_AA)
         txt = f"policy {'RUN' if self.running else 'STOP'}  step {self.step}"
         if self.params and self.running:
             p = self.params

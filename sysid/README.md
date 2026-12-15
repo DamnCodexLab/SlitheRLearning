@@ -39,7 +39,7 @@ Code layout:
 - **Nothing moves without `--arm`.** Without it, commands are only logged and nothing is sent. `--port fake` runs everything without a board.
 - Limits:
   - The PC refuses commands above `soft_limit_deg` in `config/hardware.yaml` (55°, the model's joint range).
-  - The sketch clamps every angle to ±55° and moves a servo at most 400°/s.
+  - The sketch clamps every angle to ±55° and moves a servo at most 600°/s (400°/s before 2026-12-15).
   - If no frame arrives for 250 ms, the sketch eases the body back to straight (30°/s).
 - Stop: Space, Esc or `q` in the preview, or Ctrl+C. Any of these stops sending at once; the sketch then eases the body back to straight. Runs also stop when:
   - a time limit is reached;
@@ -146,7 +146,7 @@ Repeat the runs with `--load floor` (module on its wheels) and for at least 3 jo
 - sine gain and phase;
 - an **effective** servo model: delay, ω_max and small-signal T.
 
-The commands go through the same sketch as in deployment, so its 400°/s rate limit is part of the measured response. Delays have the serial time removed using the clock sync, but **not the camera latency**, which is not measured. `delay_s` and `onset_s` are therefore upper bounds on the servo delay. Only ω_max = F/b, T = b/kp and the delay are identifiable. F is the datasheet value unless you pass `--stall-torque`, so kp and damping are effective values, not servo internals.
+The commands go through the same sketch as in deployment, so its rate limit (600°/s; 400°/s in runs recorded before 2026-12-15) is part of the measured response. Delays have the serial time removed using the clock sync, but **not the camera latency**, which is not measured. `delay_s` and `onset_s` are therefore upper bounds on the servo delay. Only ω_max = F/b, T = b/kp and the delay are identifiable. F is the datasheet value unless you pass `--stall-torque`, so kp and damping are effective values, not servo internals.
 
 **Accept:**
 

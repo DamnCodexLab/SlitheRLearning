@@ -36,7 +36,7 @@ const float TRIM_DEG[N] = {0, 0, 0, 0, 0, 0, 0, 0};
 
 const float LIMIT_DEG = 55.0f;     // = simulation joint range (+-0.9599 rad)
 const float US_PER_DEG = 2000.0f / 180.0f;   // 500..2500 us = 180 deg
-const float MAX_RATE = 400.0f;     // deg/s, below the MG90S no-load speed (~600 deg/s)
+const float MAX_RATE = 600.0f;     // deg/s, = the simulated servo (omega_max ~10.5 rad/s) and the MG90S no-load speed
 const unsigned long TIMEOUT_MS = 250;
 const float HOME_RATE = 30.0f;     // deg/s while easing back to straight after a timeout
 

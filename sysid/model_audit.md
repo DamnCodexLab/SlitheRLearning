@@ -21,7 +21,7 @@ The values come from `python -m sysid.audit`, which reads `hardware/description/
 | Command delay | 0–60 ms randomized, 0 nominal | `sim/randomization.py` | Range unverified | Bench test (an upper bound: camera latency is not measured). **Weakly identifiable from locomotion**, because μ and crr compensate it. |
 | Gain / offset per joint | 0.9–1.1 / ±4° randomized | `sim/randomization.py` | Range unverified | **Yes:** static sweep with markers |
 | µs per degree | 2000/180 = 11.1 µs/° | `policy_servo.ino` (`US_PER_DEG`) | One sketch for policy and SysID | Static sweep (gain absorbs any error) |
-| Servo speed limit | 400°/s on every servo | `policy_servo.ino` (`MAX_RATE`) | Below the MG90S no-load speed (~600°/s); not in the simulation | Part of every bench and CPG measurement, because SysID uses the same sketch |
+| Servo speed limit | 600°/s on every servo (400°/s before 2026-12-15) | `policy_servo.ino` (`MAX_RATE`) | Matches the simulated servo (ω_max ≈ 10.5 rad/s) and the MG90S no-load speed | Part of every bench and CPG measurement, because SysID uses the same sketch |
 | Joint ↔ servo order | MuJoCo j01 = head ↔ servo 1 (pin 2); j08 ↔ pin 9 | `policy_servo.ino` (`PIN_OF`, `SIGN`, `TRIM_DEG`) | Checked on the robot | `python webcam/snake_link.py COM3 --test` |
 | Contact solver | timestep 2 ms, implicitfast, elliptic cone, impratio 10, solref 0.02 | `make_description.py` | Friction holds until its Coulomb limit instead of creeping | Not a SysID target |
 | Tracker points vs joints | The tracker places the joint pivots J1…J8 on the traced centre line by the model's joint layout: the same points as `sim.Simulation.get_positions()` | `webcam/snake_tracker.py` | Compare like with like | `replay` observes the model at its joint anchors. |

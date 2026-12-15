@@ -451,12 +451,16 @@ def main() -> None:
     ap.add_argument("--calib-secs", type=float, default=3.0,
                     help="seconds at start-up to fix the corners and the inner lines")
     ap.add_argument("--policy", nargs="?", const="default", default=None, metavar="ZIP",
-                    help="closed loop: run the SAC policy (default ../best_model.zip) on the"
+                    help="closed loop: run the SAC policy (default inference/best_model.zip, else the"
+                         " last inference/best_model*.zip) on the"
                          " tracked snake and drive the CPG; key g = go / stop, o = click a goal")
     ap.add_argument("--port", help="serial port of the Mega running policy_servo (e.g. COM3);"
                                    " without it the policy runs dry (nothing is sent)")
-    ap.add_argument("--goal", nargs=2, type=float, default=(165.0, 110.0), metavar=("X", "Y"),
-                    help="goal in arena units (cm) for --policy")
+    ap.add_argument("--goal", nargs=2, type=float, default=(203.0, 110.0), metavar=("X", "Y"),
+                    help="goal in arena cm for --policy (training goals: x 193-213, y 100-120)")
+    ap.add_argument("--sim-offset", type=float, default=38.0, metavar="CM",
+                    help="--policy: real x minus this = simulator x (213 cm arena vs 175 cm"
+                         " simulated; 38 lines up the right walls)")
     ap.add_argument("--lens", help="lens distortion file (lens.py); default: the saved"
                                    " calibrations/lens_<name>.json matching the camera name")
     ap.add_argument("--no-lens", action="store_true", help="do not undistort the camera picture")
@@ -573,7 +577,8 @@ def main() -> None:
     if args.policy and tracker:
         from inference.webcam.snake_link import DEFAULT_MODEL, PolicyController
         ctl = PolicyController(DEFAULT_MODEL if args.policy == "default" else args.policy,
-                               goal_cm=args.goal, port=args.port, arena_cm=args.real)
+                               goal_cm=args.goal, port=args.port, arena_cm=args.real,
+                               sim_offset_cm=(args.sim_offset, 0.0))
         if not args.log:                   # keep the track next to the run log
             args.log = str(ctl.log.dir / "track.csv")
         print(f"Policy: g = go / stop, o then click = new goal. Run log in {ctl.log.dir}")

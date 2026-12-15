@@ -5,7 +5,7 @@ Safety (the board runs software/arduino/policy_servo):
   - Commands reach the servos only with arm=True (the --arm flag). Without it every command
     is logged but nothing is sent, so the servos keep holding straight.
   - Every command passes the soft limit in config/hardware.yaml (SerialBridge.check); the
-    sketch also clamps to +-55 deg and limits the servo speed to 400 deg/s.
+    sketch also clamps to +-55 deg and limits the servo speed to 600 deg/s (400 before 2026-12-15).
   - Stop keys in the preview window: space, Esc or q. Ctrl+C in the terminal also stops.
   - Stops on: board timeout ("idle") or serial fault, camera failure, the snake leaving the
     arena margin (when tracking is on), and max_s.
