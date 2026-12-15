@@ -152,14 +152,23 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
 
 ## Calibrate wheel friction
 
-Each wheel spins on a bare M2 screw. Its Coulomb axle friction
-(`WHEEL_FRICTION` in [make_description.py](../hardware/description/make_description.py),
-nominal 3e-4 N m) is why a small body wave barely moves the real robot.
-Without it, the model crawls at 10° amplitude almost as fast as at 30°, and
-SAC learns to keep the amplitude near 10°. Stages 2–6 draw each wheel's axle
-friction from 2e-4 to 6e-4 N m.
+Measurements on the straight real snake (212 g with its on-board wires,
+without the tether), pulled low near the wheels:
 
-To fit it, run several gaits on the real robot. Amplitudes of 10–20°
+| Pull | Starts moving at | Model value |
+| --- | --- | --- |
+| Forward | 40 gw | Axle friction `WHEEL_FRICTION` = 0.392 N × 7.5 mm / 16 wheels = 1.84e-4 N m |
+| Sideways | 210 gw (slides) | Wheel–floor friction 210 / 212 ≈ 1.0, the existing default |
+
+The model's printed parts and wiring are scaled so it weighs 212 g
+(`WEIGHED` in [make_description.py](../hardware/description/make_description.py)).
+MuJoCo's default soft friction creeps under any load, so the model uses
+elliptic friction cones with `impratio="10"` and a 4 ms wheel friction time
+constant. With these, the simulated snake also holds until 40 gw forward and
+slides at 1.0 × its weight sideways. Stages 2–6 draw each wheel's axle
+friction from 1.4e-4 to 2.8e-4 N m and the wheel–floor friction from 0.5 to 1.3.
+
+Speeds can refine the fit. Run several gaits on the real robot. Amplitudes of 10–20°
 separate the candidate values best. Measure the centroid's straight-line speed with the video
 recognition after the wave settles. Write one row per gait:
 

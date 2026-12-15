@@ -4,7 +4,7 @@ DEFAULTS = dict(friction=(0.5, 1.3), wheel_scale=(0.8, 1.2),
                 motor_delay=(0., 0.060), motor_offset=(-4., 4.),
                 motor_gain=(0.9, 1.1), motor_noise=1.,
                 kp_scale=(0.8, 1.2), torque_scale=(0.8, 1.),
-                axle_friction=(2e-4, 6e-4),
+                axle_friction=(1.4e-4, 2.8e-4),  # N m, 0.75-1.5x the measured 1.84e-4
                 tether_force=(0., 0.1))  # N, assumed until the hand-held cable is measured
 
 
