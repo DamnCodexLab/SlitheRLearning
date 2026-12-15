@@ -41,12 +41,14 @@ class StraightCheckEnv(SnakeEnv):
 
 def check_straight():
     """Stage 0 checks the nominal robot without learning or motor noise."""
+    # 2 Hz, 45° amplitude, 45° phase lag: the gait that moves the real robot.
+    action = np.array([0.2, 1., -1 / 3, 0.])
     successes = 0
     with StraightCheckEnv() as env:
         for seed in range(5):
             env.reset(seed=seed)
             while True:
-                _, _, done, timeout, info = env.step(np.array([1., -0.5, 1., 0.]))
+                _, _, done, timeout, info = env.step(action)
                 if done or timeout:
                     break
             successes += info['is_success']

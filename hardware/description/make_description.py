@@ -35,10 +35,14 @@ JOINT_LIMIT = np.radians(55.0)  # carried over from the previous design
 SERVO_EFFORT = 0.176
 SERVO_VELOCITY = 10.5
 SERVO_KP = 2.0
-SERVO_DAMPING = 0.01
+# Back-EMF: at full torque the motor turns no faster than SERVO_VELOCITY.
+SERVO_DAMPING = SERVO_EFFORT / SERVO_VELOCITY
 SERVO_ARMATURE = 2e-4
 SERVO_FRICTION = 0.005
 WHEEL_DAMPING = 1e-5
+# Coulomb friction (N m) of a wheel on its bare M2 axle. Without it, any small
+# body wave propels the model; the real robot needs a large one. Fit with software/calibrate.py.
+WHEEL_FRICTION = 3e-4
 
 
 def T(xyz):
@@ -189,7 +193,7 @@ def urdf(name, links, joints):
             out.append(f'    <limit lower="{-JOINT_LIMIT:.6g}" upper="{JOINT_LIMIT:.6g}" effort="{SERVO_EFFORT}" velocity="{SERVO_VELOCITY}"/>'
                        f'<dynamics damping="{SERVO_DAMPING}" friction="{SERVO_FRICTION}"/>')
         else:
-            out.append(f'    <dynamics damping="{WHEEL_DAMPING}"/>')
+            out.append(f'    <dynamics damping="{WHEEL_DAMPING}" friction="{WHEEL_FRICTION}"/>')
         out.append("  </joint>")
     out.append('</robot>')
     return "\n".join(out) + "\n"
@@ -218,7 +222,7 @@ def mjcf(name, links, joints, root_height):
         '    <default class="collision"><geom group="3" density="0" rgba="0.3 0.5 0.9 0.4"/></default>',
         '    <default class="wheel"><joint armature="1e-7" damping="'
         + f"{WHEEL_DAMPING}"
-        + '" frictionloss="0"/></default>',
+        + f'" frictionloss="{WHEEL_FRICTION}"/></default>',
         "  </default>",
         "  <asset>",
     ]

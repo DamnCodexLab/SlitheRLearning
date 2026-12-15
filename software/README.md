@@ -43,7 +43,7 @@ Another run in the same directory can replace these files.
 ## Curriculum
 
 Stage 0 reports five nominal straight trials before SAC starts. It uses
-1 Hz, 18.75° amplitude, 75° phase lag and zero bias. It does not train the policy.
+2 Hz, 45° amplitude, 45° phase lag and zero bias, the gait that moves the real robot. It does not train the policy.
 
 All six stages use the same four tape segments, with S1 extending to
 the right boundary at (175, 120) cm. Each episode starts straight, facing
@@ -52,7 +52,7 @@ Stage 1 uses nominal physics. Stages 2–6 randomize friction and motor response
 Review episodes use the physics of the sampled stage.
 Tail and goal positions are randomized within the boxes below. At reset,
 the body must clear the boundary and tape by an extra 4 cm for lateral motion.
-Coordinates are X × Y in cm. Each observation includes all 234 values.
+Coordinates are X × Y in cm. Each observation includes all 224 values.
 
 | Stage | Task | Tail | Goal center |
 | --- | --- | --- | --- |
@@ -99,18 +99,28 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
 ## Change the task
 
 - [Observation](envs/observation.py) returns a flat float32 vector of length
-  `27 * n_joints + 4 * n_lines + 2`. Keep the line count fixed per model.
-  For the default eight joints and four lines this gives 234 values.
+  `25 * n_joints + 4 * n_lines + 8`. Keep the line count fixed per model.
+  For the default eight joints and four lines this gives 224 values. It holds
+  only what the real robot has: the video recognition's eight servo axis
+  points and head direction, and the controller's own CPG state and last action.
 
   | Slice | Values |
   | --- | --- |
-  | 0:176 | Eleven XY frames from t−10 through t, each with eight joints head first (world metres) |
-  | 176:216 | Eight rows of joint angle (deg), angular velocity (deg/s), CPG phase (rad), amplitude (deg), amplitude rate (deg/s) |
-  | 216:218 | Goal XY (world metres) |
-  | 218: | Tape endpoints x1, y1, x2, y2 per line (world metres) |
+  | 0:176 | Eleven recognized frames from t−10 through t, each with eight servo axis XY points head first (world metres) |
+  | 176:178 | Direction the head module faces at t, as a unit vector |
+  | 178:202 | Eight rows of CPG phase wrapped to [−π, π) (rad), amplitude (deg), amplitude rate (deg/s) |
+  | 202:206 | Previous action, zero after reset |
+  | 206:208 | Goal XY (world metres) |
+  | 208: | Tape endpoints x1, y1, x2, y2 per line (world metres) |
 
   History advances once per RL step (default 0.5 s). Reset fills missing
   frames with the initial pose. Retrain policies after changing input size.
+
+  [Tracking](envs/tracking.py) stands in for the video recognition. In
+  stages 2–6 frames arrive 0–150 ms late, points carry 5 mm noise, the head
+  direction 3° noise, and 5% of frames repeat the last report. These values
+  are assumptions until the recognition is measured. Rewards and failures use
+  the true body.
 - [Arena.reward](envs/arena.py) uses the BFS route distance in all stages. For
   `g = max(0, route_distance - goal_radius)` in metres, the step
   reward is `0.30 * elapsed_seconds * (exp(-g / 2.0) - 1)`. Inside the
@@ -126,4 +136,35 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
   connectivity with a 3.4 cm body radius and 2 cm extra tape clearance.
   This conservative check may reject narrow passages. It does not verify
   turning limits or whether the policy can finish within 60 seconds.
-- [Randomization](sim/randomization.py) sets friction, motor delay and angle error ranges.
+- [Randomization](sim/randomization.py) sets friction, motor delay, angle error and
+  wheel axle friction ranges. In stages 2–6 the hand-held cable pulls the tail
+  with 0–0.1 N in a random horizontal direction, fixed for the episode. This
+  range is an assumption until the cable is measured. Servo joint damping models back-EMF, so a servo
+  turns at most about 600°/s (`SERVO_VELOCITY` in
+  [make_description.py](../hardware/description/make_description.py)). Stages 2–6
+  scale each servo's torque, and with it its top speed, by 0.8–1.0.
+
+## Calibrate wheel friction
+
+Each wheel spins on a bare M2 screw. Its Coulomb axle friction
+(`WHEEL_FRICTION` in [make_description.py](../hardware/description/make_description.py),
+nominal 3e-4 N m) is why a small body wave barely moves the real robot.
+Without it, the model crawls at 10° amplitude almost as fast as at 30°, and
+SAC learns to keep the amplitude near 10°. Stages 2–6 draw each wheel's axle
+friction from 2e-4 to 6e-4 N m.
+
+To fit it, run several gaits on the real robot. Amplitudes of 10–20°
+separate the candidate values best. Measure the centroid's straight-line speed with the video
+recognition after the wave settles. Write one row per gait:
+
+```csv
+freq,amp,phase,speed
+0.5,10,45,0.8
+0.5,20,45,3.0
+```
+
+Then run `python calibrate.py measured.csv`. It prints the error for each
+candidate friction and compares real and simulated speeds at the best one.
+Set `WHEEL_FRICTION` and the `axle_friction` range around that value,
+regenerate with `python hardware/description/make_description.py 8`, and
+retrain.

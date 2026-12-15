@@ -13,19 +13,30 @@ class SnakeTests(unittest.TestCase):
         with SnakeEnv(action_dt=0.02, obstacle_lines=()) as env:
             obs, _ = env.reset(seed=1)
             self.assertEqual(obs.dtype, np.float32)
-            self.assertEqual(obs.shape, (218,))
+            self.assertEqual(obs.shape, (208,))
             history = [env.sim.get_positions()] * 11
+            action = np.array([0.1, -0.2, 0.3, -0.4])
             for _ in range(12):
-                obs, _, done, _, _ = env.step(np.zeros(4))
+                obs, _, done, _, _ = env.step(action)
                 self.assertFalse(done)
                 history = history[1:] + [env.sim.get_positions()]
-                np.testing.assert_allclose(obs[:176].reshape(11, 8, 2), history)
-                np.testing.assert_allclose(obs[176:216].reshape(8, 5).T, [
-                    env.sim.get_joint_angles(), env.sim.get_joint_velocities(),
-                    env.cpg.phi, env.cpg.r, env.cpg.r_dot])
-                np.testing.assert_allclose(obs[216:218], env.arena.goal)
+                np.testing.assert_allclose(obs[:176].reshape(11, 8, 2), history, rtol=1e-6)
+                yaw = env.sim.get_head_yaw()
+                np.testing.assert_allclose(obs[176:178], [np.cos(yaw), np.sin(yaw)], rtol=1e-6, atol=1e-7)
+                np.testing.assert_allclose(obs[178:202].reshape(8, 3).T, [
+                    np.mod(env.cpg.phi + np.pi, 2 * np.pi) - np.pi, env.cpg.r, env.cpg.r_dot], rtol=1e-6)
+                np.testing.assert_allclose(obs[202:206], action, rtol=1e-6)
+                np.testing.assert_allclose(obs[206:208], env.arena.goal, rtol=1e-6)
             obs, _ = env.reset()
-            np.testing.assert_allclose(obs[:176], np.tile(env.sim.get_positions().ravel(), 11))
+            np.testing.assert_allclose(obs[:176], np.tile(env.sim.get_positions().ravel(), 11), rtol=1e-6)
+            np.testing.assert_array_equal(obs[202:206], 0)
+
+    def test_head_yaw(self):
+        sim = Simulation('snake_8')
+        angles = np.zeros(8)
+        angles[0] = 0.4  # j01 turns only the head module
+        sim.set_pose((0.5, 0.5), 0.3, angles)
+        self.assertAlmostEqual(sim.get_head_yaw(), 0.7)
 
     def test_map(self):
         with SnakeEnv() as env:
@@ -48,8 +59,8 @@ class SnakeTests(unittest.TestCase):
     def test_default_lines(self):
         with SnakeEnv() as env:
             obs, _ = env.reset(seed=42)
-            self.assertEqual(obs.shape, (234,))
-            np.testing.assert_allclose(obs[218:] * 100, [
+            self.assertEqual(obs.shape, (224,))
+            np.testing.assert_allclose(obs[208:] * 100, [
                 30, 120, 175, 120, 140, 30, 140, 120,
                 30, 30, 30, 120, 30, 30, 140, 30])
             self.assertTrue(env.arena.touches_line(np.array([[1.73, 1.20]]), 0.))
@@ -64,8 +75,8 @@ class SnakeTests(unittest.TestCase):
                 if not connected:
                     continue
                 obs, _ = env.reset(seed=42, options={'goal': (1.3, 0.5)})
-                self.assertEqual(obs.shape, (222,))
-                np.testing.assert_allclose(obs[218:], np.ravel(lines))
+                self.assertEqual(obs.shape, (212,))
+                np.testing.assert_allclose(obs[208:], np.ravel(lines))
 
     def test_joint_order_and_gaits(self):
         sim = Simulation()
@@ -98,13 +109,13 @@ class SnakeTests(unittest.TestCase):
                 env.arena.goal = np.array([0.35 if lines else 0.65, 0.75])
                 self.assertFalse(env._check_end())
                 env.remaining = env.arena.route_distance(env.sim.get_positions()[0])
-                self.assertEqual(obs.shape, (218 + 4 * len(lines),))
+                self.assertEqual(obs.shape, (208 + 4 * len(lines),))
                 initial = env.cpg.phi.mean()
                 _, _, done, timeout, info = env.step(np.zeros(4))
                 self.assertTrue(done and not timeout)
                 self.assertEqual(info['reason'], reason)
                 self.assertLess(info['time'], 2.)
-                self.assertAlmostEqual(env.cpg.phi.mean() - initial, 2 * np.pi * 0.65*info['time'], places=5)
+                self.assertAlmostEqual(env.cpg.phi.mean() - initial, 2 * np.pi * 1.75*info['time'], places=5)
 
     def test_route_distance(self):
         with SnakeEnv() as env:
@@ -158,7 +169,7 @@ class CurriculumTests(unittest.TestCase):
                     obs, info = env.reset(seed=seed)
                     self.assertEqual(info['stage'], stage)
                     self.assertEqual(env.sim.random is not None, stage >= 2)
-                    self.assertEqual(obs.shape, (234,))
+                    self.assertEqual(obs.shape, (224,))
                     self.assertEqual(env.action_space.shape, (4,))
                     xy = env.sim.get_positions()
                     segments = xy[:-1] - xy[1:]
@@ -166,7 +177,7 @@ class CurriculumTests(unittest.TestCase):
                     np.testing.assert_allclose(env.sim.get_joint_angles(), 0, atol=1e-8)
                     self.assertIsNone(env.arena.failure(xy, margin=0.04))
                     self.assertTrue(env.arena.connected(xy[0], env.arena.goal))
-                    np.testing.assert_allclose(obs[218:], np.ravel(DEFAULT_LINES))
+                    np.testing.assert_allclose(obs[208:], np.ravel(DEFAULT_LINES))
                     self.assertTrue(env.arena.valid_goal(env.arena.goal))
                     for point, (low, high) in zip((xy[-1], env.arena.goal), (TAIL_BOXES[stage], GOAL_BOX)):
                         self.assertTrue(np.all((low <= point) & (point <= high)))
@@ -175,19 +186,29 @@ class CurriculumTests(unittest.TestCase):
         from envs.curriculum import CurriculumEnv
         with CurriculumEnv() as env:
             obs, _ = env.reset(seed=123)
+            xy = env.sim.get_positions()
             self.assertIsNone(env.sim.random)
             m = env.sim.m
-            params = (m.geom_friction, m.actuator_gainprm, m.actuator_biasprm, m.actuator_forcerange)
+            params = (m.geom_friction, m.actuator_gainprm, m.actuator_biasprm, m.actuator_forcerange,
+                      m.dof_frictionloss)
             nominal = [p.copy() for p in params]
             baseline = env.step(np.zeros(4))[0]
             env.set_stage(2)
-            np.testing.assert_array_equal(obs, env.reset(seed=123)[0])
+            noisy = env.reset(seed=123)[0]
+            np.testing.assert_array_equal(xy, env.sim.get_positions())
+            self.assertFalse(np.array_equal(obs[:178], noisy[:178]))
+            np.testing.assert_array_equal(obs[178:], noisy[178:])
             self.assertIsNotNone(env.sim.random)
             self.assertFalse(np.array_equal(m.geom_friction, nominal[0]))
+            self.assertFalse(np.array_equal(m.dof_frictionloss, nominal[4]))
+            tail = env.sim.d.xfrc_applied[env.sim.tail]
+            self.assertTrue(0 < np.linalg.norm(tail[:2]) <= 0.1)
+            np.testing.assert_array_equal(tail[2:], 0)
             self.assertFalse(np.array_equal(baseline, env.step(np.zeros(4))[0]))
             env.set_stage(1)
             env.reset(seed=123)
             self.assertIsNone(env.sim.random)
+            np.testing.assert_array_equal(env.sim.d.xfrc_applied, 0)
             for actual, expected in zip(params, nominal):
                 np.testing.assert_array_equal(actual, expected)
             np.testing.assert_allclose(baseline, env.step(np.zeros(4))[0])

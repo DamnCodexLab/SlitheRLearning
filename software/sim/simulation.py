@@ -19,6 +19,8 @@ class Simulation:
         self.act = [m.actuator(name).id for name in names]
         self.joints = [m.joint(name).id for name in names]
         self.joint_limits = np.rad2deg(m.actuator_ctrlrange[self.act])
+        self.head = m.jnt_bodyid[self.joints[0]]
+        self.tail = m.body('base').id  # the cable leaves from here
         self.randomizer = Randomization(m, randomize) if randomize is not False else None
         self.render_mode = render_mode
         self.camera_center = (0.7, 0, 0)
@@ -38,6 +40,8 @@ class Simulation:
             self.random.reset(self.m, rng if rng is not None else np.random.default_rng())
         self.target = np.zeros(self.n_joints)
         mujoco.mj_resetData(self.m, self.d)
+        if self.random:
+            self.d.xfrc_applied[self.tail, :2] = self.random.tether
         mujoco.mj_forward(self.m, self.d)
         self.start = None
 
@@ -82,6 +86,11 @@ class Simulation:
 
     def get_position(self):
         return self.d.subtree_com[1].copy()
+
+    def get_head_yaw(self):
+        """Direction the head module faces, in radians."""
+        x_axis = self.d.xmat[self.head].reshape(3, 3)[:, 0]
+        return float(np.arctan2(x_axis[1], x_axis[0]))
 
     def get_heading(self):
         xy = self.get_positions()
