@@ -3,7 +3,7 @@ from stable_baselines3 import SAC
 from envs.curriculum import CurriculumEnv
 
 
-def evaluate(path='models/sac_v2/best_model', episodes=20, render_mode=None, stage=None):
+def evaluate(path='models/sac_213/best_model', episodes=20, render_mode=None, stage=None):
     model = SAC.load(path, device='cpu')
     successes = 0
     if stage is None:

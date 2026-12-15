@@ -7,17 +7,18 @@ what a policy means: retrain it, and update inference/ to match.
 from math import pi
 from typing import NamedTuple
 
-# Map
-ARENA_SIZE = (1.75, 1.50)
-LINES = (  # S1 to S4
-    ((0.300, 1.200), (1.750, 1.200)),
-    ((1.400, 0.300), (1.400, 1.200)),
-    ((0.300, 0.300), (0.300, 1.200)),
-    ((0.300, 0.300), (1.400, 0.300)),
+# Map, as calibrated on the real floor on 2026-12-15
+# (inference/webcam/calibrations/latest.json, segments S5, S7, S8 and S6)
+ARENA_SIZE = (2.13, 1.50)
+LINES = (  # S1 to S4: top, right, left, bottom
+    ((0.269, 1.212), (2.130, 1.215)),
+    ((1.811, 0.309), (1.821, 1.215)),
+    ((0.271, 0.302), (0.269, 1.212)),
+    ((0.271, 0.302), (1.811, 0.309)),
 )
 LINE_WIDTH = 0.02
 GOAL_RADIUS = 0.05
-GOAL_BOX = ((1.55, 1.00), (1.75, 1.20))  # goal centre, (low, high) corners
+GOAL_BOX = ((1.93, 1.00), (2.13, 1.20))  # goal centre, (low, high) corners
 
 # Robot footprint: a disk this large at every servo axis covers its module.
 BODY_RADIUS = 0.034
@@ -31,20 +32,20 @@ class Stage(NamedTuple):
     tail_box: tuple  # tail servo axis, (low, high) corners
 
 
-RIGHT_CORRIDOR = ((1.55, 0.05), (1.75, 0.25))
+RIGHT_CORRIDOR = ((1.93, 0.05), (2.13, 0.25))
 BOTTOM_LEFT = ((0., 0.), (0.25, 0.25))
 STAGES = {
     1: Stage('Straight', pi / 2, RIGHT_CORRIDOR),
     2: Stage('Straight with domain randomization', pi / 2, RIGHT_CORRIDOR),
-    3: Stage('Bottom-right turn', 0., ((0.90, 0.05), (1.10, 0.25))),
+    3: Stage('Bottom-right turn', 0., ((1.28, 0.05), (1.48, 0.25))),
     4: Stage('Across the bottom', 0., BOTTOM_LEFT),
     5: Stage('Two turns', -pi / 2, ((0.05, 1.10), (0.15, 1.40))),
-    6: Stage('Full course', pi, ((1.55, 1.25), (1.75, 1.50))),
+    6: Stage('Full course', pi, ((1.93, 1.25), (2.13, 1.50))),
 }
 REVIEW_RATE = 0.1  # share of training episodes that repeat an earlier stage
 
 # Stage 0 runs one fixed gait up the right corridor to a goal this far ahead.
-CHECK_TAIL_BOX = ((1.60, 0.16), (1.65, 0.23))
+CHECK_TAIL_BOX = ((1.98, 0.16), (2.02, 0.23))
 CHECK_DISTANCE = 0.50
 
 # Episode

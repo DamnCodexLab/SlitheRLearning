@@ -26,6 +26,6 @@ RANDOMIZATION = dict(
 RECOGNITION = dict(
     noise=0.005,                     # m, standard deviation per coordinate
     heading_noise=np.deg2rad(3.),    # rad, standard deviation
-    delay=(0., 0.15),                # s, fixed for the episode
+    delay=(0.05, 0.25),              # s, fixed for the episode; the tracker's smoothing alone adds 45-75 ms
     drop=0.05,                       # chance that a frame repeats the last report
 )

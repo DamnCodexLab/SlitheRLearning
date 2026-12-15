@@ -4,7 +4,7 @@ import numpy as np
 from stable_baselines3.common.env_checker import check_env
 
 from envs import SnakeEnv
-from envs.config import GOAL_BOX, LINES, STAGES
+from envs.config import ARENA_SIZE, BOTTOM_LEFT, GOAL_BOX, GOAL_RADIUS, LINES, STAGES
 from envs.policy_io import AMPLITUDE, AMPLITUDE_RATE, scale_position
 from envs.reward import step_reward
 from gait import CPG, Sinusoidal
@@ -48,14 +48,14 @@ class SnakeTests(unittest.TestCase):
         with SnakeEnv() as env:
             arena = env.arena
             np.testing.assert_allclose(arena.low, [0, 0])
-            np.testing.assert_allclose(arena.high, [1.75, 1.5])
+            np.testing.assert_allclose(arena.high, ARENA_SIZE)
             for seed in range(20):
                 env.reset(seed=seed)
-                self.assertEqual(arena.radius, 0.05)
+                self.assertEqual(arena.radius, GOAL_RADIUS)
                 tail = env.sim.get_positions()[-1]
-                self.assertTrue(np.all((0 <= tail) & (tail <= 0.25)))
-                self.assertTrue(np.all(arena.goal >= [1.55, 1.00]))
-                self.assertTrue(np.all(arena.goal <= [1.75, 1.20]))
+                self.assertTrue(np.all((BOTTOM_LEFT[0] <= tail) & (tail <= BOTTOM_LEFT[1])))
+                self.assertTrue(np.all(arena.goal >= GOAL_BOX[0]))
+                self.assertTrue(np.all(arena.goal <= GOAL_BOX[1]))
                 self.assertTrue(arena.valid_goal(arena.goal))
                 self.assertIsNone(arena.failure(env.sim.get_positions()))
                 self.assertGreater(env.distance, arena.radius)
@@ -66,11 +66,9 @@ class SnakeTests(unittest.TestCase):
         with SnakeEnv() as env:
             obs, _ = env.reset(seed=42)
             self.assertEqual(obs.shape, (224,))
-            centimetres = np.reshape([30, 120, 175, 120, 140, 30, 140, 120,
-                                      30, 30, 30, 120, 30, 30, 140, 30], (-1, 2))
-            expected = scale_position(centimetres / 100, env.arena.low, env.arena.high)
+            expected = scale_position(np.reshape(LINES, (-1, 2)), env.arena.low, env.arena.high)
             np.testing.assert_allclose(obs[208:], expected.ravel(), rtol=1e-5, atol=1e-7)
-            self.assertTrue(env.arena.touches_line(np.array([[1.73, 1.20]]), 0.))
+            self.assertTrue(env.arena.touches_line(np.array([[2.11, 1.215]]), 0.))
             self.assertFalse(env.arena.connected((0.1, 0.75), (0.9, 0.75)))
             self.assertTrue(env.arena.connected((0.5, 0.75), (0.9, 0.75)))
 
@@ -128,7 +126,7 @@ class SnakeTests(unittest.TestCase):
     def test_route_distance(self):
         with SnakeEnv() as env:
             arena = env.arena
-            arena.goal = np.array([1.62, 1.05])
+            arena.goal = np.mean(GOAL_BOX, axis=0)
             # Moving down the left corridor leads to the passage below S4.
             high, low = np.array([0.1, 0.9]), np.array([0.1, 0.7])
             self.assertTrue(arena.connected(high, arena.goal))
@@ -227,11 +225,12 @@ class CurriculumTests(unittest.TestCase):
             for seed in range(30):
                 _, info = env.reset(seed=seed)
                 xy = env.sim.get_positions()
-                self.assertTrue(np.all(xy[:, 1] > 1.20))
-                self.assertGreaterEqual(xy[-1, 0], 1.55)
-                self.assertLess(env.arena.goal[1], 1.20)
-                self.assertGreaterEqual(env.arena.goal[0], 1.55)
-                self.assertGreater(info['route_distance'], 4.0)
+                top, right = LINES[0], LINES[1]
+                self.assertTrue(np.all(xy[:, 1] > top[1][1]))
+                self.assertGreater(xy[-1, 0], right[1][0])
+                self.assertLess(env.arena.goal[1], top[0][1])
+                self.assertGreater(env.arena.goal[0], right[1][0])
+                self.assertGreater(info['route_distance'], 5.0)
                 start = info['route_distance']
                 _, reward, _, _, info = env.step(np.zeros(4))
                 self.assertAlmostEqual(reward, step_reward(

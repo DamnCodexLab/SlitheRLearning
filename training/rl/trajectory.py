@@ -1,3 +1,4 @@
+from math import ceil
 from pathlib import Path
 
 import imageio.v2 as imageio
@@ -5,6 +6,9 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from envs.curriculum import CurriculumEnv
+
+SCALE = 480  # pixels per metre
+LEFT, TOP = 60, 80
 
 
 def record_epoch(model, directory, epoch, seed=123, stage=6):
@@ -18,25 +22,30 @@ def record_epoch(model, directory, epoch, seed=123, stage=6):
         obs, _ = env.reset(seed=seed)
         sim, arena = env.sim, env.arena
 
-        def pixels(xy):
-            return np.rint(xy * [480, -480] + [60, 800]).astype(int).tolist()
+        width, height = arena.high
+        right, bottom = round(LEFT + width * SCALE), round(TOP + height * SCALE)
 
-        base = Image.new('RGB', (960, 864), '#f4f7fb')
+        def pixels(xy):
+            return np.rint(xy * [SCALE, -SCALE] + [LEFT, bottom]).astype(int).tolist()
+
+        # Video codecs need a frame size in multiples of 16.
+        size = [ceil(side / 16) * 16 for side in (right + LEFT, bottom + 64)]
+        base = Image.new('RGB', size, '#f4f7fb')
         draw = ImageDraw.Draw(base)
         font = ImageFont.load_default(size=23)
         small = ImageFont.load_default(size=17)
         ink, blue, orange = '#172635', '#176391', '#e35616'
-        draw.text((60, 14), f'Stage {stage}    /    Epoch {epoch:03d}    /    Seed {seed}', ink, font)
-        draw.rectangle((60, 80, 900, 800), 'white', ink, 2)
-        for x in range(0, 176, 25):
-            draw.text((60 + x * 4.8, 816), str(x), ink, small, anchor='mt')
-        for y in range(0, 151, 25):
-            draw.text((48, 800 - y * 4.8), str(y), ink, small, anchor='rm')
-        draw.text((920, 816), 'cm', ink, small)
+        draw.text((LEFT, 14), f'Stage {stage}    /    Epoch {epoch:03d}    /    Seed {seed}', ink, font)
+        draw.rectangle((LEFT, TOP, right, bottom), 'white', ink, 2)
+        for x in range(0, round(width * 100) + 1, 25):
+            draw.text((LEFT + x * SCALE / 100, bottom + 16), str(x), ink, small, anchor='mt')
+        for y in range(0, round(height * 100) + 1, 25):
+            draw.text((LEFT - 12, bottom - y * SCALE / 100), str(y), ink, small, anchor='rm')
+        draw.text((right + 20, bottom + 16), 'cm', ink, small)
         for segment in arena.lines:
-            draw.line([tuple(p) for p in pixels(segment)], 'black', round(arena.width * 480))
+            draw.line([tuple(p) for p in pixels(segment)], 'black', round(arena.width * SCALE))
         goal = pixels(arena.goal)
-        draw.circle(goal, arena.radius * 480, '#b6efd6', '#148052', 3)
+        draw.circle(goal, arena.radius * SCALE, '#b6efd6', '#148052', 3)
         draw.circle(goal, 4, '#148052')
         trail = []
 
@@ -51,7 +60,7 @@ def record_epoch(model, directory, epoch, seed=123, stage=6):
             for point in body[1:]:
                 draw.circle(point, 10, blue, 'white', 2)
             draw.circle(body[0], 11, orange, 'white', 2)
-            draw.text((900, 14), f'{sim.time:.2f} s    /    {status}', ink, font, anchor='rt')
+            draw.text((right, 14), f'{sim.time:.2f} s    /    {status}', ink, font, anchor='rt')
             draw.text((60, 48), 'Head path', orange, small)
             draw.text((175, 48), 'Body', blue, small)
             draw.text((245, 48), 'Goal', '#148052', small)

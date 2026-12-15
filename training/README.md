@@ -31,13 +31,13 @@ Training pauses while up to 30 separate workers evaluate 30 episodes.
 SAC uses batches of 512 and one gradient update per collected transition
 after a warm-up of 10,000 transitions (`gradient_steps=-1`).
 
-Training writes `best_model.zip` and `final.zip` to `models/sac_v2/`, or to
-the folder given with `--path`. Checkpoints in `models/sac/` use the old
-234-value observation and cannot run in the current environment.
+Training writes `best_model.zip` and `final.zip` to `models/sac_213/`, or to
+the folder given with `--path`. Checkpoints in `models/sac/` and `models/sac_v2/`
+belong to the old 175 cm map. Those in `sac_v2` still load but see wrong positions.
 It also saves the best checkpoint for each evaluated stage as
 `best_model_stage_1.zip`, `best_model_stage_2.zip`, and so on.
 Every 5,000 steps, it also records the current policy in
-`models/sac_v2/videos/epoch_001.mp4`, `epoch_002.mp4`, and so on.
+`models/sac_213/videos/epoch_001.mp4`, `epoch_002.mp4`, and so on.
 Each video uses seed 123 and deterministic actions in a separate episode
 that does not count toward the 30 evaluation episodes.
 Another run in the same directory can replace these files.
@@ -74,7 +74,8 @@ Stage 0 reports five nominal straight trials before SAC starts. It uses
 2 Hz, 45° amplitude, 45° phase lag and zero bias, the gait that moves the real robot. It does not train the policy.
 
 All six stages use the same four tape segments, with S1 extending to
-the right boundary at (175, 120) cm. Each episode starts straight, facing
+the right boundary at (213, 121.5) cm. They are the tape measured on the real
+floor on 2026-12-15. Each episode starts straight, facing
 up in stages 1–2, right in stages 3–4, down in stage 5 and left in stage 6.
 Stage 1 uses nominal physics. Stages 2–6 randomize friction and motor response.
 Review episodes use the physics of the sampled stage.
@@ -84,12 +85,12 @@ Coordinates are X × Y in cm. Each observation includes all 224 values.
 
 | Stage | Task | Tail | Goal center |
 | --- | --- | --- | --- |
-| 1 | Up the right corridor | 155–175 × 5–25 | 155–175 × 100–120 |
-| 2 | Same straight with randomized physics | 155–175 × 5–25 | 155–175 × 100–120 |
-| 3 | Bottom-right turn | 90–110 × 5–25 | 155–175 × 100–120 |
-| 4 | Across the bottom | 0–25 × 0–25 | 155–175 × 100–120 |
-| 5 | Two turns | 5–15 × 110–140 | 155–175 × 100–120 |
-| 6 | Full course | 155–175 × 125–150 | 155–175 × 100–120 |
+| 1 | Up the right corridor | 193–213 × 5–25 | 193–213 × 100–120 |
+| 2 | Same straight with randomized physics | 193–213 × 5–25 | 193–213 × 100–120 |
+| 3 | Bottom-right turn | 128–148 × 5–25 | 193–213 × 100–120 |
+| 4 | Across the bottom | 0–25 × 0–25 | 193–213 × 100–120 |
+| 5 | Two turns | 5–15 × 110–140 | 193–213 × 100–120 |
+| 6 | Full course | 193–213 × 125–150 | 193–213 × 100–120 |
 
 Stage 6 starts above S1 and ends below it. The only route goes left across
 the top, down the left corridor, right along the bottom and up the right side.
@@ -99,7 +100,7 @@ and replay buffer. From stage 2, 10% of training resets sample an earlier
 stage uniformly. Evaluation and video always use the current stage.
 
 Two consecutive evaluations with at least 24 successes out of 30 advance
-the task on the next reset. The default is 2,000,000 steps (400 epochs). It may end before stage 6; continue with `--resume`.
+the task on the next reset. The default is 4,000,000 steps (800 epochs). It may end before stage 6; continue with `--resume`.
 The best mean reward resets on promotion. The first evaluation of the new
 stage updates `best_model.zip`. Each earlier stage keeps its own checkpoint.
 `eval.py` reads the stage from
@@ -148,7 +149,7 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
   frames with the initial pose. Retrain policies after changing input size.
 
   [Tracking](sim/tracking.py) stands in for the video recognition. In
-  stages 2–6 frames arrive 0–150 ms late, points carry 5 mm noise, the head
+  stages 2–6 frames arrive 50–250 ms late, points carry 5 mm noise, the head
   direction 3° noise, and 5% of frames repeat the last report. These values
   are assumptions until the recognition is measured. Rewards and failures use
   the true body.
@@ -160,9 +161,9 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
   costs 50, and timeout costs 30. Physical arrival uses the straight-line distance to the goal center.
 - [envs/config.py](envs/config.py) sets the action ranges and episode limits.
   Outside the curriculum, plain `SnakeEnv` by default samples tail XY in [0, 25] × [0, 25] cm, yaw, joint angles
-  within their limits and goal XY in [155, 175] × [100, 120] cm.
+  within their limits and goal XY in [193, 213] × [100, 120] cm.
   The full 5 cm radius goal must clear tape and fit inside the arena. Pass `options={"goal": (x, y)}` to fix the goal in metres.
-- [Arena](envs/arena.py) spans 175 cm right and 150 cm up from the bottom
+- [Arena](envs/arena.py) spans 213 cm right and 150 cm up from the bottom
   left origin. Supply `obstacle_lines` in metres. The default uses S1–S4 in order. Pass `obstacle_lines=()` for an empty arena.
   With tape, a four-neighbour grid (spacing up to 2 cm) checks head-to-goal
   connectivity with a 3.4 cm body radius and 2 cm extra tape clearance.
