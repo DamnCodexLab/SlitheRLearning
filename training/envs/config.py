@@ -61,7 +61,10 @@ ACTION_RANGES = dict(
 )
 
 # Reward
+# Time costs the same every second. The policy cannot see the clock, so a single
+# penalty at the time limit would be unpredictable to it.
+TIME_COST = 0.50       # per second, 30 over a full episode
 DISTANCE_COST = 0.30   # per second, far from the goal
 DISTANCE_DECAY = 2.0   # m, keeps a gradient along the roughly 5 m full route
 PROGRESS_REWARD = 10.  # per metre gained along the route
-END_REWARD = dict(success=100., collision=-50., out_of_bounds=-50., timeout=-30.)
+END_REWARD = dict(success=100., collision=-50., out_of_bounds=-50.)  # a timeout adds nothing

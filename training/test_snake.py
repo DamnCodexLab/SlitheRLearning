@@ -135,17 +135,17 @@ class SnakeTests(unittest.TestCase):
             self.assertGreater(a, b)
 
     def test_distance_reward(self):
-        self.assertEqual(step_reward(0.05, 0.5, None, 0.), 0.)
-        self.assertAlmostEqual(step_reward(2.05, 0.5, None, 0.), 0.15 * (np.exp(-1) - 1))
+        self.assertEqual(step_reward(0.05, 0.5, None, 0.), -0.25)
+        self.assertAlmostEqual(step_reward(2.05, 0.5, None, 0.), 0.15 * (np.exp(-1) - 1) - 0.25)
         values = [step_reward(d, 0.5, None, 0.) for d in (0.1, 0.5, 1., 2.)]
         self.assertTrue(np.all(np.diff(values) < 0))
-        self.assertGreater(values[-1], -0.15)
+        self.assertGreater(values[-1], -0.15 - 0.25)
         self.assertAlmostEqual(step_reward(1., 0.25, None, 0.), values[2] / 2)
         self.assertAlmostEqual(step_reward(1., 0.5, None, 0.1), values[2] + 1)
         self.assertAlmostEqual(step_reward(1., 0.5, None, -0.1), values[2] - 1)
         for reason in ('collision', 'out_of_bounds'):
             self.assertAlmostEqual(step_reward(1., 0.5, reason, 0.), values[2] - 50)
-        self.assertEqual(step_reward(0.04, 0.5, 'success', 0.), 100)
+        self.assertEqual(step_reward(0.04, 0.5, 'success', 0.), 100 - 0.25)
 
     def test_timeout_reward(self):
         with SnakeEnv() as env:
@@ -155,7 +155,7 @@ class SnakeTests(unittest.TestCase):
             self.assertTrue(timeout and not done)
             self.assertEqual(info['reason'], 'timeout')
             ordinary = step_reward(info["route_distance"], 0.02, None, start - info['route_distance'])
-            self.assertAlmostEqual(reward, ordinary - 30)
+            self.assertAlmostEqual(reward, ordinary)
 
     def test_tail_contact(self):
         with SnakeEnv(obstacle_lines=[((0.2, 0.), (0.2, 1.5))]) as env:

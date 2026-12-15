@@ -155,10 +155,11 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
   the true body.
 - [Reward](envs/reward.py) uses the BFS route distance in all stages. For
   `g = max(0, route_distance - goal_radius)` in metres, the step
-  reward is `0.30 * elapsed_seconds * (exp(-g / 2.0) - 1) + 10 * progress`,
+  reward is `0.30 * elapsed_seconds * (exp(-g / 2.0) - 1) - 0.50 * elapsed_seconds + 10 * progress`,
   where progress is how far the route distance shrank during the step.
   Inside the circle the gap is zero. Success adds 100, collision or leaving the arena
-  costs 50, and timeout costs 30. Physical arrival uses the straight-line distance to the goal center.
+  costs 50. A timeout adds nothing: the time cost has already taken 30 over the
+  60 seconds, at a steady rate because the policy cannot see the clock. Physical arrival uses the straight-line distance to the goal center.
 - [envs/config.py](envs/config.py) sets the action ranges and episode limits.
   Outside the curriculum, plain `SnakeEnv` by default samples tail XY in [0, 25] × [0, 25] cm, yaw, joint angles
   within their limits and goal XY in [193, 213] × [100, 120] cm.
