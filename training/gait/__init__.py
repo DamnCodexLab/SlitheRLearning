@@ -1,2 +1,1 @@
-from .cpg import CPG
-from .sinusoidal import Sinusoidal
+from .cpg import CONTROL_DT, CPG

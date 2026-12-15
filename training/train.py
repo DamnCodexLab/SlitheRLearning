@@ -1,37 +1,44 @@
 import argparse
 from pathlib import Path
 
+import numpy as np
 import torch
 from stable_baselines3 import SAC
 from stable_baselines3.common.env_util import make_vec_env
 from stable_baselines3.common.vec_env import SubprocVecEnv
 
-from envs.curriculum import CurriculumEnv
+from envs import SnakeEnv
+from gait import CPG
 from rl.callbacks import EpochReport
-from rl.check import check_straight
 from rl.checkpoint import load_checkpoint
+from sim import Simulation
 
 EVAL_EPISODES = 30
 
 
 def make_envs(count, seed, review=False):
-    return make_vec_env(CurriculumEnv, n_envs=count, seed=seed,
-                        env_kwargs=dict(randomize=True, review=review),
+    return make_vec_env(SnakeEnv, n_envs=count, seed=seed, env_kwargs=dict(review=review),
                         vec_env_cls=SubprocVecEnv if count > 1 else None)
+
+
+def check_gait():
+    """Report how fast the nominal robot crawls with the gait that moves the real one."""
+    sim = Simulation()
+    start = sim.get_positions().mean(axis=0)
+    CPG(sim, freq=2., amp=45., phase=45.).run(5.)
+    distance = np.linalg.norm(sim.get_positions().mean(axis=0) - start)
+    print(f'Stage 0: the fixed gait crawls at {distance / 5 * 100:.0f} cm/s', flush=True)
 
 
 # Checkpoints in models/sac and models/sac_v2 belong to the old 175 cm map.
 def train(steps=4_000_000, path='models/sac_213', eval_freq=5000, learning_starts=10_000,
           n_envs=1, device='cpu', resume=None, checkpoint_freq=50000):
-    if steps <= 0 or checkpoint_freq < 0:
-        raise ValueError('Expected steps > 0 and checkpoint_freq >= 0')
-    if n_envs < 1 or 0 < eval_freq < n_envs:
-        raise ValueError('Expected 1 <= n_envs <= evaluation interval')
+    # SB3 would silently train on the CPU.
     if device == 'cuda' and not torch.cuda.is_available():
         raise RuntimeError('CUDA unavailable. Check GPU allocation and PyTorch build or use --device cpu.')
     n_eval = min(n_envs, EVAL_EPISODES)
     print(f'SAC device: {device} | Training envs: {n_envs} | Eval envs: {n_eval}', flush=True)
-    check_straight()
+    check_gait()
     env = make_envs(n_envs, seed=42, review=True)
     evaluation = None
     try:

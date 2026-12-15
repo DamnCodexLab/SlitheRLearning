@@ -1,6 +1,6 @@
 from stable_baselines3 import SAC
 
-from envs.curriculum import CurriculumEnv
+from envs import SnakeEnv
 
 
 def evaluate(path='models/sac_213/best_model', episodes=20, render_mode=None, stage=None):
@@ -9,7 +9,7 @@ def evaluate(path='models/sac_213/best_model', episodes=20, render_mode=None, st
     if stage is None:
         stage = getattr(model, 'curriculum_stage', 6)
     print(f'Stage {stage}')
-    with CurriculumEnv(stage=stage, randomize=True, render_mode=render_mode) as env:
+    with SnakeEnv(stage, render_mode=render_mode) as env:
         for seed in range(episodes):
             obs, _ = env.reset(seed=seed)
             while True:

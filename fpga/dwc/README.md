@@ -117,7 +117,7 @@ RTL use the same comparisons and LUT address order.
 
 The action ROM includes the learned affine head and `tanh`. Its signed output
 is decoded as `action = word / 32767`, then passed through the unchanged
-`SnakeEnv._action_to_params` and CPG. The ROM is not an identity lookup.
+`action_to_params` and CPG. The ROM is not an identity lookup.
 
 `dwc_policy.sv` accepts a complete vector on `in_valid` at a rising edge and
 registers `action` with `out_valid`. `rst` is active-high and synchronous.

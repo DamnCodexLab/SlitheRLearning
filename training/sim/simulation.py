@@ -15,7 +15,7 @@ def model_path(model):
 
 
 class Simulation:
-    def __init__(self, model='snake_8', render_mode=None, randomize=False):
+    def __init__(self, model='snake_8', randomize=False, show=False):
         self.m = m = mujoco.MjModel.from_xml_path(str(model_path(model)))
         self.d = mujoco.MjData(m)
         self.dt = m.opt.timestep
@@ -26,12 +26,11 @@ class Simulation:
         self.joint_limits = np.rad2deg(m.actuator_ctrlrange[self.act])
         self.head = m.jnt_bodyid[self.joints[0]]
         self.tail = m.body('base').id  # the cable leaves from here
-        self.randomizer = Randomization(m, randomize) if randomize is not False else None
-        self.render_mode = render_mode
-        self.camera_center = (0.7, 0, 0)
-        self.viewer = self.renderer = None
+        self.randomizer = Randomization(m) if randomize else None
         self.on_physics = None  # called after every physics step; returning True stops step()
-        self.draw = None        # called with the scene before it is shown
+        self.show = show        # open a window and run in real time
+        self.map = None         # an Arena to draw in the window
+        self.viewer = None
         self.reset()
 
     @property
@@ -59,23 +58,15 @@ class Simulation:
         self.d.qpos[self.m.jnt_qposadr[self.joints]] = angles
         mujoco.mj_forward(self.m, self.d)
 
-    def set_joint(self, joint, angle):
-        if not 1 <= joint <= self.n_joints:
-            raise IndexError(joint)
-        self.target[joint - 1] = angle
-
     def set_joints(self, angles):
-        if np.shape(angles) != self.target.shape:
-            raise ValueError(f'Expected {self.n_joints} angles')
+        """Servo targets in degrees, head first."""
         self.target[:] = angles
 
     def step(self, dt):
-        n = round(dt / self.dt)
-        if n < 1 or not np.isclose(n * self.dt, dt):
-            raise ValueError('dt must be a positive multiple of the physics timestep')
+        """Run for dt seconds, or until on_physics stops it. Returns the time passed."""
         cmd = self.random.command(self.target) if self.random else self.target
         cmd = np.deg2rad(np.clip(cmd, *self.joint_limits.T))
-        for i in range(n):
+        for i in range(round(dt / self.dt)):
             self.d.ctrl[self.act] = self.random.delayed(cmd) if self.random else cmd
             mujoco.mj_step(self.m, self.d)
             if self.on_physics:
@@ -83,64 +74,56 @@ class Simulation:
                 if self.on_physics():
                     break
         mujoco.mj_forward(self.m, self.d)
-        if self.render_mode == 'human':
-            self.render()
+        if self.show:
+            self.update_window()
         return (i + 1) * self.dt
 
     def get_positions(self):
+        """Servo axis XY in metres, head first."""
         return self.d.xanchor[self.joints, :2].copy()
-
-    def get_position(self):
-        return self.d.subtree_com[1].copy()
 
     def get_head_yaw(self):
         """Direction the head module faces, in radians."""
         x_axis = self.d.xmat[self.head].reshape(3, 3)[:, 0]
         return float(np.arctan2(x_axis[1], x_axis[0]))
 
-    def get_heading(self):
-        xy = self.get_positions()
-        dx, dy = xy[0] - xy[-1]
-        return np.arctan2(dy, dx)
+    def update_window(self):
+        if self.viewer is None:
+            from mujoco.viewer import launch_passive
+            self.viewer = launch_passive(self.m, self.d)
+            self.viewer.cam.distance = 4.
+            center = (self.map.low + self.map.high) / 2 if self.map else (0.7, 0.)
+            self.viewer.cam.lookat[:] = (*center, 0.)
+        if self.map:
+            with self.viewer.lock():
+                self.viewer.user_scn.ngeom = 0
+                self.draw_map(self.viewer.user_scn)
+        self.viewer.sync()
+        if self.start is None:
+            self.start = time.monotonic() - self.time
+        time.sleep(max(0., self.start + self.time - time.monotonic()))
 
-    def get_joint_angles(self):
-        return np.rad2deg(self.d.qpos[self.m.jnt_qposadr[self.joints]])
+    def draw_map(self, scene):
+        def add(kind, size, pos, color):
+            geom = scene.geoms[scene.ngeom]
+            mujoco.mjv_initGeom(geom, kind, np.array(size, float), np.array(pos, float),
+                                np.eye(3).ravel(), np.array(color, np.float32))
+            scene.ngeom += 1
+            return geom
 
-    def get_joint_velocities(self):
-        return np.rad2deg(self.d.qvel[self.m.jnt_dofadr[self.joints]])
-
-    def get_camera(self):
-        if self.renderer is None:
-            self.renderer = mujoco.Renderer(self.m)
-        cam = mujoco.MjvCamera()
-        mujoco.mjv_defaultCamera(cam)
-        cam.lookat[:] = self.camera_center
-        cam.elevation, cam.azimuth, cam.distance = -90., 90., 5.
-        self.renderer.update_scene(self.d, camera=cam)
-        if self.draw:
-            self.draw(self.renderer.scene)
-        return self.renderer.render()
-
-    def render(self):
-        if self.render_mode == 'rgb_array':
-            return self.get_camera()
-        if self.render_mode == 'human':
-            if self.viewer is None:
-                from mujoco.viewer import launch_passive
-                self.viewer = launch_passive(self.m, self.d)
-                self.viewer.cam.distance = 4.
-                self.viewer.cam.lookat[:] = self.camera_center
-            if self.draw:
-                with self.viewer.lock():
-                    self.viewer.user_scn.ngeom = 0
-                    self.draw(self.viewer.user_scn)
-            self.viewer.sync()
-            if self.start is None:
-                self.start = time.monotonic() - self.time
-            time.sleep(max(0., self.start + self.time - time.monotonic()))
+        arena, shape = self.map, mujoco.mjtGeom
+        add(shape.mjGEOM_CYLINDER, [arena.radius, 0.001, 0], [*arena.goal, 0.001], [0, 1, 0, 0.7])
+        center = (arena.low + arena.high) / 2
+        half = (arena.high - arena.low) / 2
+        gray = [0.3, 0.3, 0.3, 1]
+        for x, y in (arena.low, arena.high):
+            add(shape.mjGEOM_BOX, [0.003, half[1], 0.001], [x, center[1], 0.001], gray)
+            add(shape.mjGEOM_BOX, [half[0], 0.003, 0.001], [center[0], y, 0.001], gray)
+        for a, b in arena.lines:
+            geom = add(shape.mjGEOM_CAPSULE, [1, 1, 1], [0, 0, 0], [0, 0, 0, 1])
+            mujoco.mjv_connector(geom, shape.mjGEOM_CAPSULE, arena.width / 2, np.r_[a, 0.], np.r_[b, 0.])
 
     def close(self):
-        for resource in (self.viewer, self.renderer):
-            if resource is not None:
-                resource.close()
-        self.viewer = self.renderer = None
+        if self.viewer:
+            self.viewer.close()
+            self.viewer = None

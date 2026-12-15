@@ -5,7 +5,7 @@ import imageio.v2 as imageio
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from envs.curriculum import CurriculumEnv
+from envs import SnakeEnv
 
 SCALE = 480  # pixels per metre
 LEFT, TOP = 60, 80
@@ -16,7 +16,7 @@ def record_epoch(model, directory, epoch, seed=48763, stage=6):
     path = Path(directory) / 'videos' / f'epoch_{epoch:03d}.mp4'
     path.parent.mkdir(parents=True, exist_ok=True)
     fps = 20
-    with CurriculumEnv(stage=stage, randomize=True) as env, imageio.get_writer(
+    with SnakeEnv(stage) as env, imageio.get_writer(
         str(path), fps=fps, codec='libx264', pixelformat='yuv420p'
     ) as video:
         obs, _ = env.reset(seed=seed)

@@ -21,6 +21,7 @@ python demo.py       # Watch the gait. On macOS use mjpython demo.py
 python train.py      # Train with randomized friction and motor response
 python eval.py       # Evaluate the best checkpoint over 20 episodes
 python -m unittest -v test_snake
+(cd .. && python -m unittest inference.test_policy_obs)  # Does the robot code still match?
 ```
 
 The default uses one CPU environment. On a GPU node with CUDA-enabled
@@ -51,7 +52,7 @@ top-level folders.
 | Path | Job | Called by |
 | --- | --- | --- |
 | `train.py`, `eval.py`, `demo.py` | Commands. `train.py` holds the SAC settings | You |
-| `rl/` | Evaluation, promotion, checkpoints, videos and the stage 0 check | `train.py` |
+| `rl/` | Evaluation, promotion, checkpoints and videos | `train.py` |
 | `envs/` | The RL environment: map, stages, actions, observation and reward | SAC, `rl/` |
 | `gait/` | CPG: turns gait settings into joint angles and steps the simulation | `envs/` |
 | `sim/` | MuJoCo and everything that imitates the real robot and camera. Only this folder imports `mujoco` | `gait/`, `envs/` |
@@ -66,12 +67,20 @@ Change numbers in two files:
   including the results of `sysid/` that do not fit in the robot XML
 
 [envs/policy_io.py](envs/policy_io.py) defines what the policy sees and what
-its actions mean. The code that runs the policy on the robot must match it.
+its actions mean:
+
+- **Observation:** add, remove or reorder the entries of `observation_parts`.
+  The observation space follows.
+- **Actions:** edit `ACTION_RANGES` in `envs/config.py`. Each name is a setting
+  of the [CPG](gait/cpg.py), so a new one needs an attribute there.
+
+Then change `inference/webcam/policy_obs.py` to match until
+`inference.test_policy_obs` passes, and train a new policy.
 
 ## Curriculum
 
-Stage 0 reports five nominal straight trials before SAC starts. It uses
-2 Hz, 45° amplitude, 45° phase lag and zero bias, the gait that moves the real robot. It does not train the policy.
+Stage 0 prints how fast the nominal robot crawls at 2 Hz, 45° amplitude and
+45° phase lag, the gait that moves the real robot. It does not train the policy.
 
 All six stages use the same four tape segments, with S1 extending to
 the right boundary at (213, 121.5) cm. They are the tape measured on the real
@@ -109,12 +118,11 @@ the saved model. Use `evaluate(stage=6)` to test the full map explicitly.
 ## Control the snake
 
 ```python
-from gait import CPG, Sinusoidal
+from gait import CPG
 from sim import Simulation
 
-sim = Simulation("snake_8")
-gait = CPG(sim)  # Use Sinusoidal(sim) for the baseline
-gait.set_params(freq=0.5, amp=30, phase=45, bias=0)
+sim = Simulation()  # show=True opens a window
+gait = CPG(sim, freq=0.5, amp=30, phase=45)
 gait.run(2)
 gait.set_params(bias=10)  # Steering eases in over about half a second
 gait.run(1)
@@ -127,9 +135,7 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
 
 ## Change the task
 
-- [Observation](envs/policy_io.py) returns a flat float32 vector of length
-  `25 * n_joints + 4 * n_lines + 8`. Keep the line count fixed per model.
-  For the default eight joints and four lines this gives 224 values. It holds
+- [Observation](envs/policy_io.py) is a flat float32 vector of 224 values. It holds
   only what the real robot has: the video recognition's eight servo axis
   points and head direction, and the controller's own CPG state and last action.
   Every group is scaled to about [−1, 1]: positions by `scale_position`
@@ -161,12 +167,9 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
   costs 50. A timeout adds nothing: the time cost has already taken 30 over the
   60 seconds, at a steady rate because the policy cannot see the clock. Physical arrival uses the straight-line distance to the goal center.
 - [envs/config.py](envs/config.py) sets the action ranges and episode limits.
-  Outside the curriculum, plain `SnakeEnv` by default samples tail XY in [0, 25] × [0, 25] cm, yaw, joint angles
-  within their limits and goal XY in [193, 213] × [100, 120] cm.
-  The full 5 cm radius goal must clear tape and fit inside the arena. Pass `options={"goal": (x, y)}` to fix the goal in metres.
+  The full 5 cm radius goal must clear tape and fit inside the arena.
 - [Arena](envs/arena.py) spans 213 cm right and 150 cm up from the bottom
-  left origin. Supply `obstacle_lines` in metres. The default uses S1–S4 in order. Pass `obstacle_lines=()` for an empty arena.
-  With tape, a four-neighbour grid (spacing up to 2 cm) checks head-to-goal
+  left origin. A four-neighbour grid (spacing up to 2 cm) checks head-to-goal
   connectivity with a 3.4 cm body radius and 2 cm extra tape clearance.
   This conservative check may reject narrow passages. It does not verify
   turning limits or whether the policy can finish within 60 seconds.

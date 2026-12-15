@@ -2,14 +2,14 @@ from collections import deque
 
 import numpy as np
 
-from .config import ARENA_SIZE, BODY_RADIUS, GOAL_RADIUS, LINE_WIDTH
+from .config import ARENA_SIZE, BODY_RADIUS, GOAL_RADIUS, LINE_WIDTH, LINES
 
 
 class Arena:
     """Tape lines, goal, collisions and the route between them."""
 
-    def __init__(self, obstacle_lines):
-        self.lines = np.asarray(obstacle_lines, float).reshape(-1, 2, 2)
+    def __init__(self, lines=LINES):
+        self.lines = np.array(lines, float)
         self.width = LINE_WIDTH
         self.radius = GOAL_RADIUS
         self.goal = np.zeros(2)
@@ -18,10 +18,7 @@ class Arena:
         self.body_radius = BODY_RADIUS
         self.start = self.lines[:, 0]
         self.delta = self.lines[:, 1] - self.start
-        lengths_sq = (self.delta ** 2).sum(axis=1)
-        if np.any(lengths_sq == 0):
-            raise ValueError('Tape lines must have distinct endpoints')
-        self.projection = self.delta / lengths_sq[:, None]
+        self.projection = self.delta / (self.delta ** 2).sum(axis=1, keepdims=True)
 
         self.grid_step = 0.02
         self.axes = [np.linspace(lo + self.body_radius, hi - self.body_radius,
@@ -47,7 +44,7 @@ class Arena:
         radius = self.body_radius + margin
         if np.any((positions < self.low + radius) | (positions > self.high - radius)):
             return 'out_of_bounds'
-        if len(self.lines) and self.touches_line(positions, radius):
+        if self.touches_line(positions, radius):
             return 'collision'
         return None
 
@@ -60,8 +57,6 @@ class Arena:
         return tuple(np.argmin(abs(axis - x)) for axis, x in zip(self.axes, point))
 
     def connected(self, head, goal):
-        if not len(self.lines):
-            return True
         end = self._cell(goal)
         if self.blocked[end]:
             return False
@@ -86,12 +81,7 @@ class Arena:
         return self._routes[end]
 
     def route_distance(self, head):
-        if not len(self.lines):
-            return float(np.linalg.norm(head - self.goal))
-        end = self._cell(self.goal)
-        if self.blocked[end]:
-            raise ValueError('Goal outside navigable grid')
-        distances = self._distances(end)
+        distances = self._distances(self._cell(self.goal))
         # Project onto reachable cells even when the head enters the safety margin.
         offsets = np.abs(self.grid - head)
         local = np.maximum(offsets[..., 0], offsets[..., 1])

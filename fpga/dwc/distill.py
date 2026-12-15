@@ -51,8 +51,8 @@ def load_teacher(path):
 
 
 def environment(stage, randomize):
-    from envs.curriculum import CurriculumEnv
-    return CurriculumEnv(stage=stage, randomize=randomize)
+    from envs import SnakeEnv
+    return SnakeEnv(stage, randomize=randomize)
 
 
 def check_spaces(teacher, env):

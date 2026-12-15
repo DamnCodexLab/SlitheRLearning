@@ -4,8 +4,8 @@ from .config import RANDOMIZATION
 
 
 class Randomization:
-    def __init__(self, model, settings):
-        self.settings = RANDOMIZATION | ({} if settings is True else settings)
+    def __init__(self, model, changes={}):
+        self.settings = RANDOMIZATION | changes
         self.friction = model.geom_friction[:, 0].copy()
         self.bias = model.actuator_biasprm[:, 1].copy()
         self.kp = model.actuator_gainprm[:, 0].copy()
