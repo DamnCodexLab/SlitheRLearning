@@ -26,4 +26,4 @@ export OMP_NUM_THREADS=1
 export MKL_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1
 
-exec python -u train.py --n-envs "$SLURM_CPUS_PER_TASK" --device cuda
+exec python -u train.py --n-envs "$SLURM_CPUS_PER_TASK" --device cuda "$@"

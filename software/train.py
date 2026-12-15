@@ -1,4 +1,8 @@
 import argparse
+import pickle
+from tempfile import NamedTemporaryFile
+from zipfile import ZipFile
+from io import BufferedReader
 from math import ceil
 from pathlib import Path
 from shutil import copyfile
@@ -53,10 +57,37 @@ class EpochReport(EvalCallback):
     stage = 1
     streak = 0
 
-    def __init__(self, evaluation, eval_steps=5000, **kwargs):
+    def __init__(self, evaluation, eval_steps=5000, checkpoint_freq=50000, **kwargs):
         # We gate by total transitions, so SB3 evaluates on every forwarded call.
         super().__init__(evaluation, eval_freq=1, **kwargs)
         self.eval_steps = eval_steps
+        self.checkpoint_freq = checkpoint_freq
+
+    def save_checkpoint(self, name):
+        # Publish model and buffer together so interrupted writes leave the last save intact.
+        target = Path(self.best_model_save_path) / name
+        with NamedTemporaryFile(dir=target.parent, suffix='.zip', delete=False) as tmp:
+            temp = Path(tmp.name)
+        try:
+            self.model.save(temp)
+            with ZipFile(temp, 'a') as archive:
+                with archive.open('replay.pkl', 'w', force_zip64=True) as stream:
+                    pickle.dump(self.model.replay_buffer, stream, protocol=pickle.HIGHEST_PROTOCOL)
+            temp.replace(target)
+        finally:
+            temp.unlink(missing_ok=True)
+        print(f'Saved {target} at {self.model.num_timesteps:,} steps', flush=True)
+
+    def _on_rollout_start(self):
+        # SAC has stored the previous transition and finished its gradient updates.
+        if self.checkpoint_freq and self.model.num_timesteps >= self.next_save:
+            self.save_checkpoint('latest.zip')
+            self.next_save += self.checkpoint_freq
+
+    def sync_progress(self):
+        self.model.curriculum_stage = self.stage
+        self.model.curriculum_streak = self.streak
+        self.model.stage_best_reward = float(self.best_mean_reward)
 
     def _advance(self, rate):
         if self.stage == len(STAGES):
@@ -73,7 +104,9 @@ class EpochReport(EvalCallback):
 
     def _on_training_start(self):
         super()._on_training_start()
-        self.model.curriculum_stage = self.stage
+        self.sync_progress()
+        if self.checkpoint_freq:
+            self.next_save = (self.model.num_timesteps // self.checkpoint_freq + 1) * self.checkpoint_freq
         self.start = self.epoch_start = perf_counter()
 
     def _on_step(self):
@@ -118,6 +151,7 @@ class EpochReport(EvalCallback):
             print('No Improvement')
             print(f'   - Best reward: {self.best_mean_reward:.2f}')
         self._advance(rate)
+        self.sync_progress()
         print('-' * 60, flush=True)
         self.epoch_start = now
         return keep_training
@@ -129,7 +163,9 @@ class EpochReport(EvalCallback):
 
 
 def train(steps=2_000_000, path='models/sac', eval_freq=5000, learning_starts=100,
-          n_envs=1, device='cpu'):
+          n_envs=1, device='cpu', resume=None, checkpoint_freq=50000):
+    if steps <= 0 or checkpoint_freq < 0:
+        raise ValueError('Expected steps > 0 and checkpoint_freq >= 0')
     if n_envs < 1 or 0 < eval_freq < n_envs:
         raise ValueError('Expected 1 <= n_envs <= evaluation interval')
     if device == 'cuda' and not torch.cuda.is_available():
@@ -142,13 +178,43 @@ def train(steps=2_000_000, path='models/sac', eval_freq=5000, learning_starts=10
     try:
         evaluation = make_envs(n_eval, seed=123)
         callback = EpochReport(evaluation, best_model_save_path=path, log_path=path,
+                               checkpoint_freq=checkpoint_freq,
                                eval_steps=eval_freq, n_eval_episodes=EVAL_EPISODES,
                                deterministic=True, verbose=0)
-        model = SAC('MlpPolicy', env, policy_kwargs=dict(net_arch=[256, 256]),
-                    learning_starts=learning_starts, seed=42, device=device,
-                    batch_size=512, gradient_steps=-1, verbose=0)
-        model.learn(steps, callback=callback)
-        model.save(f'{path}/final')
+        if resume:
+            model = SAC.load(resume, env=env, device=device)
+            callback.stage = getattr(model, 'curriculum_stage', 1)
+            callback.streak = getattr(model, 'curriculum_streak', 0)
+            callback.best_mean_reward = getattr(model, 'stage_best_reward', -np.inf)
+            history = Path(path) / 'evaluations.npz'
+            if history.exists():
+                with np.load(history) as data:
+                    keep = data['timesteps'] <= model.num_timesteps
+                    callback.evaluations_timesteps = data['timesteps'][keep].tolist()
+                    callback.evaluations_results = data['results'][keep].tolist()
+                    callback.evaluations_length = data['ep_lengths'][keep].tolist()
+                    if 'successes' in data:
+                        callback.evaluations_successes = data['successes'][keep].tolist()
+            env.env_method('set_stage', callback.stage)
+            evaluation.env_method('set_stage', callback.stage)
+            with ZipFile(resume) as archive:
+                if 'replay.pkl' in archive.namelist():
+                    with BufferedReader(archive.open('replay.pkl')) as stream:
+                        model.load_replay_buffer(stream)
+                    if model.replay_buffer.n_envs != n_envs:
+                        raise ValueError(f'Replay buffer requires --n-envs {model.replay_buffer.n_envs}')
+                    print(f'Restored replay buffer ({model.replay_buffer.size()} batches)')
+                else:
+                    print('No replay buffer saved. Starting with an empty buffer.')
+            print(f'Resuming {resume} at {model.num_timesteps:,} steps, stage {callback.stage}')
+        else:
+            model = SAC('MlpPolicy', env, policy_kwargs=dict(net_arch=[256, 256]),
+                        learning_starts=learning_starts, seed=42, device=device,
+                        batch_size=512, gradient_steps=-1, verbose=0)
+        model.learn(steps, callback=callback, reset_num_timesteps=not resume)
+        callback.save_checkpoint('final.zip')
+        if checkpoint_freq and model.num_timesteps >= callback.next_save:
+            callback.save_checkpoint('latest.zip')
     finally:
         if evaluation is not None:
             evaluation.close()
@@ -159,4 +225,9 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--n-envs', type=int, default=1)
     parser.add_argument('--device', choices=['cpu', 'cuda'], default='cpu')
+    parser.add_argument('--resume', type=Path, help='Trusted SAC .zip to continue training')
+    parser.add_argument('--steps', type=int, default=2_000_000, help='Additional training steps')
+    parser.add_argument('--path', default='models/sac', help='Output directory')
+    parser.add_argument('--checkpoint-freq', type=int, default=50_000,
+                        help='Steps between latest.zip saves (0 disables periodic saves)')
     train(**vars(parser.parse_args()))
