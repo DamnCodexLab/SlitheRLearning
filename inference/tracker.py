@@ -1,4 +1,4 @@
-"""Track the snake robot in the flattened (top-down) arena image.
+"""Track the snake robot in the flattened (top-down) arena image. vision.py makes that image.
 
 The snake is found by colour (its green ribs), the ribs are joined into one
 body, and anything thinner than the body (the green tether cable) is removed.
@@ -120,7 +120,7 @@ class SnakeTracker:
     smooth: bool = True           # filter the output over time (see _Smoother)
     _sm: _Smoother = field(default_factory=_Smoother)
     # Black tape lines of the arena, (2, 2) pixel arrays [[x1, y1], [x2, y2]]
-    # (set by arena_warp from the calibration). Dark pixels on them never count.
+    # (set by vision.py from the calibration). Dark pixels on them never count.
     tape_segments: list = field(default_factory=list)
     tape_cm: float = 3.0          # width blanked along each line (tape + blur)
     # Joint layout of snake_8 (cm): pivots joint_pitch apart; the green ribs reach

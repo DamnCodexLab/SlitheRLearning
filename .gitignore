@@ -8,3 +8,7 @@ training/models/
 runs_real/
 runs/
 .vscode/
+
+# written by scripts/ where you run them
+markers.png
+lens_check.jpg

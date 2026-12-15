@@ -8,7 +8,7 @@ from math import pi
 from typing import NamedTuple
 
 # Map, as calibrated on the real floor on 2026-12-15
-# (inference/webcam/calibrations/latest.json, segments S5, S7, S8 and S6)
+# (inference/calibration/arena.json, segments 5, 7, 8 and 6)
 ARENA_SIZE = (2.13, 1.50)
 LINES = (  # S1 to S4: top, right, left, bottom
     ((0.269, 1.212), (2.130, 1.215)),

@@ -92,7 +92,7 @@ def measure(joint, camera, port):
             robot.hold(angles, HOLD)
 
     input(f'Joint {joint} will swing 25 degrees to both sides. Hands off, then press Enter: ')
-    times = film(folder, camera, swing, robot.stop)
+    times, _ = film(folder, camera, swing, robot.stop)
     sent = np.array(robot.sent)
     save_table(folder / 'commands.csv', ['time', 'angle'], sent[:, [0, joint]])
     save_table(folder / 'angles.csv', ['time', 'angle'], zip(times, marker_angles(folder)))

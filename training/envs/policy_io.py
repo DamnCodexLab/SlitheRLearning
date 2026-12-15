@@ -3,8 +3,8 @@
 To change the observation, edit observation_parts. Its size follows by itself.
 To change the actions, edit ACTION_RANGES in config.py. Each name is a CPG setting.
 
-Then make inference/webcam/policy_obs.py do the same, until
-inference/test_policy_obs.py passes, and train a new policy.
+Then make inference/policy.py do the same, until
+inference/test_policy.py passes, and train a new policy.
 """
 import numpy as np
 

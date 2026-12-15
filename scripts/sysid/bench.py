@@ -13,11 +13,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from inference.webcam import webcam_live
-from inference.webcam.arena_warp import load_calib, output_size, warp
-from inference.webcam.lens import Lens
-from inference.webcam.snake_link import SerialLink
-from inference.webcam.snake_tracker import PxToReal, SnakeTracker
+from inference.run import Board
+from inference.vision import Vision, open_camera
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.append(str(REPO / 'training'))  # gait and sim
@@ -34,7 +31,7 @@ class Robot:
     joint_limits = np.array([[-55., 55.]] * n_joints)
 
     def __init__(self, port):
-        self.link = SerialLink(port) if port else None
+        self.board = Board(port, on_line=lambda line: None) if port else None
         self.target = np.zeros(self.n_joints)
         self.sent = []  # (time, joint 1 to 8 in degrees)
         self.stop = threading.Event()
@@ -47,9 +44,9 @@ class Robot:
         """Send the target and wait for the next command time."""
         if self.stop.is_set():
             raise SystemExit('Stopped')
-        if self.link:
-            self.link.send(self.target)
-            self.link.poll()
+        if self.board:
+            self.board.send(self.target)
+            self.board.read()
         now = time.perf_counter()
         self.sent.append((now, *self.target))
         self.next = (self.next or now) + dt
@@ -69,12 +66,11 @@ def new_folder(name):
 
 
 def film(folder, camera, action, stop):
-    """Film while action() runs. Returns the time of every frame.
+    """Film while action() runs. Returns the time of every frame and the camera's name.
 
     Keys in the window: space, q or Esc set stop.
     """
-    names = webcam_live.list_cameras()
-    capture = webcam_live.open_camera(webcam_live.resolve_camera(camera, names))
+    capture, name = open_camera(camera)
     times, video = [], None
     with ThreadPoolExecutor(1) as pool:
         running = pool.submit(action)
@@ -97,7 +93,7 @@ def film(folder, camera, action, stop):
             cv2.destroyAllWindows()
     video.release()
     running.result()  # raises what went wrong in action
-    return np.array(times)
+    return np.array(times), name
 
 
 def frames(folder):
@@ -109,25 +105,15 @@ def frames(folder):
         yield frame
 
 
-def find_snake(folder, camera, times, smooth):
-    """Servo axes (frames x 8 x 2, cm, head first) and head direction (rad) in arena
-    coordinates. Frames without the snake are NaN. smooth filters like on the robot."""
-    names = webcam_live.list_cameras()
-    index = webcam_live.resolve_camera(camera, names)
-    lens = Lens.for_camera(names[index] if index < len(names) else '')
-    arena = load_calib('latest')
-    size = output_size(arena['corners'], arena['real'], 800)
-    to_cm = PxToReal(size, arena['real'])
-    tracker = SnakeTracker(smooth=smooth)
-    tracker.cm_per_px = to_cm.scale
-    tracker.tape_segments = [to_cm.to_px(np.array([line['p1'], line['p2']])) for line in arena['segments']]
+def find_snake(folder, camera_name, times, smooth):
+    """Servo axes (frames x 8 x 2, m, head first) and head direction (rad). Frames
+    without the snake are NaN. smooth filters the positions like on the robot."""
+    vision = Vision(camera_name, smooth)
     points, heads = np.full((len(times), 8, 2), np.nan), np.full(len(times), np.nan)
     for i, (t, frame) in enumerate(zip(times, frames(folder))):
-        flat = warp(lens.undistort(frame) if lens else frame, arena['corners'], size)
-        snake = tracker.update(flat, t)
-        if snake and not snake.held:
-            points[i] = to_cm(snake.points)
-            heads[i] = np.radians(to_cm.heading(snake.head_dir_deg))
+        snake = vision.look(frame, t)
+        if snake:
+            points[i], heads[i] = snake.points, np.arctan2(*snake.head[::-1])
     return points, heads
 
 

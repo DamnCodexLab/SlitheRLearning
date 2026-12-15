@@ -21,7 +21,7 @@ python demo.py       # Watch the gait. On macOS use mjpython demo.py
 python train.py      # Train with randomized friction and motor response
 python eval.py       # Evaluate the best checkpoint over 20 episodes
 python -m unittest -v test_snake
-(cd .. && python -m unittest inference.test_policy_obs)  # Does the robot code still match?
+(cd .. && python -m unittest inference.test_policy)  # Does the robot code still match?
 ```
 
 The default uses one CPU environment. On a GPU node with CUDA-enabled
@@ -74,8 +74,8 @@ its actions mean:
 - **Actions:** edit `ACTION_RANGES` in `envs/config.py`. Each name is a setting
   of the [CPG](gait/cpg.py), so a new one needs an attribute there.
 
-Then change `inference/webcam/policy_obs.py` to match until
-`inference.test_policy_obs` passes, and train a new policy.
+Then change `inference/policy.py` to match until
+`inference.test_policy` passes, and train a new policy.
 
 ## Curriculum
 

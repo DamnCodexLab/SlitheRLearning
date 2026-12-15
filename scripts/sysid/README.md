@@ -5,11 +5,11 @@ put into it, so a policy that works there also works on the floor.
 
 ## Setup
 
-- `pip install numpy mujoco pyserial opencv-contrib-python`, plus `pygrabber` on
-  Windows for camera names
+- `pip install -r inference/requirements.txt mujoco`, and `opencv-contrib-python`
+  instead of `opencv-python` if `cv2.aruco` is missing
 - `inference/arduino/policy_servo` on the board and a separate 5–6 V supply
 - For `recognition.py` and `gait.py`: a camera calibrated with
-  `python -m inference.webcam.arena_warp`
+  `python -m scripts.camera.arena`
 
 A script that moves the robot waits for Enter first. Space in the video window
 stops it, and the board then straightens the snake. Without `--port` nothing
@@ -18,9 +18,10 @@ moves. Recordings go to `data/`, which is not in git.
 ## Order
 
 1. **Weigh and pull the snake by hand**, as below. No script needed.
-2. **`servo.py`** for one joint near the head, one in the middle and one near the tail.
-3. **`recognition.py`** with the snake in the middle and near the edges.
-4. **`gait.py`** last, because it checks all the other numbers together.
+2. **`wiring.py`**, to be sure that commands reach the right servos.
+3. **`servo.py`** for one joint near the head, one in the middle and one near the tail.
+4. **`recognition.py`** with the snake in the middle and near the edges.
+5. **`gait.py`** last, because it checks all the other numbers together.
 
 After changing a number in `make_description.py`, run
 `python hardware/description/make_description.py 8 10`. Then train again.

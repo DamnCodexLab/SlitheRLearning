@@ -42,7 +42,7 @@ def motion(times, points, freq):
     along = np.array([np.nanmean(points[wave == w][:, 0] - points[wave == w][:, -1], axis=0) for w in waves])
     heading = np.unwrap(np.arctan2(along[:, 1], along[:, 0]))
     duration = (len(center) - 1) / freq
-    return (np.linalg.norm(np.diff(center, axis=0), axis=1).sum() / duration,
+    return (np.linalg.norm(np.diff(center, axis=0), axis=1).sum() / duration * 100,
             np.degrees(heading[-1] - heading[0]) / duration)
 
 
@@ -58,7 +58,7 @@ def simulate(gait, floor, axle):
     cpg, points = CPG(sim, **gait), []
     for _ in range(round(SECONDS / 0.02)):
         cpg.step()
-        points.append(sim.get_positions() * 100)
+        points.append(sim.get_positions())
     return motion(np.arange(len(points)) * 0.02, np.array(points), gait['freq'])
 
 
@@ -74,13 +74,13 @@ def measure(camera, port):
             robot.hold(np.zeros(robot.n_joints), 1.)
             CPG(robot, **gait).run(SECONDS)
 
-        times = film(part, camera, crawl, robot.stop)
-        points, _ = find_snake(part, camera, times, smooth=False)
+        times, name = film(part, camera, crawl, robot.stop)
+        points, _ = find_snake(part, name, times, smooth=False)
         crawling = times >= robot.sent[0][0] + 1.
         rows.append([*gait.values(), *motion(times[crawling], points[crawling], gait['freq'])])
         print(f'    {rows[-1][-2]:.1f} cm/s, {rows[-1][-1]:.0f} deg/s')
-        if robot.link:
-            robot.link.close()
+        if robot.board:
+            robot.board.close()
     save_table(folder / 'gaits.csv', [*GAITS[0], 'speed', 'turn'], rows)
     return folder / 'gaits.csv'
 

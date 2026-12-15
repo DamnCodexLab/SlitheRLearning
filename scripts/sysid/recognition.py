@@ -26,12 +26,12 @@ if __name__ == '__main__':
     args = parser.parse_args()
 
     folder, stop = new_folder('recognition'), threading.Event()
-    times = film(folder, args.camera, lambda: stop.wait(args.seconds), stop)
-    points, heads = find_snake(folder, args.camera, times, smooth=True)
+    times, camera = film(folder, args.camera, lambda: stop.wait(args.seconds), stop)
+    points, heads = find_snake(folder, camera, times, smooth=True)
     save_table(folder / 'track.csv', ['time', 'head'] + [f'{axis}{i}' for i in range(1, 9) for axis in 'xy'],
                np.column_stack([times, heads, points.reshape(-1, 16)]))
 
-    noise = np.nanmean(np.nanstd(points, axis=0)) / 100
+    noise = np.nanmean(np.nanstd(points, axis=0))
     turn = np.angle(np.exp(1j * (heads - heads[np.isfinite(heads)][0])))
     print(f'{len(times)} frames, {(len(times) - 1) / np.ptp(times):.0f} per second')
     print('Measured values for RECOGNITION in training/sim/config.py:')

@@ -1,6 +1,6 @@
-// Servo receiver for the closed-loop policy (inference/webcam/snake_link.py).
+// Servo receiver for the closed-loop policy (inference/run.py).
 // Arduino Mega 2560, 8 MG90S servos, all swinging side to side.
-// Checked on the robot (snake_link.py --test): pin 2 is at the HEAD, pin 9 at the TAIL.
+// Checked on the robot (scripts/sysid/wiring.py): pin 2 is at the HEAD, pin 9 at the TAIL.
 // Servo power from a separate 5-6 V / 3 A supply.
 //
 // The PC runs the camera, the policy and the CPG, and sends the 8 joint angles 50 times a
@@ -29,7 +29,7 @@ const int SERVO_PIN[N] = {2, 3, 4, 5, 6, 7, 8, 9};   // servo 1 (head) .. 8 (tai
 // j01 (head) drives servo 1 (pin 2), ..., j08 drives servo 8 (pin 9).
 const int PIN_OF[N] = {0, 1, 2, 3, 4, 5, 6, 7};
 // +1 if a positive command turns that servo's module LEFT (counter-clockwise from above).
-// Check with:  python -m inference.webcam.snake_link COM3 --test
+// Check with:  python -m scripts.sysid.wiring --port COM3
 const int SIGN[N] = {1, 1, 1, 1, 1, 1, 1, 1};
 // Centre trim per servo (deg), in case a horn is not mounted exactly straight.
 const float TRIM_DEG[N] = {0, 0, 0, 0, 0, 0, 0, 0};

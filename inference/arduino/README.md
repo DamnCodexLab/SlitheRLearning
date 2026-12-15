@@ -1,10 +1,10 @@
 # Arduino sketches (Mega 2560, 8 MG90S servos)
 
-Signal pins 2 … 9: pin 2 is the servo at the **head**, pin 9 the one at the tail (checked on the robot with `snake_link.py --test`). Servo power comes from a separate 5–6 V / 3 A supply, with GND shared with the Mega.
+Signal pins 2 … 9: pin 2 is the servo at the **head**, pin 9 the one at the tail (checked on the robot with `scripts/sysid/wiring.py`). Servo power comes from a separate 5–6 V / 3 A supply, with GND shared with the Mega.
 
 ```
 arduino/
-├── policy_servo/policy_servo.ino   closed loop: takes joint angles from the PC (webcam/snake_link.py)
+├── policy_servo/policy_servo.ino   closed loop: takes joint angles from the PC (run.py)
 └── serpentine/serpentine.ino       the original Slitherbot open-loop gait, ported to the Mega
 ```
 
@@ -19,7 +19,7 @@ arduino-cli upload -p COM4 --fqbn arduino:avr:mega inference/arduino/policy_serv
 
 ## policy_servo/: closed loop
 
-The PC runs the camera, the policy and the CPG and sends the 8 joint angles 50 times a second; the sketch only puts them on the servos. Frame format, limits (±55°, 600°/s, the simulated servo speed) and the 250 ms timeout back to straight are described at the top of the sketch. Run it from the PC with `inference/webcam/snake_link.py` (see `--test` to move one servo at a time). The measurements in `scripts/sysid/` use the same sketch.
+The PC runs the camera, the policy and the CPG and sends the 8 joint angles 50 times a second; the sketch only puts them on the servos. Frame format, limits (±55°, 600°/s, the simulated servo speed) and the 250 ms timeout back to straight are described at the top of the sketch. `inference/run.py` sends the angles. The measurements in `scripts/sysid/` use the same sketch; `wiring.py` there moves one servo at a time.
 
 ## serpentine/: the original Slitherbot gait
 
@@ -40,4 +40,4 @@ Things to know:
 - 90° maps to 1485 µs here, not the 1500 µs `policy_servo` uses, so the straight pose is about 1.4° off from it.
 - With 8 servos and the original lag (32.7° per joint) the body holds only 0.64 of a wave; the original's 16 servos held 1.3. If the snake wiggles but makes little headway, try `lag = 0.785` (45°) or `0.898` (one full wave).
 - The amplitude is 30°.
-- On our robot pin 2 (servo 0) is at the **head** (checked with `snake_link.py --test`). If the snake crawls tail first, the wave runs the wrong way for this wiring.
+- On our robot pin 2 (servo 0) is at the **head** (checked with `scripts/sysid/wiring.py`). If the snake crawls tail first, the wave runs the wrong way for this wiring.
