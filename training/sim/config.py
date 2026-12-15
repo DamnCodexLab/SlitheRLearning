@@ -1,6 +1,6 @@
 """How the real robot differs from the nominal model.
 
-Results from sysid/ that do not fit in the robot XML go here. Masses, nominal
+Measurements from scripts/sysid/ that do not fit in the robot XML go here. Masses, nominal
 friction and servo strength belong in hardware/description/make_description.py.
 Stage 1 ignores this file. Each episode of stages 2-6 draws from these ranges.
 """

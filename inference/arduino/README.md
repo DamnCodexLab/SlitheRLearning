@@ -19,7 +19,7 @@ arduino-cli upload -p COM4 --fqbn arduino:avr:mega inference/arduino/policy_serv
 
 ## policy_servo/: closed loop
 
-The PC runs the camera, the policy and the CPG and sends the 8 joint angles 50 times a second; the sketch only puts them on the servos. Frame format, limits (±55°, 600°/s, the simulated servo speed) and the 250 ms timeout back to straight are described at the top of the sketch. Run it from the PC with `inference/webcam/snake_link.py` (see `--test` to move one servo at a time). System identification (`sysid/`) uses the same sketch: it adds sequence-numbered angle frames, which the sketch acknowledges with its receive time, and pings for clock synchronisation.
+The PC runs the camera, the policy and the CPG and sends the 8 joint angles 50 times a second; the sketch only puts them on the servos. Frame format, limits (±55°, 600°/s, the simulated servo speed) and the 250 ms timeout back to straight are described at the top of the sketch. Run it from the PC with `inference/webcam/snake_link.py` (see `--test` to move one servo at a time). The measurements in `scripts/sysid/` use the same sketch.
 
 ## serpentine/: the original Slitherbot gait
 

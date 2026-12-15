@@ -64,7 +64,7 @@ Change numbers in two files:
 
 - [envs/config.py](envs/config.py): map, stages, action ranges and reward
 - [sim/config.py](sim/config.py): randomization and recognition errors,
-  including the results of `sysid/` that do not fit in the robot XML
+  including measurements that do not fit in the robot XML
 
 [envs/policy_io.py](envs/policy_io.py) defines what the policy sees and what
 its actions mean:
@@ -199,9 +199,7 @@ constant. With these, the simulated snake also holds until 40 gw forward and
 slides at 1.0 × its weight sideways. Stages 2–6 draw each wheel's axle
 friction from 1.4e-4 to 2.8e-4 N m and the wheel–floor friction from 0.5 to 1.3.
 
-The raw pulls are in [sysid/config/pull_tests.csv](../sysid/config/pull_tests.csv).
-Gaits recorded on the real robot can refine the friction: the system
-identification in [sysid/](../sysid/README.md) fits `wheel_mu` and the axle
-friction to them. Copy its results into `make_description.py` and the
-`RANDOMIZATION` of [sim/config.py](sim/config.py), so training has one source
-for every value.
+The tools in [scripts/sysid/](../scripts/sysid/README.md) measure the servos and
+the recognition and compare real gaits with simulated ones. Copy their results
+into `make_description.py` and [sim/config.py](sim/config.py), so training has
+one source for every value.
