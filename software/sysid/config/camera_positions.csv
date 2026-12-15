@@ -1,0 +1,11 @@
+# Measured robot positions for `python -m sysid.camera_check positions` (README step 1).
+# Arena cm: origin at the bottom-left corner of the outer tape, x to the right, y up (as webcam/arena_warp).
+# Tape a small cross on the floor at each position and measure it with a tape measure. Spread them over
+# the arena, including near the edges. Edit the numbers to where you really put the crosses.
+# The robot is placed straight with the middle of its green body over the cross.
+id,x_cm,y_cm,notes
+P1,35,30,bottom left
+P2,140,30,bottom right
+P3,87.5,75,centre
+P4,35,120,top left
+P5,140,120,top right

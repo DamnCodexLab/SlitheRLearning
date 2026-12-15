@@ -1,0 +1,30 @@
+# Servo mapping and safety limits for software/arduino/sysid_bridge.
+# Every recorded run stores a copy of this file. Analyses compare it with the
+# copy stored by the actuator tests, so change it only between test campaigns.
+
+baud: 115200
+
+# MuJoCo joint j01 (head) .. j08 (tail) -> Arduino servo index (pin = 2 + index).
+# snake_gait.ino and serpentine.ino put the tail servo on pin 2 and the head servo on pin 9.
+servo_index: [7, 6, 5, 4, 3, 2, 1, 0]
+
+# +1: a positive MuJoCo angle (the head-side module turns counter-clockwise seen
+# from above) is sent as more microseconds. Not verified yet: run
+# `python -m sysid.actuator_test sign` and correct the entries that are wrong.
+sign: [1, 1, 1, 1, 1, 1, 1, 1]
+sign_verified: false
+
+center_us: 1500
+us_per_deg: 10.0          # snake_gait.ino uses 10 us/deg; servo_set_angle.ino uses 11.1
+
+# Added to the logical command (deg) before conversion. Leave at 0 while
+# identifying: the actuator offsets are then modelled in simulation instead.
+trim_deg: [0, 0, 0, 0, 0, 0, 0, 0]
+
+# Largest |command| in degrees the PC tools will send. The model allows 55 deg,
+# but README says that limit is unchecked on the snap-fit build. Raise only
+# after checking the mechanical stop by hand.
+soft_limit_deg: 30
+
+# The firmware detaches all servos when no command arrives for this long.
+watchdog_ms: 300

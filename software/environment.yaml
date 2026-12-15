@@ -12,6 +12,8 @@ dependencies:
   - numpy
   - pillow>=10.4          # trajectory frames
   - matplotlib            # plots of gait runs
+  - scipy                 # sysid: optimisation, Latin hypercube
+  - pyyaml                # sysid configs and calibrated sim configs (train.py --sim-config)
   - ffmpeg                # mp4 encoding for recorded runs
   - pip:
       - --extra-index-url https://download.pytorch.org/whl/cpu   # CPU-only PyTorch (no CUDA download)

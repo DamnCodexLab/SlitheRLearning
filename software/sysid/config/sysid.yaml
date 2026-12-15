@@ -1,0 +1,60 @@
+# System identification settings (python -m sysid.identify ...). SI units unless stated.
+
+model: snake_8          # or a path to an .xml, e.g. sysid/models/snake_8_measured.xml
+# Visible body ends along the module x axis (m): back of the m01 rib and front of the m08 rib.
+# Adjust if the tracked length (camera_check analyze: length_cm) differs from the measured green length.
+tracker_tips: {tail_x: -0.005, head_x: 0.0225}
+
+# start: auto takes actuator results (results/actuator/actuator_model.yaml), then contact
+# results (results/contact/contact_model.yaml), then the model value clipped to the bounds.
+# Disabled parameters stay at that start value. scale: log or linear (how the optimizer moves).
+parameters:
+  wheel_mu:           {enabled: true,  lower: 0.1,    upper: 2.0,   scale: log,    start: auto}
+  wheel_crr:          {enabled: true,  lower: 0.002,  upper: 0.3,   scale: log,    start: auto}
+  wheel_damping:      {enabled: false, lower: 1.0e-7, upper: 1.0e-3, scale: log,   start: auto}
+  # Delay is weakly identifiable from locomotion (recovery test): take it from the actuator tests.
+  motor_delay:        {enabled: false, lower: 0.0,    upper: 0.25,  scale: linear, start: auto}
+  servo_kp:           {enabled: false, lower: 0.3,    upper: 10.0,  scale: log,    start: auto}
+  servo_damping:      {enabled: false, lower: 0.002,  upper: 0.1,   scale: log,    start: auto}
+  servo_force:        {enabled: false, lower: 0.05,   upper: 0.35,  scale: log,    start: auto}
+
+sources:
+  actuator: results/actuator/actuator_model.yaml
+  contact: results/contact/contact_model.yaml
+  camera_validation: results/camera/camera_validation.yaml
+
+# One-sigma measurement uncertainty. When results/camera/camera_validation.yaml exists, position_m
+# is replaced by its value and heading_rad by the larger of the two (the camera check measures heading
+# jitter only); a failed camera validation is reported as a warning.
+measurement:
+  position_m: 0.005       # robot centre (mean of the tracker points)
+  heading_rad: 0.05       # tip-to-tip body heading
+  shape_m: 0.008          # tracker points relative to the centre (shape loss only; not validated)
+# Cycle statistics: replaced by the spread between repeats when the data have repeats.
+cycle_sigma: {speed_m_s: 0.01, yaw_rate_rad_s: 0.03, amplitude_m: 0.004}
+
+# Each group adds weight * mean(normalized residual^2) to the cost.
+# Open-loop rollouts are chaotic (stick-slip contact): a 0.1 % friction change moves the
+# end point by centimetres, so long absolute trajectories are not a usable loss.
+# All default losses use robot-level observations: centre position and body heading.
+losses:
+  position: {weight: 0.0}    # centroid trajectory of the whole run from the common start
+  segment:  {weight: 1.0, horizon_cycles: 1.0}   # centre and heading, restarted from the measured pose every cycle
+  window:   {weight: 0.5}    # displacement and heading change over one gait cycle, body frame
+  velocity: {weight: 0.5, half_window_cycles: 0.25}   # local-fit velocity and turn rate
+  cycle:    {weight: 1.0}    # mean forward, lateral and turning speed; undulation amplitude
+  shape:    {weight: 0.0}    # body-frame tracker points: off, per-point accuracy is not validated
+transient_cycles: 1.0        # ignore the amplitude ramp at the start of each gait
+
+# init_samples: Latin-hypercube points evaluated before the local fit; starts: how many of
+# the best (at least 0.15 apart in the unit cube) are refined by the local method below.
+# method nelder-mead (derivative-free; robust to the slightly non-smooth contact cost) or trf
+# (least_squares with finite differences, diff_step). max_nfev counts cost evaluations per start.
+optimizer: {method: nelder-mead, robust_f_scale: 3.0, simplex_step: 0.15, xatol: 0.005, fatol: 0.001,
+            diff_step: 0.05, max_nfev: 60, init_samples: 40, starts: 2}
+# Identifiable: 1-sigma below rel_std_threshold (log parameters, relative) or range_std_threshold
+# (linear parameters, fraction of the bounds), and |correlation| below corr_threshold.
+sensitivity: {step: 0.05, corr_threshold: 0.9, rel_std_threshold: 0.3, range_std_threshold: 0.1, profile_points: 7}
+recovery: {trials: 3, seed: 0, inner_fraction: 0.5, noise_scale: 1.0}
+synthetic: {fps: 30, frame_jitter_s: 0.004, dropout: 0.05, repeats: 1}
+workers: 1

@@ -1,0 +1,8 @@
+# Hardware PC (Windows or Linux) for the camera and serial tools: pip install -r software/sysid/requirements.txt
+# identify / replay additionally need mujoco (see software/environment.yaml).
+numpy
+scipy
+pyyaml
+matplotlib
+pyserial
+opencv-contrib-python   # cv2 with aruco (actuator markers)

@@ -22,9 +22,9 @@ from trajectory import record_epoch
 EVAL_EPISODES = 30
 
 
-def make_envs(count, seed, review=False):
+def make_envs(count, seed, review=False, sim=None):
     return make_vec_env(CurriculumEnv, n_envs=count, seed=seed,
-                        env_kwargs=dict(randomize=True, review=review),
+                        env_kwargs=dict(dict(randomize=True), **(sim or {}), review=review),
                         vec_env_cls=SubprocVecEnv if count > 1 else None)
 
 
@@ -39,12 +39,13 @@ class StraightCheckEnv(SnakeEnv):
         return xy
 
 
-def check_straight():
+def check_straight(sim=None):
     """Stage 0 checks the nominal robot without learning or motor noise."""
     # 2 Hz, 45° amplitude, 45° phase lag: the gait that moves the real robot.
     action = np.array([0.2, 1., -1 / 3, 0.])
     successes = 0
-    with StraightCheckEnv() as env:
+    model = (sim or {}).get('model')
+    with StraightCheckEnv(**({'model': model} if model else {})) as env:
         for seed in range(5):
             env.reset(seed=seed)
             while True:
@@ -59,11 +60,12 @@ class EpochReport(EvalCallback):
     stage = 1
     streak = 0
 
-    def __init__(self, evaluation, eval_steps=5000, checkpoint_freq=50000, **kwargs):
+    def __init__(self, evaluation, eval_steps=5000, checkpoint_freq=50000, sim=None, **kwargs):
         # We gate by total transitions, so SB3 evaluates on every forwarded call.
         super().__init__(evaluation, eval_freq=1, **kwargs)
         self.eval_steps = eval_steps
         self.checkpoint_freq = checkpoint_freq
+        self.sim = sim
 
     def save_checkpoint(self, name):
         # Publish model and buffer together so interrupted writes leave the last save intact.
@@ -127,7 +129,8 @@ class EpochReport(EvalCallback):
             stage_checkpoint = model_dir / f'best_model_stage_{self.stage}.zip'
             copyfile(model_dir / 'best_model.zip', stage_checkpoint)
         video_start = perf_counter()
-        video = record_epoch(self.model, self.best_model_save_path, epoch, stage=self.stage)
+        video = record_epoch(self.model, self.best_model_save_path, epoch, stage=self.stage,
+                             env_kwargs=self.sim)
         now = perf_counter()
         epochs = ceil(self.locals['total_timesteps'] / self.eval_steps)
         print(f"\n{'=' * 60}")
@@ -166,7 +169,7 @@ class EpochReport(EvalCallback):
 
 # Checkpoints in models/sac use the old 234-value observation and cannot be loaded here.
 def train(steps=2_000_000, path='models/sac_v2', eval_freq=5000, learning_starts=10_000,
-          n_envs=1, device='cpu', resume=None, checkpoint_freq=50000):
+          n_envs=1, device='cpu', resume=None, checkpoint_freq=50000, sim_config=None):
     if steps <= 0 or checkpoint_freq < 0:
         raise ValueError('Expected steps > 0 and checkpoint_freq >= 0')
     if n_envs < 1 or 0 < eval_freq < n_envs:
@@ -175,12 +178,17 @@ def train(steps=2_000_000, path='models/sac_v2', eval_freq=5000, learning_starts
         raise RuntimeError('CUDA unavailable. Check GPU allocation and PyTorch build or use --device cpu.')
     n_eval = min(n_envs, EVAL_EPISODES)
     print(f'SAC device: {device} | Training envs: {n_envs} | Eval envs: {n_eval}', flush=True)
-    check_straight()
-    env = make_envs(n_envs, seed=42, review=True)
+    sim = None
+    if sim_config:
+        from sim.config import load_sim_config
+        sim = load_sim_config(sim_config)
+        print(f"Calibrated simulation: {sim['model']} | randomization {sim['randomize']}", flush=True)
+    check_straight(sim)
+    env = make_envs(n_envs, seed=42, review=True, sim=sim)
     evaluation = None
     try:
-        evaluation = make_envs(n_eval, seed=123)
-        callback = EpochReport(evaluation, best_model_save_path=path, log_path=path,
+        evaluation = make_envs(n_eval, seed=123, sim=sim)
+        callback = EpochReport(evaluation, best_model_save_path=path, log_path=path, sim=sim,
                                checkpoint_freq=checkpoint_freq,
                                eval_steps=eval_freq, n_eval_episodes=EVAL_EPISODES,
                                deterministic=True, verbose=0)
@@ -233,4 +241,5 @@ if __name__ == '__main__':
     parser.add_argument('--path', default='models/sac_v2', help='Output directory')
     parser.add_argument('--checkpoint-freq', type=int, default=50_000,
                         help='Steps between latest.zip saves (0 disables periodic saves)')
+    parser.add_argument('--sim-config', help='calibrated model and randomization from sysid (default: none)')
     train(**vars(parser.parse_args()))

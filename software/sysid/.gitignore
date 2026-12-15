@@ -1,0 +1,3 @@
+# Raw recordings stay local (large videos).
+data/
+*.avi
