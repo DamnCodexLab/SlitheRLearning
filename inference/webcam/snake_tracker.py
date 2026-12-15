@@ -317,6 +317,16 @@ class SnakeTracker:
     def _candidates(self, mask: np.ndarray) -> list[_Cand]:
         h, w = mask.shape[:2]
         D = max(h, w)
+        mk = self._marker_mask()
+        mk_min = 6 * (D / 800) ** 2
+        # Pieces whose GREEN reaches the very edge of the picture come in from
+        # outside the arena (the tether cable has green wires); the snake never
+        # does. (Its mask can touch the edge through dark pixels - the border tape,
+        # a shadow - when it runs along the wall, so only green counts.) Remove them
+        # BEFORE grouping: otherwise the grouping bridges the snake's tail to them
+        # through bits of its cable and the snake is lost with them. A piece
+        # carrying the red head tape stays (the cable is trimmed off it below).
+        mask = self._drop_edge_pieces(mask, mk, mk_min)
         # Group pieces that lie close together (ribs split by shadows) into one body.
         kg = max(5, int(round(17 * D / 800.0)) | 1)
         ker = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kg, kg))
@@ -324,14 +334,6 @@ class SnakeTracker:
         contours, _ = cv2.findContours(grouped, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
         min_area = 300 * (D / 800.0) ** 2   # of the grown blob
         cands = [c for c in contours if cv2.contourArea(c) >= min_area]
-        # Cables come in from outside the arena; the snake is inside. Drop blobs
-        # that touch the image border (unless nothing else is left).
-        b = int(0.02 * D)
-        def touches_border(c):
-            x, y, cw, ch = cv2.boundingRect(c)
-            return x <= b or y <= b or x + cw >= w - b or y + ch >= h - b
-        inside = [c for c in cands if not touches_border(c)]
-        cands = inside or cands
         out = []
         for c in cands:
             # Work inside the blob's box only (much faster than the full image).
@@ -345,11 +347,74 @@ class SnakeTracker:
             if len(xs) < 20:
                 continue
             body = cv2.morphologyEx(blob, cv2.MORPH_CLOSE, ker)
+            if mk is not None and self.cm_per_px:
+                body, blob = self._trim_from_marker(body, blob, mk[y0:y1, x0:x1], mk_min)
+                ys, xs = np.nonzero(blob)
+                if len(xs) < 20:
+                    continue
             cnt = max(cv2.findContours(body, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE,
                                        offset=(x0, y0))[0], key=cv2.contourArea)
             center = np.array([xs.mean() + x0, ys.mean() + y0])
             out.append(_Cand(center, float(len(xs)), cnt, body, np.array([x0, y0])))
         return out
+
+    def _drop_edge_pieces(self, mask: np.ndarray, mk: np.ndarray | None,
+                          mk_min: float, e: int = 3) -> np.ndarray:
+        """mask without the connected pieces that have green within e px of the
+        picture edge, except a piece holding >= mk_min red head-tape pixels.
+        Flood fills from the edge seeds only, so it stays cheap."""
+        if self.raw_mask is None:
+            return mask
+        h, w = mask.shape[:2]
+        g, m = self.raw_mask, mask
+        strips = [(slice(0, e + 1), slice(None)), (slice(h - e - 1, h), slice(None)),
+                  (slice(None), slice(0, e + 1)), (slice(None), slice(w - e - 1, w))]
+        seeds = []
+        for sy, sx in strips:
+            ys, xs = np.nonzero((g[sy, sx] > 0) & (m[sy, sx] > 0))
+            seeds += list(zip(xs + (sx.start or 0), ys + (sy.start or 0)))
+        if not seeds:
+            return mask
+        mpts = cv2.findNonZero(mk) if mk is not None else None
+        mpts = mpts.reshape(-1, 2) if mpts is not None else np.zeros((0, 2), int)
+        out = mask.copy()
+        for x, y in seeds:
+            if out[y, x] != 255:
+                continue                              # already handled with its piece
+            cv2.floodFill(out, None, (int(x), int(y)), 128, flags=8)
+            keep = len(mpts) and np.count_nonzero(out[mpts[:, 1], mpts[:, 0]] == 128) >= mk_min
+            cv2.floodFill(out, None, (int(x), int(y)), 254 if keep else 0, flags=8)
+        out[out == 254] = 255
+        return out
+
+    def _trim_from_marker(self, body: np.ndarray, blob: np.ndarray, mk: np.ndarray,
+                          mk_min: float) -> tuple[np.ndarray, np.ndarray]:
+        """Cut off what lies farther from the red head tape (on J1), walking inside
+        the body, than the snake reaches (J1 -> tail tip + 3 cm): the tether cable
+        grouped onto the tail. Unchanged if the tape is not on this body."""
+        hit = cv2.bitwise_and(mk, cv2.dilate(body, np.ones((5, 5), np.uint8)))
+        mys, mxs = np.nonzero(hit)
+        if len(mxs) < mk_min:
+            return body, blob
+        reach = (self.joint_pitch * (self.n_joints - 1) + self.green_back + 3.0) / self.cm_per_px
+        bys, bxs = np.nonzero(body)
+        mx, my = mxs.mean(), mys.mean()
+        if ((bxs - mx) ** 2 + (bys - my) ** 2).max() <= reach ** 2:
+            return body, blob                         # all within reach even in a straight line
+        s = 3                                         # 1/3 size: plenty for a length cut
+        sh, sw = (body.shape[0] + s - 1) // s, (body.shape[1] + s - 1) // s
+        # any coverage counts: plain subsampling would cut the thin links between ribs
+        small = (cv2.resize(body, (sw, sh), interpolation=cv2.INTER_AREA) > 0).astype(np.uint8)
+        bys, bxs = np.nonzero(small)
+        if not len(bxs):
+            return body, blob
+        k = int(np.argmin((bxs - mx / s) ** 2 + (bys - my / s) ** 2))
+        dist = self._geodesic(small, (int(bys[k]), int(bxs[k])))
+        keep = ((dist >= 0) & (dist * s <= reach)).astype(np.uint8) * 255
+        if cv2.countNonZero(keep) >= cv2.countNonZero(small):
+            return body, blob                         # nothing beyond the tail: no cable
+        keep = cv2.resize(keep, (body.shape[1], body.shape[0]), interpolation=cv2.INTER_NEAREST)
+        return cv2.bitwise_and(body, keep), cv2.bitwise_and(blob, keep)
 
     @staticmethod
     def _geodesic(mask: np.ndarray, src: tuple[int, int]) -> np.ndarray:
@@ -559,9 +624,13 @@ class SnakeTracker:
     def _marker_mask(self) -> np.ndarray | None:
         if self._hsv is None:
             return None
+        key = (id(self._hsv), str(self.marker_ranges))   # once per frame (and range)
+        if getattr(self, "_mk_key", None) == key:
+            return self._mk
         m = np.zeros(self._hsv.shape[:2], np.uint8)
         for lo, hi in self.marker_ranges:
             m |= cv2.inRange(self._hsv, np.array(lo, np.uint8), np.array(hi, np.uint8))
+        self._mk_key, self._mk = key, m
         return m
 
     def _has_marker(self, c: _Cand, mk: np.ndarray, D: float) -> bool:
@@ -630,7 +699,13 @@ class SnakeTracker:
                 return pick
             # Nothing whole near the last position, but a whole snake elsewhere:
             # the track was on something else (or the snake was carried) - switch.
+            # Not to something less green than the piece near the track, though:
+            # that is the snake cut short by a hand, and a heap of cable elsewhere
+            # (green wires on dark ones) passing for a whole snake.
             whole = [c for c in ok if full(c)]
+            if pick is not None:
+                g = self.green_share(pick)
+                whole = [c for c in whole if self.green_share(c) >= g]
             if whole:
                 return min(whole, key=size_err)
             return pick

@@ -266,6 +266,8 @@ class PolicyController:
             pms = (time.perf_counter() - t1) * 1000
             p = self.b.set_action(act)
             ang = self.b.last_angles
+            if self.step == 0:              # as in the simulator, the CPG starts with the first action
+                self._t_cpg = time.perf_counter()
             phi, r, rd = self.b.cpg.phi[0], self.b.cpg.r[0], self.b.cpg.r_dot[0]
         self.action, self.params = act, p
         c = center if center is not None else pts.mean(axis=0)
@@ -285,7 +287,7 @@ class PolicyController:
             t_next += period
             now = time.perf_counter()
             with self.lock:
-                if self.running:
+                if self.running and self.step > 0:
                     steps = round((now - self._t_cpg) / self.b.cpg.dt)
                     if steps > 0:
                         self.b.cpg.advance(steps * self.b.cpg.dt)
