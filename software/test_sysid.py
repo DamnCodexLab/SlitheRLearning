@@ -12,30 +12,38 @@ import mujoco
 import numpy as np
 
 from sysid.common import N_JOINTS, local_poly, model_path, read_csv
-from sysid.hardware.serial_bridge import HardwareConfig, SafetyError, SerialBridge, fit_clock
+from sysid.hardware.serial_bridge import HardwareConfig, SafetyError, SerialBridge, Stop, fit_clock
 from sysid.model import ModelParams, Replayer
 from sysid.model.params import apply_to_spec
 
 HAS_SCIPY = importlib.util.find_spec('scipy') is not None
 HAS_YAML = importlib.util.find_spec('yaml') is not None
-HW = dict(servo_index=[7, 6, 5, 4, 3, 2, 1, 0], sign=[1] * 8, trim_deg=[0] * 8, center_us=1500,
-          us_per_deg=10, soft_limit_deg=30, watchdog_ms=300, baud=115200)
+HW = dict(soft_limit_deg=30, baud=115200)
 
 
 class HardwareConfigTests(unittest.TestCase):
-    def test_mapping(self):
-        cfg = HardwareConfig(dict(HW, sign=[1, -1, 1, 1, 1, 1, 1, 1], trim_deg=[0, 0, 2, 0, 0, 0, 0, 0]))
-        us = cfg.to_us([10, 10, 0, 0, 0, 0, 0, -20])
-        # j01 (head) drives servo 7, j08 (tail) drives servo 0.
-        self.assertEqual(us[7], 1600)
-        self.assertEqual(us[6], 1400)           # sign -1
-        self.assertEqual(us[5], 1520)           # trim 2 deg
-        self.assertEqual(us[0], 1300)
-
     def test_rejects_bad_config(self):
-        for bad in (dict(servo_index=[0] * 8), dict(sign=[2] * 8), dict(soft_limit_deg=80), dict(trim_deg=[20] * 8)):
+        self.assertEqual(HardwareConfig(HW).limit, 30)
+        for bad in (dict(soft_limit_deg=80), dict(soft_limit_deg=0)):
             with self.assertRaises(ValueError):
                 HardwareConfig(dict(HW, **bad))
+
+
+class FrameTests(unittest.TestCase):
+    def test_policy_servo_frames(self):
+        from sysid.common import import_webcam
+        sl = import_webcam('snake_link')
+        angles = [10, -20.5, 0, 0, 0, 0, 0, 55]
+        plain, timed = sl.angle_frame(angles), sl.angle_frame(angles, seq=70000)
+        # The closed-loop frame is unchanged: 0xA5 0x5A, 8 x int16 (0.01 deg), checksum.
+        self.assertEqual(plain[:2], b'\xA5\x5A')
+        self.assertEqual(len(plain), 19)
+        np.testing.assert_array_equal(np.frombuffer(plain[2:18], '<i2'), [1000, -2050, 0, 0, 0, 0, 0, 5500])
+        self.assertEqual(plain[18], sum(plain[2:18]) & 0xFF)
+        self.assertEqual(timed[:4], b'\xA5\x5B' + (70000 & 0xFFFF).to_bytes(2, 'little'))
+        self.assertEqual(timed[4:20], plain[2:18])
+        self.assertEqual(len(timed), 21)
+        self.assertEqual(len(sl.ping_frame(3)), 5)
 
 
 class FakeBridgeTests(unittest.TestCase):
@@ -43,6 +51,7 @@ class FakeBridgeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             with SerialBridge('fake', HardwareConfig(HW), log_dir=tmp) as bridge:
+                board = bridge.link.ser
                 with self.assertRaises(SafetyError):
                     bridge.arm()                       # nothing sent yet
                 with self.assertRaises(SafetyError):
@@ -50,23 +59,32 @@ class FakeBridgeTests(unittest.TestCase):
                 with self.assertRaises(SafetyError):
                     bridge.send([np.nan] + [0] * 7)
                 bridge.sync(10)
-                bridge.send(np.zeros(N_JOINTS))
+                bridge.send(np.zeros(N_JOINTS))       # not armed: logged, not sent
+                time.sleep(0.05)
+                self.assertEqual(board.n_ok, 0)
                 bridge.arm()
-                self.assertEqual(bridge.state, 'armed')
                 for _ in range(5):
                     bridge.send(np.full(N_JOINTS, 5.))
                     time.sleep(0.01)
+                time.sleep(0.05)
+                self.assertEqual(board.n_ok, 5)
+                np.testing.assert_allclose(board.target, 5.)
+                bridge.link.send(np.zeros(N_JOINTS))  # the closed-loop frame still works, unacknowledged
                 time.sleep(1.1)
                 bridge.sync(10)
-                time.sleep(0.4)                        # no commands: firmware watchdog disarms
-                self.assertEqual(bridge.state, 'disarmed')
+                end = time.perf_counter() + 3.
+                while bridge.fault is None and time.perf_counter() < end:
+                    time.sleep(0.05)                   # no commands: the board reports "idle"
                 self.assertIsNotNone(bridge.fault)
+                with self.assertRaises(Stop):
+                    bridge.send(np.zeros(N_JOINTS))
             cmds, acks, sync = (read_csv(tmp / f) for f in ('commands.csv', 'acks.csv', 'sync.csv'))
             self.assertEqual(len(cmds['seq']), 6)
-            self.assertEqual(len(acks['seq']), 6)
+            self.assertEqual(len(acks['seq']), 5)      # only the commands sent while armed
             to_pc, info = fit_clock(sync)
             # FakeBoard stamps receipt 2 ms after the PC sends; its clock drifts 50 ppm.
-            lag = to_pc(acks['arduino_rx_us']) - cmds['t_send']
+            t_send = dict(zip(cmds['seq'].astype(int), cmds['t_send']))
+            lag = to_pc(acks['arduino_rx_us']) - np.array([t_send[int(q)] for q in acks['seq']])
             self.assertLess(np.max(np.abs(lag - 0.002)), 0.002)
             self.assertAlmostEqual(info['drift_ppm'], 50, delta=40)
 
@@ -169,42 +187,25 @@ class ModelTests(unittest.TestCase):
         for k, v in ModelParams(m2).read(m2).items():
             self.assertAlmostEqual(v, self.P[k], places=6, msg=k)
 
-    @unittest.skipUnless(HAS_YAML, 'needs pyyaml')
-    def test_physical_apply(self):
-        from sysid import physical
-        from sysid.common import save_yaml
-        with tempfile.TemporaryDirectory() as tmp:
-            params, out = Path(tmp) / 'p.yaml', Path(tmp) / 'm.xml'
-            save_yaml(params, {'spec': {'joint_range_deg': 60, 'control_limit_deg': 55},
-                               'measured': {'total_mass_kg': 0.212}})
-            physical.main(['apply', '--params', str(params), '--out', str(out)])
-            m = mujoco.MjModel.from_xml_path(str(out))
-            self.assertAlmostEqual(m.body_subtreemass[1], 0.25, places=6)
-            np.testing.assert_allclose(np.degrees(m.jnt_range[m.actuator_trnid[:, 0], 1]), 60, atol=1e-3)
-            np.testing.assert_allclose(np.degrees(m.actuator_ctrlrange[:, 1]), 55, atol=1e-3)
-            base = mujoco.MjModel.from_xml_path(str(model_path('snake_8')))
-            head = m.body('m08').id         # no servo: scaled by the non-servo factor only
-            self.assertLess(m.body_mass[head], base.body_mass[head])
-
-    def test_randomization_optional_keys(self):
-        from sim.randomization import Randomization
+    def test_export_ranges_use_setup_randomization(self):
+        from sim.randomization import DEFAULTS, Randomization
+        from sysid.identify.export import randomization_ranges
+        fr = {'fitted': {'wheel_mu': {'one_sigma_interval': [0.55, 0.65]},
+                         'wheel_crr': {'one_sigma_interval': [0.18, 0.22]},
+                         'wheel_damping': {'one_sigma_interval': [1e-5, 3e-5]}}, 'fixed_origin': {}}
+        params = {'wheel_mu': 0.6, 'wheel_crr': 0.2, 'wheel_damping': 2e-5}
+        out = randomization_ranges(fr, params, 0.15, model_path('snake_8'))
+        self.assertEqual(set(out), {'friction', 'axle_friction'})
+        self.assertTrue(set(out) <= set(DEFAULTS))
         m = mujoco.MjModel.from_xml_path(str(model_path('snake_8')))
-        base = Randomization(m, True)
-        base.reset(m, np.random.default_rng(3))
-        ref = m.geom_friction.copy(), m.actuator_gainprm.copy(), base.gain.copy(), base.delay.copy()
-        axle = m.dof_frictionloss[base.wheel_dofs].copy()
-        base.restore(m)
-        extra = Randomization(m, {'wheel_frictionloss': (1e-4, 2e-4), 'wheel_damping': (1e-5, 3e-5)})
-        extra.reset(m, np.random.default_rng(3))
-        # The default draws are unchanged: the optional ones come last.
-        np.testing.assert_array_equal(m.geom_friction, ref[0])
-        np.testing.assert_array_equal(m.actuator_gainprm, ref[1])
-        np.testing.assert_array_equal(extra.gain, ref[2])
-        np.testing.assert_array_equal(extra.delay, ref[3])
-        fl = m.dof_frictionloss[extra.wheel_dofs]
-        self.assertTrue(np.all((fl >= 1e-4) & (fl <= 2e-4)))
-        extra.restore(m)
-        np.testing.assert_array_equal(m.dof_frictionloss[extra.wheel_dofs], axle)
+        mp = ModelParams(m)
+        lo, hi = out['axle_friction']
+        self.assertLess(lo, 0.2 * mp.radius * mp.wheel_load)
+        self.assertGreater(hi, 0.2 * mp.radius * mp.wheel_load)
+        rnd = Randomization(m, out)
+        rnd.reset(m, np.random.default_rng(3))
+        fl = m.dof_frictionloss[rnd.axles]
+        self.assertTrue(np.all((fl >= lo) & (fl <= hi)))
 
 
 class ReplayTests(unittest.TestCase):
@@ -217,6 +218,12 @@ class ReplayTests(unittest.TestCase):
         np.testing.assert_allclose(xy, [0.4, 0.3], atol=1e-9)
         self.assertAlmostEqual(yaw, 0.7, places=9)
         self.assertLess(rms, 1e-9)
+        # The tracker's J1..J8 are the simulation's joint positions.
+        from sim import Simulation
+        sim = Simulation('snake_8')
+        sim.set_pose((0.4, 0.3), 0.7, q)
+        np.testing.assert_allclose(pts, sim.get_positions(), atol=1e-12)
+        sim.close()
         t_cmd = np.arange(0, 2, 0.02)
         cmd = 20 * np.sin(2 * np.pi * t_cmd[:, None] - np.arange(8))
         init = {'t0': 0., 'xy': np.array([0.4, 0.3]), 'yaw': 0.7}

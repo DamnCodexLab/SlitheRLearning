@@ -9,11 +9,14 @@ from .randomization import Randomization
 DESCRIPTION = Path(__file__).resolve().parents[2] / 'hardware' / 'description'
 
 
+def model_path(model):
+    """A name means hardware/description/<name>.xml; a path ending in .xml is that file."""
+    return Path(model) if str(model).endswith('.xml') else DESCRIPTION / f'{model}.xml'
+
+
 class Simulation:
     def __init__(self, model='snake_10', render_mode=None, randomize=False):
-        # A name loads hardware/description/<name>.xml; a path ending in .xml loads that file.
-        path = Path(model) if str(model).endswith('.xml') else DESCRIPTION / f'{model}.xml'
-        self.m = m = mujoco.MjModel.from_xml_path(str(path))
+        self.m = m = mujoco.MjModel.from_xml_path(str(model_path(model)))
         self.d = mujoco.MjData(m)
         self.dt = m.opt.timestep
         self.n_joints = m.nu

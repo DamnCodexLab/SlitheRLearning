@@ -248,8 +248,8 @@ class Objective:
 _W = {}
 
 
-def _init_worker(model, tips, runs, plans):
-    _W['replayer'] = Replayer(model, tips)
+def _init_worker(model, runs, plans):
+    _W['replayer'] = Replayer(model)
     _W['runs'] = runs
     _W['plans'] = plans
 
@@ -270,7 +270,7 @@ class Evaluator:
 
     cfg: when the segment loss is on, each run is also simulated in short segments."""
 
-    def __init__(self, model, tips, runs, workers=1, cfg=None):
+    def __init__(self, model, runs, workers=1, cfg=None):
         self.n = len(runs)
         self.pool = None
         plans = None
@@ -278,9 +278,9 @@ class Evaluator:
             plans = [segment_plan(r, cfg) for r in runs]
         if workers > 1:
             self.pool = ProcessPoolExecutor(workers, initializer=_init_worker,
-                                            initargs=(model, tips, runs, plans))
+                                            initargs=(model, runs, plans))
         else:
-            _init_worker(model, tips, runs, plans)
+            _init_worker(model, runs, plans)
 
     def __call__(self, params_list):
         jobs = [(p, i) for p in params_list for i in range(self.n)]

@@ -30,7 +30,9 @@ Keys (live):
     d        re-calibrate: corners and inner lines (3 s)
     b        re-capture only the inner lines (3 s), corners kept
     l        unlock / lock the corners (unlocked = follow the border live)
-    r        pick the 4 corners by hand: click them in any order
+    r        pick the 4 corners by hand: click the OUTER rectangle's corners roughly,
+             in any order; each side then snaps to the tape near it (refine_quad).
+             Use this when the camera also sees the room and the automatic border is wrong
     w        save this calibration (corners + segments) as calibrations/latest.json;
              next time start with --calib to use it and skip calibrating
     p        print the inner line segments and save them to arena_segments.json
@@ -751,6 +753,12 @@ def main() -> None:
 
             if picking and len(clicks) == 4:
                 quad = order_corners(np.array(clicks, dtype=np.float32))
+                # Same reach as the first follow update: clicks are rough.
+                snapped, why = refine_quad(frame, quad, reach=60.0)
+                if snapped is None:
+                    print(f"Could not snap the clicks to the tape ({why}): using the clicked corners")
+                else:
+                    quad = snapped
                 picking, locked = False, True
                 print("Corners set by hand (locked); capturing the lines...")
                 start_calibration()              # re-capture the lines for these corners

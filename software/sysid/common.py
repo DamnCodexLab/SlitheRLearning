@@ -1,6 +1,7 @@
 """Paths, file formats and small numeric helpers shared by the sysid tools."""
 import csv
 import hashlib
+import importlib
 import json
 import subprocess
 import sys
@@ -11,7 +12,6 @@ import numpy as np
 
 SOFTWARE = Path(__file__).resolve().parents[1]
 REPO = SOFTWARE.parent
-DESCRIPTION = REPO / 'hardware' / 'description'
 SYSID = SOFTWARE / 'sysid'
 CONFIG = SYSID / 'config'
 DATA = SYSID / 'data'
@@ -24,9 +24,16 @@ JOINTS = [f'j{i:02d}' for i in range(1, N_JOINTS + 1)]  # MuJoCo order, j01 = he
 
 
 def model_path(model):
-    """A model name in hardware/description, or a path to an .xml file."""
-    model = str(model)
-    return Path(model) if model.endswith('.xml') else DESCRIPTION / f'{model}.xml'
+    """A model name in hardware/description, or a path to an .xml file (sim.simulation.model_path)."""
+    from sim.simulation import model_path as path   # needs mujoco: not imported by the hardware tools
+    return path(model)
+
+
+def import_webcam(name):
+    """A module of software/webcam (arena_warp, lens, snake_tracker, snake_link, ...)."""
+    if str(WEBCAM) not in sys.path:
+        sys.path.insert(0, str(WEBCAM))
+    return importlib.import_module(name)
 
 
 def _yaml():

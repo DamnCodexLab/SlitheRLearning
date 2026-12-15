@@ -2,6 +2,9 @@
 
 Servo target = g * cmd(t - motor_delay) + offset, held between commands (zero-order hold).
 Randomization is never used. Recorded runs are loaded by sysid.runs.
+
+The camera reports SnakeTracker's joint pivots J1..J8 (webcam/snake_tracker.py), the
+same points as sim.Simulation.get_positions(): the model is observed at its joint anchors.
 """
 import mujoco
 import numpy as np
@@ -9,21 +12,13 @@ import numpy as np
 from ..common import N_JOINTS, model_path, zoh
 from .params import ModelParams, command_transform
 
-# Visible (green rib) extent along each module's x axis, metres, from the rib collision box in
-# make_description.py: the tail tip is the back of m01's rib, the head tip the front of m08's rib.
-DEFAULT_TIPS = {'tail_x': -0.005, 'head_x': 0.0225}
-
-
-def resample(path, n):
-    """Centres of n equal parts of a polyline (first part at path[0]); SnakeTracker._resample."""
-    seg = np.linalg.norm(np.diff(path, axis=0), axis=1)
-    s = np.concatenate([[0.], np.cumsum(seg)])
-    q = (np.arange(n) + .5) / n * s[-1]
-    return np.column_stack([np.interp(q, s, path[:, 0]), np.interp(q, s, path[:, 1])])
+# Green rib ends along the end modules' x axes (m), for drawing synthetic videos: the head tip
+# is 2.25 cm in front of J1 and the tail tip 0.5 cm behind J8 (SnakeTracker green_front / green_back).
+GREEN_TIPS = {'tail_x': -0.005, 'head_x': 0.0225}
 
 
 class Replayer:
-    def __init__(self, model='snake_8', tips=None):
+    def __init__(self, model='snake_8'):
         self.m = mujoco.MjModel.from_xml_path(str(model_path(model)))
         self.d = mujoco.MjData(self.m)
         self.k = mujoco.MjData(self.m)          # scratch data for kinematics of stored states
@@ -31,11 +26,11 @@ class Replayer:
         self.mp = ModelParams(m)
         self.act = self.mp.act
         names = [f'j{i:02d}_V' for i in range(1, m.nu + 1)]
-        self.qadr = m.jnt_qposadr[[m.joint(n).id for n in names]]
+        self.jids = np.array([m.joint(n).id for n in names])     # J1 (head) .. J8
+        self.qadr = m.jnt_qposadr[self.jids]
         self.limits = m.actuator_ctrlrange[self.act].copy()
         # Tail to head: m01 .. m08 (m08 carries the head rib).
         self.bodies = np.array([m.body(f'm{i:02d}').id for i in range(1, m.nu + 1)])
-        self.tips = dict(DEFAULT_TIPS, **(tips or {}))
         self.root_qpos = m.jnt_qposadr[m.joint('root').id]
         self.params = {}
 
@@ -49,12 +44,14 @@ class Replayer:
         d = d or self.d
         pos = d.xpos[self.bodies, :2]
         x_axis = d.xmat[self.bodies].reshape(-1, 3, 3)[:, :2, 0]
-        tail = pos[0] + self.tips['tail_x'] * x_axis[0]
-        head = pos[-1] + self.tips['head_x'] * x_axis[-1]
+        tail = pos[0] + GREEN_TIPS['tail_x'] * x_axis[0]
+        head = pos[-1] + GREEN_TIPS['head_x'] * x_axis[-1]
         return np.vstack([head, pos[::-1], tail])
 
     def tracker_points(self, d=None):
-        return resample(self.polyline(d), N_JOINTS)
+        """Joint pivots J1..J8 (m), what the tracker reports."""
+        d = d or self.d
+        return d.xanchor[self.jids, :2].copy()
 
     def joint_angles(self, d=None):
         d = d or self.d
@@ -133,7 +130,7 @@ class Replayer:
             self.k.qpos[:] = state
             mujoco.mj_kinematics(m, self.k)
             poly[i] = self.polyline(self.k)
-            points[i] = resample(poly[i], N_JOINTS)
+            points[i] = self.tracker_points(self.k)
             q[i] = self.k.qpos[self.qadr]
             frames[i] = self.k.xmat[self.bodies].reshape(-1, 3, 3)
         return {'t': t_eval, 'points': points, 'q': np.rad2deg(q), 'polyline': poly,

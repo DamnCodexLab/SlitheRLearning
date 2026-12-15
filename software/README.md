@@ -168,18 +168,8 @@ constant. With these, the simulated snake also holds until 40 gw forward and
 slides at 1.0 × its weight sideways. Stages 2–6 draw each wheel's axle
 friction from 1.4e-4 to 2.8e-4 N m and the wheel–floor friction from 0.5 to 1.3.
 
-Speeds can refine the fit. Run several gaits on the real robot. Amplitudes of 10–20°
-separate the candidate values best. Measure the centroid's straight-line speed with the video
-recognition after the wave settles. Write one row per gait:
-
-```csv
-freq,amp,phase,speed
-0.5,10,45,0.8
-0.5,20,45,3.0
-```
-
-Then run `python calibrate.py measured.csv`. It prints the error for each
-candidate friction and compares real and simulated speeds at the best one.
-Set `WHEEL_FRICTION` and the `axle_friction` range around that value,
-regenerate with `python hardware/description/make_description.py 8`, and
-retrain.
+The raw pulls are in [sysid/config/pull_tests.csv](sysid/config/pull_tests.csv).
+Gaits recorded on the real robot can refine the friction: the system
+identification in [sysid/](sysid/README.md) fits `wheel_mu` and the axle
+friction to them and exports a calibrated model and randomization ranges
+(`python train.py --sim-config ...`).

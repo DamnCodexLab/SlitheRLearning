@@ -2,7 +2,8 @@
 
 Recording keeps the raw frames (video.avi) and the PC time of every frame
 (frames.csv), so tracking can be rerun later with other settings. Tracking uses
-the existing arena_warp homography and SnakeTracker unchanged.
+webcam/lens.py, the arena_warp homography and SnakeTracker as they are; the arena
+calibration and its lens file are copied into every run folder.
 """
 import shutil
 import sys
@@ -12,10 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..common import WEBCAM, CsvLog, read_csv
-
-if str(WEBCAM) not in sys.path:
-    sys.path.insert(0, str(WEBCAM))
+from ..common import CsvLog, import_webcam, read_csv
 
 
 def _cv2():
@@ -27,15 +25,13 @@ def _cv2():
 
 
 def _webcam():
-    import arena_warp
-    import snake_tracker
-    import webcam_live
-    return arena_warp, snake_tracker, webcam_live
+    return import_webcam('arena_warp'), import_webcam('snake_tracker'), import_webcam('webcam_live')
 
 
+# j1..j8: SnakeTracker's joint pivots, J1 = head end (sim j01_V), as in arena_warp --log.
 TRACK_HEADER = (['frame', 't', 'state', 'cx', 'cy', 'heading_deg', 'head_dir_deg', 'length',
                  'head_x', 'head_y', 'tail_x', 'tail_y', 'cable']
-                + [f'p{i}_{a}' for i in range(1, 9) for a in 'xy'])
+                + [f'j{i}_{a}' for i in range(1, 9) for a in 'xy'])
 
 
 # ---------------------------------------------------------------- recording
@@ -114,12 +110,35 @@ class CameraRecorder(threading.Thread):
         self.log.close()
 
 
+def calibration_lens(calib):
+    """The webcam/lens.py lens an arena calibration was made with (None = raw picture).
+
+    arena_warp stores the lens tag in the calibration; the matching lens file is the copy in
+    the calibration's folder (lens.json, in a run folder) or one of webcam/calibrations/lens_*.json."""
+    tag = calib.get('lens')
+    if tag is None:
+        raise ValueError(f"{calib['path']}: no 'lens' entry (calibration from before webcam/lens.py); "
+                         'recalibrate with webcam/arena_warp.py')
+    if not tag:
+        return None
+    ln = import_webcam('lens')
+    local = Path(calib['path']).parent / 'lens.json'
+    for path in ([local] if local.exists() else []) + sorted(ln.LENS_DIR.glob('lens_*.json')):
+        lens = ln.Lens.load(path)
+        if lens.tag() == tag:
+            return lens
+    raise ValueError(f"{calib['path']}: no lens file matches its lens '{tag}'")
+
+
 def copy_calibration(name, out_dir):
-    """Keep the arena calibration used for a run next to its data."""
+    """Keep the arena calibration used for a run, and its lens file, next to its data."""
     aw, _, _ = _webcam()
     calib = aw.load_calib(name)
+    lens = calibration_lens(calib)
     dst = Path(out_dir) / 'arena_calib.json'
     shutil.copyfile(calib['path'], dst)
+    if lens is not None:
+        shutil.copyfile(lens.path, Path(out_dir) / 'lens.json')
     return dst
 
 
@@ -129,16 +148,29 @@ class Arena:
     def __init__(self, calib_path, out_long=800):
         aw, st, _ = _webcam()
         calib = aw.load_calib(str(calib_path))
-        self.quad = calib['corners']
-        self.real = tuple(calib.get('real', aw.REAL_SIZE))
+        self.quad = calib['corners']        # in the lens's undistorted picture
+        self.real = tuple(calib['real'])
         self.size = aw.output_size(self.quad, self.real, out_long)
         self.conv = st.PxToReal(self.size, self.real)
         self.calib = calib
-        self.lens = aw.Lens(calib['k1'])   # corners are in undistorted camera px
-        self._aw = aw
+        self.lens = calibration_lens(calib)
+        # Tape lines in warped pixels: the tracker ignores dark pixels on them (as in arena_warp).
+        self.tape_px = [self.conv.to_px(np.array([g['p1'], g['p2']], float)) for g in calib.get('segments', [])]
+        self._aw, self._st = aw, st
+
+    def undistort(self, frame):
+        return frame if self.lens is None else self.lens.undistort(frame)
 
     def warp(self, frame):
-        return self._aw.warp(self.lens(frame), self.quad, self.size)
+        return self._aw.warp(self.undistort(frame), self.quad, self.size)
+
+    def tracker(self):
+        """SnakeTracker set up as arena_warp sets it up, without its output smoothing
+        (identification wants the raw measurements)."""
+        tracker = self._st.SnakeTracker(smooth=False)
+        tracker.cm_per_px = self.conv.scale
+        tracker.tape_segments = self.tape_px
+        return tracker
 
     def camera_to_arena(self, px, frame_size):
         """Raw camera pixel(s) -> arena cm: lens undistortion, then the floor homography.
@@ -147,8 +179,12 @@ class Arena:
         W, H = self.size
         dst = np.float32([[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]])
         M = cv2.getPerspectiveTransform(self.quad.astype(np.float32), dst)
-        p = self.lens.points(px, frame_size).reshape(-1, 1, 2)
-        flat = cv2.perspectiveTransform(p, M).reshape(-1, 2)
+        p = np.asarray(px, np.float64).reshape(-1, 2)
+        if self.lens is not None:
+            if tuple(frame_size) != self.lens.size:
+                raise ValueError(f'frame size {tuple(frame_size)} differs from the lens calibration {self.lens.size}')
+            p = self.lens.undistort_points(p)
+        flat = cv2.perspectiveTransform(p.reshape(-1, 1, 2).astype(np.float32), M).reshape(-1, 2)
         return self.conv(flat)
 
 
@@ -171,11 +207,10 @@ def iter_video(path):
 def track_run(run_dir, calib=None, seed=None, overlay=False, out_long=800, every=1):
     """Run SnakeTracker on a recorded video with its recorded timestamps -> track.csv."""
     cv2 = _cv2()
-    _, st, _ = _webcam()
     run_dir = Path(run_dir)
     arena = Arena(calib or run_dir / 'arena_calib.json', out_long)
     times = read_csv(run_dir / 'frames.csv')['t_grab']
-    tracker = st.SnakeTracker(n_modules=8)
+    tracker = arena.tracker()
     out = CsvLog(run_dir / 'track.csv', TRACK_HEADER)
     video = None
     n_frames = 0

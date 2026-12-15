@@ -24,7 +24,6 @@ from pathlib import Path
 
 import numpy as np
 
-from ..common import DESCRIPTION
 
 MODEL_KEYS = ('wheel_mu', 'wheel_crr', 'wheel_damping', 'servo_kp', 'servo_damping',
               'servo_force', 'servo_armature', 'servo_frictionloss')
@@ -163,5 +162,6 @@ def apply_to_spec(spec, params, model=None):
 def xml_for(spec, out):
     """XML text for a model saved at `out`, with mesh paths pointing at hardware/description/meshes."""
     xml = spec.to_xml()
+    from sim.simulation import DESCRIPTION
     rel = Path(os.path.relpath(DESCRIPTION / 'meshes', Path(out).parent)).as_posix()
     return re.sub(r'meshdir="[^"]*"', f'meshdir="{rel}"', xml, count=1)

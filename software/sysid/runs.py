@@ -22,7 +22,7 @@ class Run:
     t_cmd: np.ndarray            # (K,) s, effective command times at the board
     cmd: np.ndarray              # (K, 8) deg, logical commands, MuJoCo order
     t: np.ndarray                # (F,) s, frame exposure times of valid frames
-    points: np.ndarray           # (F, 8, 2) m, tracker points P1 = head, floor-plane XY
+    points: np.ndarray           # (F, 8, 2) m, tracker joint pivots J1 = head, floor-plane XY
     init: dict                   # t0, xy, yaw, q (rad)
     gait: dict = field(default_factory=dict)
     split: str = 'calibration'
@@ -57,13 +57,13 @@ def load_track(run_dir, states=('ok',)):
     """Valid frames: times and tracker points in metres."""
     tr = read_csv(Path(run_dir) / 'track.csv')
     state = tr['state']
-    pts = np.stack([np.column_stack([tr[f'p{i}_x'], tr[f'p{i}_y']]) for i in range(1, 9)], axis=1)
+    pts = np.stack([np.column_stack([tr[f'j{i}_x'], tr[f'j{i}_y']]) for i in range(1, 9)], axis=1)
     good = np.isin(state, states) & np.all(np.isfinite(pts.reshape(len(pts), -1)), axis=1)
     return tr['t'][good], pts[good] / 100., {'frames': len(state), 'valid': int(good.sum())}
 
 
 def fix_flips(points):
-    """Keep P1 on the same end as in the previous frame (tracker head/tail swaps)."""
+    """Keep J1 on the same end as in the previous frame (tracker head/tail swaps)."""
     pts = points.copy()
     flips = 0
     for i in range(1, len(pts)):

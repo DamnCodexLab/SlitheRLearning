@@ -28,17 +28,12 @@ def find_runs(paths, include_stopped=False):
 
 def load_runs(paths, cfg, replayer, include_stopped=False):
     runs = []
-    hw_ref = (cfg['_sources'].get('actuator') or {}).get('hardware')
     for d in find_runs(paths, include_stopped):
         try:
             run = load_run(d, replayer)
         except (ValueError, KeyError) as error:
             print(f'skip {d.name}: {error}')
             continue
-        hw = run.meta.get('hardware', {})
-        if hw_ref and any(hw.get(k) != hw_ref.get(k) for k in ('sign', 'trim_deg', 'us_per_deg', 'center_us', 'servo_index')):
-            print(f'WARNING {d.name}: hardware mapping differs from the actuator tests; '
-                  'their offsets and gains do not apply')
         runs.append(run)
     return runs
 

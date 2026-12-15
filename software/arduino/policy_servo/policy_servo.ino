@@ -11,6 +11,13 @@
 // Frame from the PC (19 bytes, little-endian):
 //   0xA5 0x5A, 8 x int16 angle in 0.01 deg (j01 .. j08), 1 byte = sum of the 16 angle bytes & 0xFF
 //
+// Two more frames for system identification (software/sysid), which needs to know when
+// each command arrived on the board's clock. The angles are handled exactly as above.
+//   0xA5 0x5B, uint16 seq, 8 x int16 angle, 1 byte = sum of the 18 bytes after 0xA5 0x5B & 0xFF
+//     (21 bytes) -> replies "K <seq> <micros() at receipt> <number of angles clamped>"
+//   0xA5 0x50, uint16 seq, 1 byte = sum of the 2 seq bytes & 0xFF (5 bytes, ping)
+//     -> replies "Q <seq> <micros()>"; the PC maps micros() onto its own clock with these
+//
 // Safety: every angle is clamped to +-LIMIT_DEG; a servo moves at most MAX_RATE deg/s;
 // if no valid frame arrives for TIMEOUT_MS the body eases back to straight.
 // Every second it prints "ok <frames> bad <bad frames>" (Serial Monitor 115200 to watch).
@@ -37,8 +44,8 @@ Servo servo[N];
 float target[N], now_deg[N];
 unsigned long last_frame_ms = 0, last_tick_ms = 0, last_report_ms = 0;
 unsigned long n_ok = 0, n_bad = 0;
-uint8_t buf[19];
-int fill = 0;
+uint8_t buf[21];
+int fill = 0, need = 0;
 
 void write_servo(int k, float deg) {
   float d = SIGN[k] * deg + TRIM_DEG[k];
@@ -49,19 +56,35 @@ void read_frames() {
   while (Serial.available()) {
     uint8_t c = Serial.read();
     if (fill == 0 && c != 0xA5) continue;
-    if (fill == 1 && c != 0x5A) { fill = (c == 0xA5) ? 1 : 0; continue; }
+    if (fill == 1) {
+      need = (c == 0x5A) ? 19 : (c == 0x5B) ? 21 : (c == 0x50) ? 5 : 0;
+      if (!need) { fill = (c == 0xA5) ? 1 : 0; continue; }
+    }
     buf[fill++] = c;
-    if (fill < 19) continue;
+    if (fill < 2 || fill < need) continue;
     fill = 0;
+    unsigned long t_rx = micros();
     uint8_t sum = 0;
-    for (int i = 2; i < 18; i++) sum += buf[i];
-    if (sum != buf[18]) { n_bad++; continue; }
+    for (int i = 2; i < need - 1; i++) sum += buf[i];
+    if (sum != buf[need - 1]) { n_bad++; continue; }
+    unsigned int seq = buf[2] | (buf[3] << 8);
+    if (buf[1] == 0x50) {
+      Serial.print("Q "); Serial.print(seq); Serial.print(' '); Serial.println(t_rx);
+      continue;
+    }
+    const uint8_t* a = buf + (buf[1] == 0x5B ? 4 : 2);
+    int clamped = 0;
     for (int j = 0; j < N; j++) {
-      int16_t v = (int16_t)(buf[2 + 2 * j] | (buf[3 + 2 * j] << 8));
+      int16_t v = (int16_t)(a[2 * j] | (a[2 * j + 1] << 8));
+      if (v * 0.01f > LIMIT_DEG || v * 0.01f < -LIMIT_DEG) clamped++;
       target[PIN_OF[j]] = constrain(v * 0.01f, -LIMIT_DEG, LIMIT_DEG);
     }
     n_ok++;
     last_frame_ms = millis();
+    if (buf[1] == 0x5B) {
+      Serial.print("K "); Serial.print(seq); Serial.print(' '); Serial.print(t_rx);
+      Serial.print(' '); Serial.println(clamped);
+    }
   }
 }
 

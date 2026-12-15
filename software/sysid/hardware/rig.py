@@ -1,15 +1,16 @@
 """Run one hardware experiment: camera recorder, serial bridge and a control script in
 its own thread, with the safety checks every real run shares.
 
-Safety:
-  - Servos attach only with arm=True (the --arm flag). Without it the board receives and
-    logs every command but keeps the servos detached.
-  - Every command passes the soft limit in config/hardware.yaml (SerialBridge.check).
+Safety (the board runs software/arduino/policy_servo):
+  - Commands reach the servos only with arm=True (the --arm flag). Without it every command
+    is logged but nothing is sent, so the servos keep holding straight.
+  - Every command passes the soft limit in config/hardware.yaml (SerialBridge.check); the
+    sketch also clamps to +-55 deg and limits the servo speed to 400 deg/s.
   - Stop keys in the preview window: space, Esc or q. Ctrl+C in the terminal also stops.
-  - Stops on: board watchdog or serial fault, camera failure, the snake leaving the
+  - Stops on: board timeout ("idle") or serial fault, camera failure, the snake leaving the
     arena margin (when tracking is on), and max_s.
-  - The board is disarmed in every exit path, and its own watchdog detaches the servos
-    if the PC goes quiet for watchdog_ms.
+  - Every exit path stops sending; the sketch then eases the body back to straight after
+    its 250 ms timeout.
 """
 import shutil
 import threading
@@ -37,12 +38,12 @@ class StopFlag(threading.Event):
 def add_hardware_args(ap, camera_default=None):
     ap.add_argument('--port', required=True, help="serial port, e.g. COM3 or /dev/ttyACM0; 'fake' for a dry run")
     ap.add_argument('--arm', action='store_true',
-                    help='attach the servos. Without it nothing moves; commands are still logged')
+                    help='send the commands to the servos. Without it nothing moves; commands are still logged')
     ap.add_argument('--camera', default=camera_default,
                     help="camera index or part of its name; 'none' records no video")
     ap.add_argument('--width', type=int, default=0)
     ap.add_argument('--height', type=int, default=0)
-    ap.add_argument('--hardware', default=str(CONFIG / 'hardware.yaml'), help='hardware mapping and limits')
+    ap.add_argument('--hardware', default=str(CONFIG / 'hardware.yaml'), help='serial settings and soft limit')
     ap.add_argument('--no-preview', action='store_true', help='no window (stop with Ctrl+C)')
     ap.add_argument('--note', default='', help='free text stored in meta.yaml')
 
@@ -78,8 +79,7 @@ def run_experiment(run_dir, args, control, max_s, meta, calib=None, geofence_cm=
             meta['arena_calibration'] = str(copy_calibration(calib, run_dir))
             arena = Arena(run_dir / 'arena_calib.json')
             if geofence_cm is not None:
-                from snake_tracker import SnakeTracker
-                tracker = SnakeTracker(n_modules=8)
+                tracker = arena.tracker()
         camera.start()
 
     bridge = None
@@ -198,7 +198,7 @@ def _supervise(worker, stop, bridge, camera, arena, tracker, geofence_cm, max_s,
 
 
 def hold(robot, angles, seconds, dt=0.02):
-    """Send the same command every control tick for `seconds` (keeps the watchdog fed)."""
+    """Send the same command every control tick for `seconds` (keeps the board's timeout fed)."""
     robot.set_joints(np.asarray(angles, float))
     for _ in range(int(round(seconds / dt))):
         robot.step(dt)

@@ -1,18 +1,25 @@
-"""PC side of software/arduino/sysid_bridge: logged, limited servo commands.
+"""PC side of software/arduino/policy_servo for system identification: logged, limited,
+timed servo commands, sent through webcam/snake_link.SerialLink (the same frames the
+closed-loop policy uses, plus the sequence-numbered ones the sketch acknowledges).
 
 All times are seconds of time.perf_counter() minus the run origin t0, the same
 clock the camera recorder uses. Commands are in degrees, MuJoCo joint order
-(j01 = head), before the mapping in config/hardware.yaml.
+(j01 = head) and sign; the servo mapping (pins, signs, trims) lives in policy_servo.ino.
+
+Safety: nothing is sent to the servos until arm(). disarm() stops sending; the sketch then
+eases the body back to straight after its 250 ms timeout (policy_servo.ino).
 """
-import queue
+import struct
 import threading
 import time
 
 import numpy as np
 
-from ..common import CONFIG, N_JOINTS, CsvLog, load_yaml
+from ..common import CONFIG, N_JOINTS, CsvLog, import_webcam, load_yaml
 
-HANDSHAKE = 'READY sysid_bridge'
+HANDSHAKE = 'policy_servo ready'
+LIMIT_DEG = 55.          # policy_servo.ino LIMIT_DEG
+TIMEOUT_S = 0.25         # policy_servo.ino TIMEOUT_MS
 
 
 class SafetyError(RuntimeError):
@@ -30,35 +37,14 @@ class Stop(Exception):
 class HardwareConfig:
     def __init__(self, data):
         self.data = data
-        self.servo_index = np.asarray(data['servo_index'], int)
-        self.sign = np.asarray(data['sign'], float)
-        self.trim = np.asarray(data.get('trim_deg', [0] * N_JOINTS), float)
-        self.center = float(data['center_us'])
-        self.us_per_deg = float(data['us_per_deg'])
         self.limit = float(data['soft_limit_deg'])
-        self.watchdog_ms = int(data.get('watchdog_ms', 300))
         self.baud = int(data.get('baud', 115200))
-        for name, arr in (('servo_index', self.servo_index), ('sign', self.sign), ('trim_deg', self.trim)):
-            if arr.shape != (N_JOINTS,):
-                raise ValueError(f'hardware config: {name} needs {N_JOINTS} entries')
-        if sorted(self.servo_index) != list(range(N_JOINTS)):
-            raise ValueError('hardware config: servo_index must be a permutation of 0..7')
-        if not set(np.abs(self.sign)) <= {1.}:
-            raise ValueError('hardware config: sign entries must be +1 or -1')
-        if not 0 < self.limit <= 55:
-            raise ValueError('hardware config: soft_limit_deg must be in (0, 55]')
-        if np.any(np.abs(self.trim) > 10):
-            raise ValueError('hardware config: |trim_deg| above 10 deg looks like a mounting error')
+        if not 0 < self.limit <= LIMIT_DEG:
+            raise ValueError(f'hardware config: soft_limit_deg must be in (0, {LIMIT_DEG:g}]')
 
     @classmethod
     def load(cls, path=None):
         return cls(load_yaml(path or CONFIG / 'hardware.yaml'))
-
-    def to_us(self, cmd_deg):
-        us = np.empty(N_JOINTS, int)
-        logical = np.asarray(cmd_deg, float) + self.trim
-        us[self.servo_index] = np.rint(self.center + self.sign * self.us_per_deg * logical).astype(int)
-        return us
 
 
 def sleep_until(t):
@@ -70,18 +56,20 @@ def sleep_until(t):
 
 
 class FakeBoard:
-    """Stands in for the serial port and firmware (--port fake): no hardware moves."""
+    """Serial-port stand-in that answers like policy_servo.ino (--port fake): it decodes the
+    frames SerialLink writes, acknowledges and answers pings, and prints the once-a-second
+    status line. No hardware moves."""
 
     def __init__(self, clock_offset=12.345678, drift=50e-6, latency=0.002):
-        self.replies = queue.Queue()
         self.start = time.perf_counter()
         self.clock_offset, self.drift, self.latency = clock_offset, drift, latency
-        self.armed = False
-        self.last = 0.
-        self.timeout = 0.3
-        self.pulse = [1500] * N_JOINTS
-        self.led = 0
-        self.replies.put(HANDSHAKE + ' 1 8 (fake)\n')
+        self.lock = threading.Lock()
+        self.inbuf = bytearray()
+        self.out = bytearray(b'policy_servo ready (waiting for angles)\r\n')
+        self.target = np.zeros(N_JOINTS)
+        self.n_ok = self.n_bad = 0
+        self.last_frame = None
+        self.last_report = self.start
 
     def micros(self, t=None):
         t = time.perf_counter() if t is None else t
@@ -89,52 +77,54 @@ class FakeBoard:
 
     def write(self, data):
         t_rx = time.perf_counter() + self.latency
-        for text in data.decode().splitlines():
-            self._handle(text.strip(), t_rx)
+        with self.lock:
+            self.inbuf += data
+            while True:
+                i = self.inbuf.find(0xA5)
+                if i < 0:
+                    self.inbuf.clear()
+                    return
+                del self.inbuf[:i]
+                if len(self.inbuf) < 2:
+                    return
+                need = {0x5A: 19, 0x5B: 21, 0x50: 5}.get(self.inbuf[1])
+                if need is None:
+                    del self.inbuf[:1]
+                    continue
+                if len(self.inbuf) < need:
+                    return
+                frame = bytes(self.inbuf[:need])
+                del self.inbuf[:need]
+                if sum(frame[2:-1]) & 0xFF != frame[-1]:
+                    self.n_bad += 1
+                    continue
+                seq, us = struct.unpack_from('<H', frame, 2)[0], self.micros(t_rx)
+                if frame[1] == 0x50:
+                    self.out += f'Q {seq} {us}\r\n'.encode()
+                    continue
+                angles = np.frombuffer(frame[4 if frame[1] == 0x5B else 2:-1], '<i2') * 0.01
+                clamped = int(np.sum(np.abs(angles) > LIMIT_DEG))
+                self.target = np.clip(angles, -LIMIT_DEG, LIMIT_DEG)
+                self.n_ok += 1
+                self.last_frame = t_rx
+                if frame[1] == 0x5B:
+                    self.out += f'K {seq} {us} {clamped}\r\n'.encode()
 
-    def _handle(self, text, t_rx):
-        put, us = self.replies.put, self.micros(t_rx)
-        parts = text.split()
-        if not parts:
-            return
-        if parts[0] == 'C' and len(parts) == 2 + N_JOINTS:
-            values = [int(v) for v in parts[2:]]
-            clamped = sum(abs(v - 1500) > 600 for v in values)
-            self.pulse = [min(max(v, 900), 2100) for v in values]
-            if self.armed:
-                self.last = t_rx
-            put(f'K {parts[1]} {us} {us + 150} {clamped}\n')
-        elif parts[0] == 'C':
-            put(f'E length {us}\n')
-        elif parts[0] == 'A':
-            self.armed, self.last = True, t_rx
-            put(f'S armed {us}\n')
-        elif parts[0] == 'D':
-            self.armed = False
-            put(f'S disarmed {us}\n')
-        elif parts[0] == 'P':
-            put(f'Q {parts[1]} {us}\n')
-        elif parts[0] == 'L':
-            self.led = int(parts[1] != '0')
-            put(f'G {self.led} {us}\n')
-        elif parts[0] == 'T':
-            self.timeout = min(max(int(parts[1]), 50), 2000) / 1000
-            put(f'S {"armed" if self.armed else "disarmed"} {us}\n')
-        else:
-            put(f'E parse {us}\n')
+    @property
+    def in_waiting(self):
+        now = time.perf_counter()
+        with self.lock:
+            if now - self.last_report >= 1.:
+                self.last_report = now
+                alive = self.last_frame is not None and now - self.last_frame < TIMEOUT_S
+                self.out += f'{"ok" if alive else "idle"} {self.n_ok} bad {self.n_bad}\r\n'.encode()
+            return len(self.out)
 
-    def readline(self):
-        if self.armed and time.perf_counter() - self.last > self.timeout:
-            self.armed = False
-            self.replies.put(f'E timeout {self.micros()}\n')
-            self.replies.put(f'S disarmed {self.micros()}\n')
-        try:
-            return self.replies.get(timeout=0.02).encode()
-        except queue.Empty:
-            return b''
-
-    def reset_input_buffer(self):
-        pass
+    def read(self, n):
+        with self.lock:
+            data = bytes(self.out[:n])
+            del self.out[:n]
+            return data
 
     def close(self):
         pass
@@ -149,35 +139,32 @@ class SerialBridge:
         self.lock = threading.Lock()
         self.pings = {}
         self.ping_event = threading.Event()
-        self.state = 'disarmed'
-        self.state_event = threading.Event()
+        self.ready = threading.Event()
+        self.armed = False
+        self.t_armed = None
         self.fault = None
         self.seq = 0
-        self.expect_armed = False
         self.running = True
         self.last_cmd = None
         self.logs = {}
         if log_dir is not None:
             self.logs = {
-                'commands': CsvLog(log_dir / 'commands.csv', ['seq', 't_send'] + [f'cmd_j{i:02d}' for i in range(1, 9)]
-                                   + [f'us_s{k}' for k in range(N_JOINTS)]),
-                'acks': CsvLog(log_dir / 'acks.csv', ['seq', 't_recv', 'arduino_rx_us', 'arduino_wr_us', 'clamped']),
+                'commands': CsvLog(log_dir / 'commands.csv', ['seq', 't_send'] + [f'cmd_j{i:02d}' for i in range(1, 9)]),
+                'acks': CsvLog(log_dir / 'acks.csv', ['seq', 't_recv', 'arduino_rx_us', 'clamped']),
                 'sync': CsvLog(log_dir / 'sync.csv', ['seq', 't_send', 't_recv', 'arduino_us']),
                 'events': CsvLog(log_dir / 'events.csv', ['t', 'kind', 'text']),
             }
-        if port == 'fake':
-            self.io = FakeBoard()
-        else:
+        if port != 'fake':
             try:
-                import serial
+                import serial  # noqa: F401  (SerialLink opens the port)
             except ImportError as error:
                 raise SystemExit('pyserial is missing: pip install pyserial') from error
-            # Opening the port resets the Mega; the sketch then prints its banner.
-            self.io = serial.Serial(port, self.config.baud, timeout=0.02)
+        link = import_webcam('snake_link').SerialLink
+        # Opening a real port resets the Mega; SerialLink waits for it, the sketch then prints its banner.
+        self.link = link(FakeBoard() if port == 'fake' else port, self.config.baud, on_line=self._on_line)
         self._wait_ready(ready_timeout)
         self.reader = threading.Thread(target=self._read_loop, daemon=True)
         self.reader.start()
-        self._write(f'T {self.config.watchdog_ms}')
 
     # ------------------------------------------------------------------ plumbing
     def now(self):
@@ -189,57 +176,55 @@ class SerialBridge:
 
     def _wait_ready(self, timeout):
         end = time.perf_counter() + timeout
-        while time.perf_counter() < end:
-            line = self.io.readline().decode(errors='replace').strip()
-            if line.startswith(HANDSHAKE):
-                self._event('ready', line)
-                return
-        self.io.close()
-        raise RuntimeError(f'No "{HANDSHAKE}" banner: upload software/arduino/sysid_bridge and check the port')
-
-    def _write(self, text):
-        with self.lock:
-            self.io.write((text + '\n').encode())
+        while not self.ready.is_set() and time.perf_counter() < end:
+            self.link.poll()
+            time.sleep(0.01)
+        if not self.ready.is_set():
+            self.link.ser.close()
+            raise RuntimeError(f'No "{HANDSHAKE}" banner: upload software/arduino/policy_servo and check the port')
 
     def _read_loop(self):
         while self.running:
             try:
-                raw = self.io.readline()
+                self.link.poll()
             except Exception as error:  # port unplugged
                 self.fault = f'serial error: {error}'
                 self._event('fault', self.fault)
                 return
-            if not raw:
-                continue
-            t = self.now()
-            parts = raw.decode(errors='replace').split()
-            if not parts:
-                continue
-            tag = parts[0]
-            try:
-                if tag == 'K' and 'acks' in self.logs:
-                    self.logs['acks'].write([int(parts[1]), t, int(parts[2]), int(parts[3]), int(parts[4])])
-                    if int(parts[4]):
-                        self._event('clamped', ' '.join(parts))
-                elif tag == 'Q':
-                    self.pings[int(parts[1])] = (t, int(parts[2]))
-                    self.ping_event.set()
-                elif tag == 'S':
-                    self.state = parts[1]
-                    self.state_event.set()
-                    self._event('state', parts[1])
-                    if parts[1] == 'disarmed' and self.expect_armed:
-                        self.fault = self.fault or 'board disarmed unexpectedly'
-                elif tag == 'E':
-                    self._event('error', ' '.join(parts[1:]))
-                    if parts[1] == 'timeout':
-                        self.fault = 'firmware watchdog timeout'
-                elif tag == 'G':
-                    self._event('led', ' '.join(parts[1:]))
-                else:
-                    self._event('text', ' '.join(parts))
-            except (IndexError, ValueError):
-                self._event('garbled', raw.decode(errors='replace').strip())
+            time.sleep(0.0005)
+
+    def _full_seq(self, seq16):
+        """The sketch echoes seq modulo 2^16; acknowledged commands and pings are recent."""
+        return self.seq - ((self.seq - seq16) & 0xFFFF)
+
+    def _on_line(self, t_pc, line):
+        t = t_pc - self.t0
+        parts = line.split()
+        if not parts:
+            return
+        tag = parts[0]
+        try:
+            if line.startswith(HANDSHAKE):
+                self._event('ready', line)
+                self.ready.set()
+            elif tag == 'K':
+                clamped = int(parts[3])
+                if 'acks' in self.logs:
+                    self.logs['acks'].write([self._full_seq(int(parts[1])), t, int(parts[2]), clamped])
+                if clamped:
+                    self._event('clamped', line)
+            elif tag == 'Q':
+                self.pings[self._full_seq(int(parts[1]))] = (t, int(parts[2]))
+                self.ping_event.set()
+            elif tag in ('ok', 'idle'):
+                self._event('status', line)
+                # The sketch reports "idle" when no valid angle frame came for 250 ms.
+                if tag == 'idle' and self.armed and t - self.t_armed > 1.5:
+                    self.fault = self.fault or 'board timeout: no valid angle frames for 250 ms'
+            else:
+                self._event('text', line)
+        except (IndexError, ValueError):
+            self._event('garbled', line)
 
     # ------------------------------------------------------------------ API
     def sync(self, n=20):
@@ -250,7 +235,8 @@ class SerialBridge:
             seq = self.seq
             self.ping_event.clear()
             t_send = self.now()
-            self._write(f'P {seq}')
+            with self.lock:
+                self.link.ping(seq)
             end = time.perf_counter() + 0.3
             while seq not in self.pings and time.perf_counter() < end:
                 self.ping_event.wait(0.05)
@@ -274,47 +260,35 @@ class SerialBridge:
         return cmd
 
     def send(self, cmd_deg):
+        """Log the command; it reaches the servos only while armed."""
         if self.fault:
             raise Stop(self.fault)
         cmd = self.check(cmd_deg)
-        us = self.config.to_us(cmd)
         self.seq += 1
         t = self.now()
-        self._write('C %d %s' % (self.seq, ' '.join(str(int(v)) for v in us)))
+        if self.armed:
+            with self.lock:
+                self.link.send(cmd, self.seq)
         if 'commands' in self.logs:
-            self.logs['commands'].write([self.seq, t] + [float(v) for v in cmd] + [int(v) for v in us])
+            self.logs['commands'].write([self.seq, t] + [float(v) for v in cmd])
         self.last_cmd = cmd
         return self.seq
 
-    def arm(self, timeout=1.):
-        """Attach the servos at the last command (send one first)."""
+    def arm(self):
+        """Start sending commands to the servos (send one first, so the first target is known)."""
         if self.last_cmd is None:
-            raise SafetyError('send a command before arming, so the first pulse is known')
-        self.state_event.clear()
-        self._write('A')
-        end = time.perf_counter() + timeout
-        while self.state != 'armed' and time.perf_counter() < end:
-            self.state_event.wait(0.05)
-            self.state_event.clear()
-        if self.state != 'armed':
-            raise RuntimeError('board did not confirm arming')
-        self.expect_armed = True
+            raise SafetyError('send a command before arming, so the first target is known')
         self.fault = None
+        self.t_armed = self.now()
+        self.armed = True
         self._event('arm', 'pc')
 
     def disarm(self, reason='pc'):
-        """Detach all servos. Never raises: it is the emergency stop."""
-        self.expect_armed = False
-        for _ in range(2):
-            try:
-                self._write('D')
-            except Exception:
-                pass
-        end = time.perf_counter() + 0.5
-        while self.state != 'disarmed' and time.perf_counter() < end:
-            self.state_event.wait(0.05)
-            self.state_event.clear()
-        self._event('disarm', reason)
+        """Stop sending. Never raises: it is the emergency stop. The sketch eases the body
+        back to straight once its 250 ms timeout passes."""
+        if self.armed:
+            self._event('disarm', reason)
+        self.armed = False
 
     def close(self):
         try:
@@ -323,7 +297,7 @@ class SerialBridge:
             self.running = False
             if hasattr(self, 'reader'):
                 self.reader.join(timeout=1.)
-            self.io.close()
+            self.link.ser.close()
             for log in self.logs.values():
                 log.close()
 

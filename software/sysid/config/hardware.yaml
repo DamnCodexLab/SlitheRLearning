@@ -1,29 +1,11 @@
-# Servo mapping and safety limits for software/arduino/sysid_bridge.
-# Every recorded run stores a copy of this file. Analyses compare it with the
-# copy stored by the actuator tests, so change it only between test campaigns.
+# Serial settings and the soft limit of the sysid hardware tools. The board runs
+# software/arduino/policy_servo, which holds the servo mapping (pins, signs, trims,
+# 2000/180 us per degree) and its own limits (+-55 deg, 400 deg/s, 250 ms timeout).
+# Check the mapping with `python webcam/snake_link.py COM3 --test`.
+# Every recorded run stores a copy of this file.
 
 baud: 115200
 
-# MuJoCo joint j01 (head) .. j08 (tail) -> Arduino servo index (pin = 2 + index).
-# snake_gait.ino and serpentine.ino put the tail servo on pin 2 and the head servo on pin 9.
-servo_index: [7, 6, 5, 4, 3, 2, 1, 0]
-
-# +1: a positive MuJoCo angle (the head-side module turns counter-clockwise seen
-# from above) is sent as more microseconds. Not verified yet: run
-# `python -m sysid.actuator_test sign` and correct the entries that are wrong.
-sign: [1, 1, 1, 1, 1, 1, 1, 1]
-sign_verified: false
-
-center_us: 1500
-us_per_deg: 10.0          # snake_gait.ino uses 10 us/deg; servo_set_angle.ino uses 11.1
-
-# Added to the logical command (deg) before conversion. Leave at 0 while
-# identifying: the actuator offsets are then modelled in simulation instead.
-trim_deg: [0, 0, 0, 0, 0, 0, 0, 0]
-
-# Largest |command| in degrees the PC tools will send: 5 deg inside the +-60 deg
-# mechanical stop (spec in physical_params.yaml), equal to the model ctrlrange.
+# Largest |command| in degrees the PC tools will send: the model's joint range and
+# ctrlrange (+-55 deg) and the sketch's LIMIT_DEG.
 soft_limit_deg: 55
-
-# The firmware detaches all servos when no command arrives for this long.
-watchdog_ms: 300

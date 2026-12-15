@@ -6,24 +6,25 @@ The values come from `python -m sysid.audit`, which reads `hardware/description/
 
 | Parameter | Value in sim | Source | Reasonable? | Identifiable from |
 |---|---|---|---|---|
-| Total mass | 313 g; modules 31–43 g, base 16 g, head 13 g | Solid PLA (1240 kg/m³ × mesh volume) + 13.4 g per servo + wiring estimate | **Doubtful.** Printed parts are not solid, so PLA mass is likely too high. | **Scale** (total mass only). `physical apply` keeps the datasheet servo masses and scales the rest. Locomotion data cannot separate mass from friction. |
+| Total mass | 212 g; modules 22–29 g, base 15 g, head 7 g | 13.4 g per servo (datasheet); printed parts (PLA × mesh volume) and wiring estimate scaled together to the weighed total | **Measured** (scale, tether lifted off) | `WEIGHED` in `make_description.py`. Locomotion data cannot separate mass from friction. |
 | Wheel radius / width | 7.5 mm / 7 mm | CAD | Plausible; check tyre wear | CAD; not re-measured |
-| Load distribution | All weight on 16 wheels, 0.11–0.23 N each; base, tail and head never touch | Geometry | Check that the real tail/tether does not drag | Look at the robot from the side. A dragging tether adds friction the model lacks. |
-| Joint range | ±55° (joint and ctrlrange) | "carried over from the previous design" | Mechanical stop is ±60° (design spec) | Spec, in `physical_params.yaml`. `physical apply` sets joint range ±60° and ctrlrange ±55°; hardware tools use a 55° soft limit. |
-| Sliding friction (wheel–floor) | μ = 1 on wheel geoms and floor (max mixing) | Default | **Unknown.** Training randomizes μ 0.5–1.3 and zeroes the floor. | **Yes:** lateral pull test, or from locomotion (`wheel_mu`) |
-| Rolling resistance | condim 3, so MuJoCo ignores the geom rolling coefficient (0.005). Only effect: wheel axle damping 1e-5 N·m·s/rad, frictionloss 0 | make_description `WHEEL_DAMPING` | **Unverified.** Axle damping acts as velocity-proportional rolling drag F = b·v/r²: at 0.15 m/s that is 0.027 N per wheel, about 14 % of the wheel load (equivalent c_rr ≈ 0.14), and zero when the robot is at rest. Real rolling resistance is mostly Coulomb-like. | **Partly:** longitudinal pull test, or `wheel_crr` (mapped to axle frictionloss = crr·r·N). Velocity-proportional axle damping needs a speed sweep, so it is off by default. |
+| Load distribution | All weight on 16 wheels (32 contacts, 0.08–0.15 N each); base, tail and head never touch | Geometry | Check that the real tail/tether does not drag | Look at the robot from the side. A dragging tether adds friction the model lacks. |
+| Joint range | ±55° (joint and ctrlrange) | `JOINT_LIMIT` in `make_description.py` | Same limit as the sketch (`policy_servo` LIMIT_DEG) and the hardware tools' soft limit | Not a SysID target |
+| Sliding friction (wheel–floor) | μ = 1 on wheel geoms and floor (max mixing) | Default; the lateral pull (210 gw for 212 g) matches it | Training randomizes μ 0.5–1.3 and zeroes the floor | **Yes:** lateral pull test (`config/pull_tests.csv`), or from locomotion (`wheel_mu`) |
+| Rolling resistance | condim 3, so MuJoCo ignores the geom rolling coefficient (0.005). It enters as wheel axle Coulomb friction 1.84e-4 N·m (`wheel_crr` 0.19), with a 4 ms friction time constant, plus axle damping 1e-5 N·m·s/rad | make_description `WHEEL_FRICTION` (forward pull: 40 gw × 7.5 mm / 16 wheels), `WHEEL_DAMPING` | Coulomb part measured; axle damping (velocity-proportional drag F = b·v/r²) unverified | **Yes:** longitudinal pull test, or `wheel_crr` (mapped to axle frictionloss = crr·r·N). Velocity-proportional axle damping needs a speed sweep, so it is off by default. |
 | Wheel axle joint friction / damping | Same as above | — | Not to be confused with sliding friction. In MuJoCo it resists wheel spin, not sliding. | As above |
 | Servo position gain kp | 2 N·m/rad | Hand-set | Effective value only | **Not unique.** With damping and force limit it sets the speed and the response time. |
-| Servo joint damping | 0.01 N·m·s/rad | Hand-set | Implies saturated speed ω = F/b = 17.6 rad/s, faster than the datasheet's 10.5 rad/s (0.1 s/60°). The URDF velocity is not enforced in MJCF. | Effective: bench test gives ω_max; damping = F/ω_max |
+| Servo joint damping | 0.0168 N·m·s/rad | `SERVO_EFFORT / SERVO_VELOCITY` (back-EMF) | Saturated speed ω = F/b = 10.5 rad/s, the datasheet's 0.1 s/60° | Effective: bench test gives ω_max; damping = F/ω_max |
 | Servo force limit | ±0.176 N·m | MG90S datasheet (1.8 kg·cm at 4.8 V) | Upper bound; real torque depends on supply voltage | Not from no-load tests. Needs a stall test; otherwise keep the datasheet value. |
 | Servo armature / frictionloss | 2e-4 kg·m² / 0.005 N·m | Hand-set | Plausible order | Weak; folded into the effective response |
-| Small-signal servo time constant | b/kp = 5 ms | Derived | Probably too fast: hobby servos usually show tens of ms of dead time plus slew limiting (to be measured) | Bench step/sine tests (`actuator_test`) |
+| Small-signal servo time constant | b/kp = 8.4 ms | Derived | Probably too fast: hobby servos usually show tens of ms of dead time plus slew limiting (to be measured) | Bench step/sine tests (`actuator_test`) |
 | Command delay | 0–60 ms randomized, 0 nominal | `sim/randomization.py` | Range unverified | Bench test (an upper bound: camera latency is not measured). **Weakly identifiable from locomotion**, because μ and crr compensate it. |
 | Gain / offset per joint | 0.9–1.1 / ±4° randomized | `sim/randomization.py` | Range unverified | **Yes:** static sweep with markers |
-| µs per degree | `snake_gait` 10 µs/°; `servo_set_angle` 11.1 µs/° | Arduino code | **Inconsistent** between sketches. `sysid_bridge` uses `hardware.yaml` (10). | Static sweep (gain absorbs it) |
-| Joint ↔ servo order | MuJoCo j01 = head (m08) ↔ Arduino servo 7 (pin 9); j08 ↔ servo 0 (pin 2) | Code | Sign **unverified** | `actuator_test sign` |
-| Contact solver | timestep 2 ms, implicitfast, pyramidal cone, solref 0.02 | Default | Fine for speed; stick-slip is stiff | Not a SysID target |
-| Tracker points vs joints | The tracker gives 8 equal-arc centres of the green ribs, **not joint positions**. Its length is about 39 cm in sim renders, vs 36.9 cm between the model's tip points. | `webcam/snake_tracker.py` | Compare like with like | `replay` resamples the model polyline the same way. `tracker_tips` in `sysid.yaml` sets the visible ends. |
+| µs per degree | 2000/180 = 11.1 µs/° | `policy_servo.ino` (`US_PER_DEG`) | One sketch for policy and SysID | Static sweep (gain absorbs any error) |
+| Servo speed limit | 400°/s on every servo | `policy_servo.ino` (`MAX_RATE`) | Below the MG90S no-load speed (~600°/s); not in the simulation | Part of every bench and CPG measurement, because SysID uses the same sketch |
+| Joint ↔ servo order | MuJoCo j01 = head ↔ servo 1 (pin 2); j08 ↔ pin 9 | `policy_servo.ino` (`PIN_OF`, `SIGN`, `TRIM_DEG`) | Checked on the robot | `python webcam/snake_link.py COM3 --test` |
+| Contact solver | timestep 2 ms, implicitfast, elliptic cone, impratio 10, solref 0.02 | `make_description.py` | Friction holds until its Coulomb limit instead of creeping | Not a SysID target |
+| Tracker points vs joints | The tracker places the joint pivots J1…J8 on the traced centre line by the model's joint layout: the same points as `sim.Simulation.get_positions()` | `webcam/snake_tracker.py` | Compare like with like | `replay` observes the model at its joint anchors. |
 | Camera | Homography for the floor plane only | `webcam/arena_warp.py` | Ribs sit about 4–6 cm above the floor, so parallax up to a few cm at the arena edges | Not corrected. `camera_check positions` measures the total robot-position error (calibration + parallax) at 4–5 measured positions. |
 
 ## Consequences for the design
@@ -35,7 +36,7 @@ The values come from `python -m sysid.audit`, which reads `hardware/description/
    - per-cycle windows;
    - smoothed velocities;
    - whole-run cycle statistics.
-4. **Fit few shared parameters:** `wheel_mu` and `wheel_crr` by default. Take delay, gain, offset and servo response from the bench tests (`actuator_model.yaml`), and the masses from the scale (`physical apply`).
+4. **Fit few shared parameters:** `wheel_mu` and `wheel_crr` by default. Take delay, gain, offset and servo response from the bench tests (`actuator_model.yaml`), and the masses from the scale (`WEIGHED` in `make_description.py`).
 5. **Excluded by default as unidentifiable from the planned data:**
    - per-wheel friction;
    - armature;

@@ -19,7 +19,7 @@ arduino-cli upload -p COM4 --fqbn arduino:avr:mega software/arduino/policy_servo
 
 ## policy_servo/: closed loop
 
-The PC runs the camera, the policy and the CPG and sends the 8 joint angles 50 times a second; the sketch only puts them on the servos. Frame format, limits (±55°, 400°/s) and the 250 ms timeout back to straight are described at the top of the sketch. Run it from the PC with `software/webcam/snake_link.py` (see `--test` to move one servo at a time).
+The PC runs the camera, the policy and the CPG and sends the 8 joint angles 50 times a second; the sketch only puts them on the servos. Frame format, limits (±55°, 400°/s) and the 250 ms timeout back to straight are described at the top of the sketch. Run it from the PC with `software/webcam/snake_link.py` (see `--test` to move one servo at a time). System identification (`software/sysid`) uses the same sketch: it adds sequence-numbered angle frames, which the sketch acknowledges with its receive time, and pings for clock synchronisation.
 
 ## serpentine/: the original Slitherbot gait
 

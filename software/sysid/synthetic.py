@@ -17,7 +17,7 @@ from .common import CsvLog, N_JOINTS, save_yaml
 
 W, H = 640, 480
 CORNERS = [[40., 30.], [600., 30.], [600., 450.], [40., 450.]]   # TL, TR, BR, BL camera pixels
-REAL = (213., 150.)                  # arena size (cm), as webcam/arena_warp.py REAL_SIZE
+REAL = (213., 150.)                  # arena size (cm), as webcam/arena_warp.py --real
 RIB = (-0.005, 0.0225, 0.0246)       # x from, x to, half width (m), make_description rib box
 COUPLER = (0.0172, 0.0487, 0.0059)
 
@@ -58,7 +58,8 @@ def draw(img, poly, axes, rng, noise=3.):
 
 def write_calibration(run):
     (Path(run) / 'arena_calib.json').write_text(json.dumps(
-        {'saved': 'synthetic', 'corners': CORNERS, 'real': list(REAL), 'segments': []}), encoding='utf-8')
+        {'saved': 'synthetic', 'corners': CORNERS, 'real': list(REAL), 'lens': '', 'segments': []}),
+        encoding='utf-8')
 
 
 class FakeClock:
@@ -77,15 +78,14 @@ def record(run, t_cmd, cmd, replayer, init, duration, rng, fps=30., latency=0., 
     run.mkdir(parents=True, exist_ok=False)
     write_calibration(run)
     clock = FakeClock()
-    log = CsvLog(run / 'commands.csv', ['seq', 't_send'] + [f'cmd_j{i:02d}' for i in range(1, 9)]
-                 + [f'us_s{k}' for k in range(N_JOINTS)])
-    acks = CsvLog(run / 'acks.csv', ['seq', 't_recv', 'arduino_rx_us', 'arduino_wr_us', 'clamped'])
+    log = CsvLog(run / 'commands.csv', ['seq', 't_send'] + [f'cmd_j{i:02d}' for i in range(1, 9)])
+    acks = CsvLog(run / 'acks.csv', ['seq', 't_recv', 'arduino_rx_us', 'clamped'])
     t_send = t_cmd + rng.uniform(0, 0.001, len(t_cmd))
     one_way = 0.0012
     for k, (t, c) in enumerate(zip(t_send, cmd)):
-        log.write([k + 100, float(t)] + [float(v) for v in c] + [int(1500 + 10 * v) for v in c[::-1]])
+        log.write([k + 100, float(t)] + [float(v) for v in c])
         rx = clock(t + one_way)
-        acks.write([k + 100, float(t + 2 * one_way + 0.0002), int(rx), int(rx + 150), 0])
+        acks.write([k + 100, float(t + 2 * one_way + 0.0002), int(rx), 0])
     log.close()
     acks.close()
     sync = CsvLog(run / 'sync.csv', ['seq', 't_send', 't_recv', 'arduino_us'])

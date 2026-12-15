@@ -1,12 +1,11 @@
 # System identification settings (python -m sysid.identify ...). SI units unless stated.
 
-model: sysid/models/snake_8_measured.xml
-# Visible body ends along the module x axis (m): back of the m01 rib and front of the m08 rib.
-# Adjust if the tracked length (camera_check analyze: length_cm) differs from the measured green length.
-tracker_tips: {tail_x: -0.005, head_x: 0.0225}
+# hardware/description/snake_8.xml already has the weighed mass and the pull-test axle friction
+# (make_description.py WEIGHED, WHEEL_FRICTION; raw pulls in config/pull_tests.csv).
+model: snake_8
 
-# start: auto takes actuator results (results/actuator/actuator_model.yaml), then contact
-# results (results/contact/contact_model.yaml), then the model value clipped to the bounds.
+# start: auto takes actuator results (results/actuator/actuator_model.yaml), then the model
+# value clipped to the bounds.
 # Disabled parameters stay at that start value. scale: log or linear (how the optimizer moves).
 parameters:
   wheel_mu:           {enabled: true,  lower: 0.1,    upper: 2.0,   scale: log,    start: auto}
@@ -20,7 +19,6 @@ parameters:
 
 sources:
   actuator: results/actuator/actuator_model.yaml
-  contact: results/contact/contact_model.yaml
   camera_validation: results/camera/camera_validation.yaml
 
 # One-sigma measurement uncertainty. When results/camera/camera_validation.yaml exists, position_m

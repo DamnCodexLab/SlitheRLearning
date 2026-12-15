@@ -42,21 +42,43 @@ DEFAULT_MODEL = Path(__file__).resolve().parents[1] / "best_model.zip"
 
 
 # ---------------------------------------------------------------- serial
+def angle_frame(deg, seq: int | None = None) -> bytes:
+    """policy_servo.ino frame for j01..j08 (deg). With seq the board acknowledges it
+    ("K <seq> <micros> <clamped>"), which software/sysid uses to time the commands."""
+    v = np.clip(np.round(np.asarray(deg, float) * 100), -32768, 32767).astype("<i2")
+    if seq is None:
+        head, body = b"\xA5\x5A", v.tobytes()
+    else:
+        head, body = b"\xA5\x5B", struct.pack("<H", seq & 0xFFFF) + v.tobytes()
+    return head + body + bytes([sum(body) & 0xFF])
+
+
+def ping_frame(seq: int) -> bytes:
+    """policy_servo.ino ping; the board replies "Q <seq> <micros>"."""
+    body = struct.pack("<H", seq & 0xFFFF)
+    return b"\xA5\x50" + body + bytes([sum(body) & 0xFF])
+
+
 class SerialLink:
     """Sends j01..j08 (deg, simulation order and sign) to policy_servo.ino."""
 
-    def __init__(self, port: str, baud: int = 115200, on_line=None):
-        import serial                      # pyserial
-        self.ser = serial.Serial(port, baud, timeout=0)
+    def __init__(self, port, baud: int = 115200, on_line=None):
+        """port: a port name, or an open serial-like object (sysid's fake board)."""
         self.on_line = on_line or (lambda t, s: None)
         self._buf = b""
-        time.sleep(2.0)                    # the Mega resets when the port opens
+        if isinstance(port, str):
+            import serial                  # pyserial
+            self.ser = serial.Serial(port, baud, timeout=0)
+            time.sleep(2.0)                # the Mega resets when the port opens
+        else:
+            self.ser = port
         self.poll()
 
-    def send(self, deg) -> None:
-        v = np.clip(np.round(np.asarray(deg, float) * 100), -32768, 32767).astype("<i2")
-        body = v.tobytes()
-        self.ser.write(b"\xA5\x5A" + body + bytes([sum(body) & 0xFF]))
+    def send(self, deg, seq: int | None = None) -> None:
+        self.ser.write(angle_frame(deg, seq))
+
+    def ping(self, seq: int) -> None:
+        self.ser.write(ping_frame(seq))
 
     def poll(self) -> None:
         """Read what the Arduino printed (ok/bad counters) and hand over each line."""

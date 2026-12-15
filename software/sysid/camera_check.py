@@ -77,7 +77,7 @@ def cmd_record(args):
 # ---------------------------------------------------------------- shared measures
 def load_track_cm(run):
     tr = read_csv(Path(run) / 'track.csv')
-    pts = np.stack([np.column_stack([tr[f'p{i}_x'], tr[f'p{i}_y']]) for i in range(1, 9)], axis=1)
+    pts = np.stack([np.column_stack([tr[f'j{i}_x'], tr[f'j{i}_y']]) for i in range(1, 9)], axis=1)
     return tr, pts
 
 

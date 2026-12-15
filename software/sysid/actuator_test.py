@@ -2,15 +2,16 @@
 
     python -m sysid.actuator_test markers --out markers.png          # print, stick on the modules
     python -m sysid.actuator_test live --camera 1                    # check marker angle sign (no motors)
-    python -m sysid.actuator_test run --test reference --joint 4 --port COM3 --camera 1
+    python -m sysid.actuator_test run --test reference --joint 4 --port COM3 --camera 1   # servo supply off
     python -m sysid.actuator_test run --test sweep --joint 4 --load air --port COM3 --camera 1 --arm
-    python -m sysid.actuator_test sign --port COM3 --arm             # +10 deg per joint, you answer
     python -m sysid.actuator_test analyze RUN [RUN ...] --reference REF_RUN
     python -m sysid.actuator_test summary results/actuator/j04_air.yaml ...  # actuator_model.yaml
 
 Angle convention: positive = the head-side module turns counter-clockwise seen from above,
 the same as a positive MuJoCo joint angle. Marker A sits on the tail-side module, marker B on
 the head-side module. The camera looks straight down; pass --mirrored if its image is mirrored.
+Servo signs and order are set in arduino/policy_servo and checked with
+`python webcam/snake_link.py COM3 --test`.
 """
 import argparse
 import sys
@@ -19,7 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .common import (CONFIG, DATA, N_JOINTS, RESULTS, CsvLog, load_yaml, local_poly, read_csv,
+from .common import (DATA, N_JOINTS, RESULTS, CsvLog, load_yaml, local_poly, read_csv,
                      save_yaml, wrap_deg, zoh)
 from .model.servo import DATASHEET, fit_servo, load_inertia, servo_response
 
@@ -126,6 +127,9 @@ def cmd_run(args):
     j = args.joint - 1
     if not 0 <= j < N_JOINTS:
         sys.exit('--joint must be 1..8 (1 = head joint j01)')
+    if args.test == 'reference' and args.arm:
+        # policy_servo always holds its servos; the reference needs them limp.
+        sys.exit('reference: run without --arm, with the servo supply switched off, holding the joint straight')
     name = f'{args.test}_j{args.joint:02d}_{args.load}'
     run_dir = new_run_dir('actuator', name, Path(args.root))
     meta = {'kind': 'actuator', 'test': args.test, 'joint': args.joint, 'load': args.load,
@@ -137,7 +141,7 @@ def cmd_run(args):
     def control(bridge, robot, stop, event):
         zero = np.zeros(N_JOINTS)
         if args.test == 'reference':
-            bridge.disarm('reference: servos limp')
+            # Not armed: nothing is sent while the joint is held straight by hand (servo supply off).
             end = time.perf_counter() + args.seconds
             while time.perf_counter() < end:
                 if stop.is_set():
@@ -185,55 +189,6 @@ def cmd_run(args):
     finally:
         events.close()
     print(f'{run_dir}: {reason}')
-
-
-def cmd_sign(args):
-    """Move each joint to +angle and ask which way the head-side module turned."""
-    from .hardware.rig import hold
-    from .hardware.serial_bridge import HardwareConfig, HardwareRobot, SerialBridge
-    from .common import new_run_dir
-    hw = HardwareConfig.load(args.hardware)
-    angle = min(args.angle, hw.limit)
-    run_dir = new_run_dir('actuator', 'sign', Path(args.root))
-    answers = {}
-    import threading
-    never = threading.Event()
-
-    def feed(done):
-        # Keep sending the held command while waiting for an answer (the watchdog needs it).
-        while not done.is_set():
-            robot.step(0.02)
-
-    with SerialBridge(args.port, hw, log_dir=run_dir) as bridge:
-        robot = HardwareRobot(bridge, never, hw.limit)
-        bridge.send(np.zeros(N_JOINTS))
-        if not args.arm:
-            sys.exit('add --arm to move the servos')
-        bridge.arm()
-        try:
-            for j in range(N_JOINTS):
-                cmd = np.zeros(N_JOINTS)
-                cmd[j] = angle
-                hold(robot, np.zeros(N_JOINTS), 0.5)
-                hold(robot, cmd, 1.0)
-                done = threading.Event()
-                t = threading.Thread(target=feed, args=(done,), daemon=True)
-                t.start()
-                try:
-                    a = input(f'j{j + 1:02d} at +{angle:g} deg. Seen from above, did the HEAD-side part turn '
-                              'counter-clockwise (c), clockwise (w), or not move (n)? ').strip().lower()
-                finally:
-                    done.set()
-                    t.join()
-                answers[f'j{j + 1:02d}'] = {'c': 1, 'w': -1}.get(a, 0)
-                hold(robot, np.zeros(N_JOINTS), 0.5)
-        finally:
-            bridge.disarm('sign test end')
-    sign = [hw.sign[j] * answers[f'j{j + 1:02d}'] if answers[f'j{j + 1:02d}'] else None for j in range(N_JOINTS)]
-    save_yaml(run_dir / 'sign.yaml', {'answers': answers, 'current_sign': hw.sign.tolist(), 'suggested_sign': sign})
-    print('suggested sign for config/hardware.yaml:', sign)
-    if None in sign:
-        print('Some joints did not move: check wiring and servo_index before going on.')
 
 
 # ================================================================ analysis
@@ -542,16 +497,9 @@ def main(argv=None):
     p.add_argument('--seconds', type=float, default=4., help='reference capture length')
     p.add_argument('--root', default=str(DATA / 'actuator'))
     p.set_defaults(fn=cmd_run)
-    p = sub.add_parser('sign', help='check the sign of every servo by eye')
-    p.add_argument('--port', required=True)
-    p.add_argument('--arm', action='store_true')
-    p.add_argument('--angle', type=float, default=10.)
-    p.add_argument('--hardware', default=str(CONFIG / 'hardware.yaml'))
-    p.add_argument('--root', default=str(DATA / 'actuator'))
-    p.set_defaults(fn=cmd_sign)
     p = sub.add_parser('analyze', help='static map, step/sine metrics and effective servo model')
     p.add_argument('runs', nargs='+')
-    p.add_argument('--reference', help='reference run (servos limp, joint held straight)')
+    p.add_argument('--reference', help='reference run (servo supply off, joint held straight)')
     p.add_argument('--stall-torque', type=float, help='measured stall torque N m (default: datasheet)')
     p.add_argument('--out')
     p.set_defaults(fn=cmd_analyze)

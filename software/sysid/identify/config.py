@@ -51,7 +51,6 @@ def start_values(cfg, replayer):
     """Value of every parameter before fitting, and where it came from."""
     nominal = dict(replayer.mp.nominal, motor_delay=0., motor_gain=1., motor_offset=0.)
     act = cfg['_sources'].get('actuator') or {}
-    con = cfg['_sources'].get('contact') or {}
     values, origin = {}, {}
     for name in list(MODEL_KEYS) + list(COMMAND_KEYS):
         spec = cfg['parameters'].get(name, {})
@@ -60,8 +59,6 @@ def start_values(cfg, replayer):
             values[name], origin[name] = start, 'config'
         elif act.get('mujoco', {}).get(name) is not None:
             values[name], origin[name] = act['mujoco'][name], 'actuator tests'
-        elif con.get('mujoco', {}).get(name) is not None:
-            values[name], origin[name] = con['mujoco'][name], 'pull tests'
         else:
             values[name], origin[name] = nominal[name], 'model'
         if spec and np.isscalar(values[name]):

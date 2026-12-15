@@ -1,11 +1,13 @@
-# Wheel-floor pull tests, one row per trial. Pull horizontally and slowly with a force gauge or spring scale.
+# Wheel-floor pull tests, one row per trial: the raw record behind the model values in
+# hardware/description/make_description.py (WEIGHED, WHEEL_FRICTION) and the "Calibrate wheel friction"
+# table in software/README.md. Analysed earlier into results/contact/ (kept for reference).
+# Pull horizontally and slowly with a force gauge or spring scale.
 # Forces in newtons (a spring scale reading in grams x 0.00981 = N). Leave unknown cells empty; never guess.
 # config: robot (whole robot straight, servos powered and holding 0) or module (one module with its two wheels)
 # direction: longitudinal (along the body, wheels roll) or lateral (sideways, wheels slide)
 # mass_kg: measured mass of what is pulled; added_load_kg: extra weight placed on it (0 if none)
 # speed_mm_s: approximate pulling speed during the steady part (distance / time); empty if not measured
 # breakaway_N: peak force just before it starts to move; steady_N: average force while it moves steadily
-# Delete the example row below before analysing.
 test_id,date,config,direction,mass_kg,added_load_kg,speed_mm_s,breakaway_N,steady_N,surface,notes
 T01,2026-12-15,robot,lateral,0.212,0,,,2.0601,arena floor,210 gf
 T02,2026-12-15,robot,longitudinal,0.212,0,,,0.416925,arena floor,40-45 gf

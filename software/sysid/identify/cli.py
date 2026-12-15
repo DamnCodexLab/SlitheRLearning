@@ -38,8 +38,7 @@ def setup(args, params_override=None, need_data=True):
     model = cfg['model']
     if str(model).endswith('.xml') and not Path(model).is_absolute():
         model = str((SOFTWARE / model) if (SOFTWARE / model).exists() else resolve(model))
-    tips = cfg.get('tracker_tips')
-    replayer = Replayer(model, tips)
+    replayer = Replayer(model)
     start, origin = start_values(cfg, replayer)
     if params_override:
         start.update(params_override)
@@ -68,7 +67,7 @@ def setup(args, params_override=None, need_data=True):
             sys.exit('no usable runs')
     else:
         runs, source = [], None
-    return cfg, model, tips, replayer, start, origin, space, runs, source
+    return cfg, model, replayer, start, origin, space, runs, source
 
 
 def out_dir(args, kind):
@@ -81,11 +80,11 @@ def out_dir(args, kind):
 
 
 def cmd_sensitivity(args):
-    cfg, model, tips, replayer, start, origin, space, runs, source = setup(args)
+    cfg, model, replayer, start, origin, space, runs, source = setup(args)
     if not space.names:
         sys.exit('no enabled parameters in the config')
     out = out_dir(args, 'sensitivity')
-    ev = Evaluator(model, tips, runs, cfg['workers'], cfg)
+    ev = Evaluator(model, runs, cfg['workers'], cfg)
     try:
         obj = Objective(cfg, runs, ev, space)
         u0 = space.u0()
@@ -133,10 +132,10 @@ def cmd_sensitivity(args):
 
 def cmd_fit(args):
     args.split = 'calibration' if args.split == 'all' and not args.synthetic else args.split
-    cfg, model, tips, replayer, start, origin, space, runs, source = setup(args)
+    cfg, model, replayer, start, origin, space, runs, source = setup(args)
     out = out_dir(args, 'fit')
     print(f'{len(runs)} runs ({source}); fitting {space.names}')
-    ev = Evaluator(model, tips, runs, cfg['workers'], cfg)
+    ev = Evaluator(model, runs, cfg['workers'], cfg)
     log = CsvLog(out / 'loss_history.csv', ['start', 'seconds', 'cost'] + [f'u_{n}' for n in space.names])
     try:
         obj = Objective(cfg, runs, ev, space)
@@ -179,7 +178,7 @@ def cmd_fit(args):
 
 
 def cmd_recovery(args):
-    cfg, model, tips, replayer, start, origin, space, _, _ = setup(args, need_data=False)
+    cfg, model, replayer, start, origin, space, _, _ = setup(args, need_data=False)
     rc = cfg['recovery']
     trials = args.trials or rc['trials']
     rng = np.random.default_rng(rc['seed'] if args.seed is None else args.seed)
@@ -196,7 +195,7 @@ def cmd_recovery(args):
         else:
             runs = synthetic_runs(cfg, replayer, truth, split=args.split, seed=int(rng.integers(1 << 30)),
                                   noise=rc['noise_scale'])
-        ev = Evaluator(model, tips, runs, cfg['workers'], cfg)
+        ev = Evaluator(model, runs, cfg['workers'], cfg)
         try:
             obj = Objective(cfg, runs, ev, space)
             res = fit(obj, space.u0(), cfg, starts=cfg['optimizer'].get('starts', 1))   # same search as `fit`
@@ -229,8 +228,8 @@ def cmd_validate(args):
     fit_dir = Path(args.fit)
     fitted = load_yaml(fit_dir / 'calibrated_params.yaml')['params']
     args.split = 'all'
-    cfg, model, tips, replayer, start, origin, space, runs, source = setup(args)
-    ev = Evaluator(model, tips, runs, cfg['workers'], cfg)
+    cfg, model, replayer, start, origin, space, runs, source = setup(args)
+    ev = Evaluator(model, runs, cfg['workers'], cfg)
     try:
         obj = Objective(cfg, runs, ev, space)
         sims_nom, sims_fit = obj.simulate([start, fitted])
@@ -268,7 +267,7 @@ def cmd_validate(args):
 def cmd_selfcheck(args):
     """Determinism and replay sanity on synthetic data (no hardware, a few seconds)."""
     args.synthetic, args.split = True, 'validation'
-    cfg, model, tips, replayer, start, origin, space, runs, _ = setup(args)
+    cfg, model, replayer, start, origin, space, runs, _ = setup(args)
     run = runs[0]
     a = replayer.rollout(run.t_cmd, run.cmd, run.t, run.init)['points']
     b = replayer.rollout(run.t_cmd, run.cmd, run.t, run.init)['points']

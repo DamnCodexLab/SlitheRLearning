@@ -34,12 +34,13 @@ def cmd_export(args):
         + '\nrandomize: ranges centred on fitted or measured values (+-2 sigma, at least +-min_spread).'
         + '\nKeys not listed (e.g. wheel_scale, kp_scale, motor_offset) keep sim/randomization.py DEFAULTS.'
         + '\ncommand: motor_gain/offset are not applied by the training simulation. Put -offset/gain into'
-        + '\ntrim_deg of config/hardware.yaml (then re-run the actuator sweep) so the real offsets are ~0.'))
+        + '\nTRIM_DEG of arduino/policy_servo (then re-run the actuator sweep) so the real offsets are ~0.'))
     print(f'wrote {xml}\nwrote {cfg_path}')
 
 
 def randomization_ranges(fr, params, min_spread, model_file):
-    """Ranges for sim.randomization centred on the fitted values (only keys it knows)."""
+    """Ranges for sim.randomization centred on the fitted values (only keys it knows: friction,
+    axle_friction, motor_delay). A fitted wheel_damping stays in the exported model, unrandomized."""
     from ..model.params import ModelParams
     import mujoco
     mp = ModelParams(mujoco.MjModel.from_xml_path(str(model_file)))
@@ -58,21 +59,19 @@ def randomization_ranges(fr, params, min_spread, model_file):
         return [float(lo), float(hi)]
 
     def known(name):
-        """Fitted, or measured on the bench / in pull tests. Anything else (a model default) keeps
-        the wide training range instead of being narrowed around an unverified value."""
+        """Fitted, or measured on the bench. Anything else (a model value) keeps the training
+        range of sim/randomization.py instead of being narrowed around it."""
         if params.get(name) is None:
             return False
         origin = str((fr.get('fixed_origin') or {}).get(name, ''))
-        return name in fr['fitted'] or origin.startswith(('actuator tests', 'pull tests'))
+        return name in fr['fitted'] or origin.startswith('actuator tests')
 
     if known('wheel_mu'):
         out['friction'] = span('wheel_mu', params['wheel_mu'])
     if known('wheel_crr'):
         lo, hi = span('wheel_crr', params['wheel_crr'])
         k = mp.radius * mp.wheel_load
-        out['wheel_frictionloss'] = [lo * k, hi * k]
-    if known('wheel_damping'):
-        out['wheel_damping'] = span('wheel_damping', params['wheel_damping'])
+        out['axle_friction'] = [lo * k, hi * k]
     if known('motor_delay'):
         d = params['motor_delay']
         r = fr['fitted'].get('motor_delay')

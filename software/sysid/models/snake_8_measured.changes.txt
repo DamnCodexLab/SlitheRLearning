@@ -1,4 +1,0 @@
-source: /home/amber/codes/school/DCLab/SlitheRLearning/hardware/description/snake_8.xml
-params: /home/amber/codes/school/DCLab/SlitheRLearning/software/sysid/config/physical_params.yaml
-joint range +-55.0 -> +-60 deg, ctrlrange +-55.0 -> +-55 deg (spec)
-total mass 0.3132 -> 0.2120 kg (non-servo mass x 0.509, servos 13.4 g each kept)
