@@ -7,3 +7,4 @@ training/models/
 # run logs (closed-loop runs, training / distillation runs)
 runs_real/
 runs/
+.vscode/
