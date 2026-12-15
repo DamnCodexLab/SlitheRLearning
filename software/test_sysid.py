@@ -176,7 +176,7 @@ class ModelTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             params, out = Path(tmp) / 'p.yaml', Path(tmp) / 'm.xml'
             save_yaml(params, {'spec': {'joint_range_deg': 60, 'control_limit_deg': 55},
-                               'measured': {'total_mass_kg': 0.25}})
+                               'measured': {'total_mass_kg': 0.212}})
             physical.main(['apply', '--params', str(params), '--out', str(out)])
             m = mujoco.MjModel.from_xml_path(str(out))
             self.assertAlmostEqual(m.body_subtreemass[1], 0.25, places=6)

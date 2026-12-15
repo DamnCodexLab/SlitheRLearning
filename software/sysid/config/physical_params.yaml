@@ -7,4 +7,4 @@ spec:                       # design values, not measured
   control_limit_deg: 55     # 5 deg inside the stop; must not be below soft_limit_deg in hardware.yaml
 
 measured:
-  total_mass_kg: null       # whole robot on a scale, tether lifted off
+  total_mass_kg: 0.212       # whole robot on a scale, tether lifted off

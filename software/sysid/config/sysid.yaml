@@ -1,6 +1,6 @@
 # System identification settings (python -m sysid.identify ...). SI units unless stated.
 
-model: snake_8          # or a path to an .xml, e.g. sysid/models/snake_8_measured.xml
+model: sysid/models/snake_8_measured.xml
 # Visible body ends along the module x axis (m): back of the m01 rib and front of the m08 rib.
 # Adjust if the tracked length (camera_check analyze: length_cm) differs from the measured green length.
 tracker_tips: {tail_x: -0.005, head_x: 0.0225}
