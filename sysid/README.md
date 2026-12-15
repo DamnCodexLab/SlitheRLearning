@@ -13,7 +13,7 @@ Commands run from the repo root (`python -m sysid.<tool>`).
 
 | Machine | Setup |
 |---|---|
-| Linux/WSL, for identify and the simulation | `conda env update -f environment.yaml` (adds scipy and pyyaml) |
+| Linux/WSL, for identify and the simulation | `conda env update -f training/environment.yaml` (adds scipy and pyyaml) |
 | Hardware PC, for camera and serial | `pip install -r sysid/requirements.txt` |
 
 Folders:
@@ -64,8 +64,8 @@ The goal is a reliable **robot position**: the centre of the tracked body and it
 
 1. **Arena calibration.** Use the existing tools. For a wide-angle camera, measure its lens once (`webcam/lens.py`, saved as `webcam/calibrations/lens_<name>.json`). Then keep the arena clear for the first 3 s of `arena_warp`, check the corners, and press `w` to save `webcam/calibrations/latest.json`. `record` copies it, and the lens file it was made with, into every run:
    ```
-   python webcam/lens.py --camera Innomaker
-   python webcam/arena_warp.py --camera Innomaker
+   python -m inference.webcam.lens --camera Innomaker
+   python -m inference.webcam.arena_warp --camera Innomaker
    ```
 2. **Measured positions.** Tape a small cross on the floor at 4–5 places spread over the arena, including near the edges. Measure each one with a tape measure from the arena origin (bottom-left corner of the outer tape, x right, y up). Write the numbers into `sysid/config/camera_positions.csv`. The tracker reports the joint pivots J1 (head) … J8, and the robot position is their mean. Mark it once on the straight robot: half way between the head joint J1 and the tail joint J8.
 
@@ -243,13 +243,19 @@ If a parameter fails, disable it in sysid.yaml and fix it from bench or pull tes
 
 ```
 python -m sysid.identify export --fit sysid/results/sysid/fit_<time> --name snake_8_cal
-python train.py --sim-config sysid/models/snake_8_cal_sim.yaml
 ```
 
-- `export` writes `sysid/models/snake_8_cal.xml` and `snake_8_cal_sim.yaml`. The sim yaml holds the model path and randomization ranges centred on the fit, ±2σ with a 15 % minimum, under the keys of `sim/randomization.py` (`friction`, `axle_friction`, `motor_delay`). A fitted `wheel_damping` is kept in the model but not randomized.
-- `train.py --sim-config` trains on the calibrated sim. Only run this when you decide to.
+- `export` writes `sysid/models/snake_8_cal.xml` and `snake_8_cal_sim.yaml`. The yaml holds randomization ranges centred on the fit, ±2σ with a 15 % minimum, under the keys of `sim/randomization.py` (`friction`, `axle_friction`, `motor_delay`). A fitted `wheel_damping` is kept in the model but not randomized.
+- Training does not read these files. Copy the accepted values to where training keeps them, then regenerate the models (`python hardware/description/make_description.py 8 10`) and commit:
 
-Without `--sim-config`, training and evaluation are unchanged. Per-joint gain and offset belong in the deployment servo mapping (`TRIM_DEG` in `policy_servo.ino`), not in the sim.
+| Result | Goes to |
+|---|---|
+| Wheel axle friction (the wheel `frictionloss` in the exported XML) | `WHEEL_FRICTION` in `hardware/description/make_description.py` |
+| `servo_kp`, `servo_damping`, `servo_force` | `SERVO_KP`, `SERVO_DAMPING`, `SERVO_EFFORT` in the same file |
+| `wheel_mu` | the geom `friction` in the same file; below 1, also set it on the floor, because MuJoCo uses the larger of the two |
+| `randomize` ranges | `DEFAULTS` in `training/sim/randomization.py` |
+
+Per-joint gain and offset belong in the deployment servo mapping (`TRIM_DEG` in `policy_servo.ino`), not in the sim.
 
 ## Testing without hardware
 

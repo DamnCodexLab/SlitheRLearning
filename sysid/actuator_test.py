@@ -11,7 +11,7 @@ Angle convention: positive = the head-side module turns counter-clockwise seen f
 the same as a positive MuJoCo joint angle. Marker A sits on the tail-side module, marker B on
 the head-side module. The camera looks straight down; pass --mirrored if its image is mirrored.
 Servo signs and order are set in arduino/policy_servo and checked with
-`python webcam/snake_link.py COM3 --test`.
+`python -m inference.webcam.snake_link COM3 --test`.
 """
 import argparse
 import sys

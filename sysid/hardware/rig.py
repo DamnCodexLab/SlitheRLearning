@@ -1,7 +1,7 @@
 """Run one hardware experiment: camera recorder, serial bridge and a control script in
 its own thread, with the safety checks every real run shares.
 
-Safety (the board runs software/arduino/policy_servo):
+Safety (the board runs inference/arduino/policy_servo):
   - Commands reach the servos only with arm=True (the --arm flag). Without it every command
     is logged but nothing is sent, so the servos keep holding straight.
   - Every command passes the soft limit in config/hardware.yaml (SerialBridge.check); the

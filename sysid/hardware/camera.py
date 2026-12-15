@@ -1,4 +1,4 @@
-"""Camera recording and offline tracking built on software/webcam.
+"""Camera recording and offline tracking built on inference/webcam.
 
 Recording keeps the raw frames (video.avi) and the PC time of every frame
 (frames.csv), so tracking can be rerun later with other settings. Tracking uses

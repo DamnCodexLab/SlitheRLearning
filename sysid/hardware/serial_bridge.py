@@ -1,4 +1,4 @@
-"""PC side of software/arduino/policy_servo for system identification: logged, limited,
+"""PC side of inference/arduino/policy_servo for system identification: logged, limited,
 timed servo commands, sent through webcam/snake_link.SerialLink (the same frames the
 closed-loop policy uses, plus the sequence-numbered ones the sketch acknowledges).
 
@@ -181,7 +181,7 @@ class SerialBridge:
             time.sleep(0.01)
         if not self.ready.is_set():
             self.link.ser.close()
-            raise RuntimeError(f'No "{HANDSHAKE}" banner: upload software/arduino/policy_servo and check the port')
+            raise RuntimeError(f'No "{HANDSHAKE}" banner: upload inference/arduino/policy_servo and check the port')
 
     def _read_loop(self):
         while self.running:

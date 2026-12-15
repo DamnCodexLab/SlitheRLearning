@@ -307,7 +307,7 @@ def main(argv=None):
     p.add_argument('--fit', required=True)
     p.add_argument('--sensitivity', help='sensitivity.yaml to quote (default: newest next to the fit)')
     p.set_defaults(fn=cmd_validate)
-    p = sub.add_parser('export', help='write a calibrated model and a training sim config')
+    p = sub.add_parser('export', help='write a calibrated model and the values to copy into training')
     p.add_argument('--fit', required=True)
     p.add_argument('--name')
     p.add_argument('--force', action='store_true')

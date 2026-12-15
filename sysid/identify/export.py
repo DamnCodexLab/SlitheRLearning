@@ -1,4 +1,4 @@
-"""Calibrated model XML and a training sim config (python train.py --sim-config)."""
+"""Calibrated model XML, and the values to copy into the training model and randomization."""
 import sys
 from pathlib import Path
 
@@ -30,10 +30,9 @@ def cmd_export(args):
     save_yaml(cfg_path, {'model': xml.relative_to(REPO).as_posix(), 'randomize': rnd,
                          'command': {k: params.get(k) for k in COMMAND_KEYS},
                          'source': str(fit_dir)}, header=(
-        'Calibrated simulation for training (from training/): python train.py --sim-config ../'
-        + cfg_path.relative_to(REPO).as_posix()
-        + '\nrandomize: ranges centred on fitted or measured values (+-2 sigma, at least +-min_spread).'
-        + '\nKeys not listed (e.g. wheel_scale, kp_scale, motor_offset) keep sim/randomization.py DEFAULTS.'
+        'Training does not read this file. Copy the values by hand (sysid/README.md step 7).'
+        + '\nrandomize: for DEFAULTS in training/sim/randomization.py; ranges centred on fitted or measured values (+-2 sigma, at least +-min_spread).'
+        + '\nKeys not listed (e.g. wheel_scale, kp_scale, motor_offset) keep their DEFAULTS.'
         + '\ncommand: motor_gain/offset are not applied by the training simulation. Put -offset/gain into'
         + '\nTRIM_DEG of arduino/policy_servo (then re-run the actuator sweep) so the real offsets are ~0.'))
     print(f'wrote {xml}\nwrote {cfg_path}')

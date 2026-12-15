@@ -22,7 +22,7 @@ The values come from `python -m sysid.audit`, which reads `hardware/description/
 | Gain / offset per joint | 0.9–1.1 / ±4° randomized | `sim/randomization.py` | Range unverified | **Yes:** static sweep with markers |
 | µs per degree | 2000/180 = 11.1 µs/° | `policy_servo.ino` (`US_PER_DEG`) | One sketch for policy and SysID | Static sweep (gain absorbs any error) |
 | Servo speed limit | 600°/s on every servo (400°/s before 2026-12-15) | `policy_servo.ino` (`MAX_RATE`) | Matches the simulated servo (ω_max ≈ 10.5 rad/s) and the MG90S no-load speed | Part of every bench and CPG measurement, because SysID uses the same sketch |
-| Joint ↔ servo order | MuJoCo j01 = head ↔ servo 1 (pin 2); j08 ↔ pin 9 | `policy_servo.ino` (`PIN_OF`, `SIGN`, `TRIM_DEG`) | Checked on the robot | `python webcam/snake_link.py COM3 --test` |
+| Joint ↔ servo order | MuJoCo j01 = head ↔ servo 1 (pin 2); j08 ↔ pin 9 | `policy_servo.ino` (`PIN_OF`, `SIGN`, `TRIM_DEG`) | Checked on the robot | `python -m inference.webcam.snake_link COM3 --test` |
 | Contact solver | timestep 2 ms, implicitfast, elliptic cone, impratio 10, solref 0.02 | `make_description.py` | Friction holds until its Coulomb limit instead of creeping | Not a SysID target |
 | Tracker points vs joints | The tracker places the joint pivots J1…J8 on the traced centre line by the model's joint layout: the same points as `sim.Simulation.get_positions()` | `webcam/snake_tracker.py` | Compare like with like | `replay` observes the model at its joint anchors. |
 | Camera | Homography for the floor plane only | `webcam/arena_warp.py` | Ribs sit about 4–6 cm above the floor, so parallax up to a few cm at the arena edges | Not corrected. `camera_check positions` measures the total robot-position error (calibration + parallax) at 4–5 measured positions. |
@@ -45,4 +45,3 @@ The values come from `python -m sysid.audit`, which reads `hardware/description/
    - wheel axle damping (needs a speed sweep).
 
    `identify sensitivity` and `recovery` re-check this on the real data before any fit.
-6. **Stale files:** the `snake_v8_bare` and `snake_v8_full` XMLs reference meshes that are not in the repo. Only `snake_8` (and `snake_10`) load.

@@ -1,7 +1,7 @@
 # Serial settings and the soft limit of the sysid hardware tools. The board runs
 # inference/arduino/policy_servo, which holds the servo mapping (pins, signs, trims,
 # 2000/180 us per degree) and its own limits (+-55 deg, 600 deg/s, 250 ms timeout; 400 deg/s before 2026-12-15).
-# Check the mapping with `python webcam/snake_link.py COM3 --test`.
+# Check the mapping with `python -m inference.webcam.snake_link COM3 --test`.
 # Every recorded run stores a copy of this file.
 
 baud: 115200
