@@ -5,10 +5,11 @@ Signal pins 2 … 9: pin 2 is the servo at the **head**, pin 9 the one at the ta
 ```
 arduino/
 ├── cpg/cpg.ino                 runs the gait the policy chooses (run.py)
+├── latency_led/latency_led.ino switches the D12 LED for scripts/sysid/latency.py
 └── serpentine/serpentine.ino   the original Slitherbot open-loop gait, ported to the Mega
 ```
 
-Only one sketch is on the Mega at a time; uploading one replaces the other.
+Only one sketch is on the Mega at a time; uploading one replaces the current sketch.
 
 ```
 arduino-cli compile --fqbn arduino:avr:mega inference/arduino/cpg
@@ -21,7 +22,7 @@ arduino-cli upload -p COM4 --fqbn arduino:avr:mega inference/arduino/cpg
 
 `cpg.ino` runs the gait generator and moves the servos. `inference/run.py` sends it a new gait every 0.5 s. The messages and the safety limits are described at the top of the sketch. The generator itself is in `cpg.h`, so that `inference/test_policy.py` can compile it on a computer and compare it with training.
 
-The scripts in `scripts/sysid/` use the same sketch to set single servo angles. Pins, directions and trims are therefore in one place; check them with `scripts/sysid/wiring.py`.
+The servo tests in `scripts/sysid/` use the same sketch to set single servo angles. Pins, directions and trims are therefore in one place; check them with `scripts/sysid/wiring.py`.
 
 ## serpentine/: the original Slitherbot gait
 

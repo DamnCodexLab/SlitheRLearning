@@ -41,6 +41,28 @@ Still missing: how hard the hand-held cable pulls on the tail. `tether_force` in
 `training/sim/config.py` assumes up to 0.1 N (10 gw). Hook a scale to the cable
 where it leaves the snake.
 
+## Camera timing before servo tests
+
+2026-12-17, Innomaker-U20CAM-1080p-S1, external LED on Mega D12.
+Upload `inference/arduino/latency_led` with servo power off. Run
+`python -m scripts.sysid.latency --camera Innomaker --port COM8`, select the LED
+and press Enter. Repeat with `--loaded` and the snake in view to run
+`Vision.look` between reads. Restore `inference/arduino/cpg` before servo tests.
+
+| Run | FPS | Valid events | LED to frame P5 / P50 / P95 (ms) |
+| --- | ---: | ---: | ---: |
+| Capture only, 10:37:23 | 29.5 | 198/200 | 60.15 / 77.78 / 95.97 |
+| With tracking, 11:14:49 | 13.0 | 197/200 | 102.97 / 172.45 / 287.25 |
+
+Loaded LED to processing completion was 259.62 ms (median). Tracking succeeded
+on 1889/2589 frames and deteriorated late in the run. Long-run stability remains open.
+Neither run measures the full policy loop.
+
+For joint 4, print `markers.png` from `python -m scripts.sysid.servo --markers`
+with each black square 20 mm wide. Keep the white borders. Place 0 on the
+tail side and 1 on the head side with their tops aligned. Keep the camera
+directly above the joint. Run `python -m scripts.sysid.servo --joint 4 --camera Innomaker --port COM8`.
+
 ## Worth knowing
 
 - **Compare averages, not paths.** The wheels stick and slip, so the same gait
@@ -50,5 +72,7 @@ where it leaves the snake.
   change the speed alike. That is why the hand measurements come first.
 - **Recognized positions shift outward near the edges**, up to a few centimetres.
   The camera calibration is for the floor, and the ribs sit 4–6 cm above it.
-- **The camera's latency is unknown.** It is part of the delay `servo.py` reports.
+- **Servo delay includes camera latency.** The script records video and detects markers
+  offline. Keep the fitted delay as an upper bound. Neither LED run reproduces
+  this recording workload or the angle fitting method, so avoid subtracting a fixed median.
 - **The servo torque is the datasheet value.** Only a stall test could measure it.
