@@ -1,5 +1,9 @@
 # SAC to DWC
 
+If you already have `model.npz`, skip to the [Nexys A7-100T self-test](#nexys-a7-100t-self-test).
+
+## Train a DWC from SAC
+
 Distill the deterministic actor from an SB3 SAC ZIP or extracted archive, test
 closed-loop behavior in the existing MuJoCo curriculum, and export a binary
 LUT controller with synthesizable SystemVerilog. The source checkpoint is
@@ -11,7 +15,7 @@ repository root. Icarus Verilog (`iverilog` and `vvp` on PATH) is needed only
 for RTL simulation; Vivado is needed for FPGA implementation.
 
 ```sh
-python dwc/distill.py train \
+python -m fpga.dwc.distill train \
   --teacher fpga/dwc/best_model --stage 1 \
   --out dwc/runs/stage1 \
   --train-episodes 64 --validation-episodes 16 --test-episodes 30 \
@@ -90,123 +94,96 @@ reasons or success rates alone does not establish behavioral equivalence.
 Test the exported model again without retraining:
 
 ```sh
-python dwc/distill.py compare \
-  --teacher fpga/dwc/best_model --student fpga/dwc/runs/stage1/model.npz \
+python -m fpga.dwc.distill compare \
+  --teacher fpga/dwc/best_model --student dwc/runs/stage1/model.npz \
   --stage 1 --out dwc/runs/stage1_recheck --test-episodes 30 --rtl-sim
 ```
 
-Use the NumPy reference from Python (with `dwc/` on `sys.path`):
+Use the NumPy reference from the repository root:
 
 ```python
-from model import DiscreteController
+from fpga.dwc.model import DiscreteController
 
 policy = DiscreteController('dwc/runs/stage1/model.npz')
 action = policy.predict(obs)  # four float32 values in [-1, 1]
 obs, reward, terminated, truncated, info = env.step(action)
 ```
 
-## FPGA contract
+## Nexys A7-100T self-test
 
-The host quantizes each observation channel with the saved scale:
-`q = clip(round_to_even(obs / scale), -32767, 32767)`.
-The RTL receives these signed 16-bit values, not IEEE floating point.
-Normalization is folded into signed 17-bit integer thresholds; sentinel values
-preserve comparisons outside the representable input range. The `-10` normalized
-threshold is always true, consistent with clipping and `>=`. Training, NumPy and
-RTL use the same comparisons and LUT address order.
+The FPGA runs eight saved inputs through the DWC and compares each output
+bit for bit with NumPy. If `fpga/dwc/runs/nexys_stage1/` already contains
+the export for your checkpoint, **start at step 2**.
 
-The action ROM includes the learned affine head and `tanh`. Its signed output
-is decoded as `action = word / 32767`, then passed through the unchanged
-`action_to_params` and CPG. The ROM is not an identity lookup.
+### 1. Export the circuit and test vectors
 
-`dwc_policy.sv` accepts a complete vector on `in_valid` at a rising edge and
-registers `action` with `out_valid`. `rst` is active-high and synchronous.
-Observation/action index zero occupies the least significant 16-bit word.
-Each LUT address bit `k` reads connection `mapping[..., k]`.
-Only threshold comparisons referenced by the frozen wiring are emitted. LUT
-outputs use individual scalar wires, avoiding broad bus event updates in RTL
-simulators while preserving the circuit's sparse connections.
-
-RTL tests compare exact action words against NumPy on actual rollout states,
-random lattice inputs and threshold boundaries, including reset, idle cycles
-and consecutive valid inputs. Unit tests additionally exercise signed extremes,
-all 64 LUT addresses and non-power-of-two popcount groups.
+Run from the repository root with NumPy and PyTorch installed. Use both files
+from the same training run and choose a new output directory for each export.
 
 ```sh
-python -m unittest discover -s dwc -p test_dwc.py -v
-cd dwc/runs/stage1/rtl
-iverilog -g2012 -s tb -o simulation dwc_policy.sv tb.sv
-vvp simulation
-vivado -mode batch -source synth.tcl
+run=dwc/runs/stage1_cpu_20261213
+python -m fpga.dwc.board "$run/model.npz" "$run/test_observations.npz" fpga/dwc/runs/nexys_stage1
 ```
 
-The Vivado script defaults to the Nexys A7-100T part `xc7a100tcsg324-1` and a
-100 MHz clock. Pass the exact part printed for your board with `-tclargs PART`.
-It performs out-of-context implementation and writes utilization/timing reports.
-RTL simulation does **not** prove timing closure or board resource usage.
+[board.py](board.py) reads the checkpoint and samples eight evenly spaced
+observations from the saved DWC trajectories. It calls [rtl.py](rtl.py) to
+write the circuit (`dwc_policy.sv`), quantized inputs (`inputs.hex`) and NumPy
+reference outputs (`outputs.hex`) to `fpga/dwc/runs/nexys_stage1/`. It also
+copies the board design from [nexys/](nexys/).
 
-For a programmable Nexys A7 self-test image, use the board flow below.
+This checkpoint takes 234 signed 16-bit inputs. Each line of `outputs.hex`
+packs four 16-bit actions, with action 0 in the rightmost four hex digits.
 
-## Nexys A7-100T checkpoint demonstration
+### 2. Simulate the core and board
 
-The board self-test loads the exported DWC checkpoint on the build computer and
-embeds that policy in the bitstream. It reads eight evenly spaced student-driven
-observations from the matching held-out archive, quantizes them using the
-checkpoint scales, and computes expected integer action words with the NumPy
-reference. Each line in `inputs.hex` and `outputs.hex` describes one vector.
-Action zero is the rightmost four hex digits. This flow needs neither a teacher
-checkpoint nor the training simulator.
+Start at the repository root. Stay in the export directory for the build.
 
-1. From the repository root, in a Python environment with NumPy and PyTorch,
-   export to a **new** directory. The existing December 13 run uses 234 inputs.
-   If the directory has already been prepared, continue with step 2.
+```sh
+cd fpga/dwc/runs/nexys_stage1
+iverilog -g2012 -s tb -o simulation dwc_policy.sv tb.sv
+vvp simulation
+iverilog -g2012 -s board_tb -o board_sim dwc_policy.sv board_top.sv board_tb.sv
+vvp board_sim
+```
 
-   ```sh
-   run=dwc/runs/stage1_cpu_20261213
-   python -m fpga.dwc.board "$run/model.npz" "$run/test_observations.npz" fpga/dwc/runs/nexys_stage1
-   ```
+Icarus Verilog compiles two simulations. `simulation` checks the DWC core.
+`board_sim` checks the board logic, including reset, comparison and LED status.
+Look for both PASS messages.
 
-2. Simulate the core and the board wrapper using Icarus Verilog. Run these
-   commands from the generated directory so the ROM files can be found.
+```text
+PASS: 8 vectors, reset, idle and streaming
+PASS: board reset, every vector, one-bit fault and retry
+```
 
-   ```sh
-   cd fpga/dwc/runs/nexys_stage1
-   iverilog -g2012 -s tb -o simulation dwc_policy.sv tb.sv
-   vvp simulation
-   iverilog -g2012 -s board_tb -o board_sim dwc_policy.sv board_top.sv board_tb.sv
-   vvp board_sim
-   ```
+### 3. Build and program the FPGA
 
-   Look for `PASS: 8 vectors, reset, idle and streaming` and
-   `PASS: board reset, every vector, one-bit fault and retry`. The board bench
-   checks the actual action on every valid result, then checks both status LEDs.
+If you switch computers, copy the entire export directory so Vivado can read
+both `.hex` files. Run the board build with Artix-7 support installed.
+Use `synth.tcl` only for standalone core analysis.
 
-3. In a Vivado shell with Artix-7 device support, from that same directory, run
-   `vivado -mode batch -source build_board.tcl`. If building on another computer,
-   copy the entire generated directory first. The script targets
-   `xc7a100tcsg324-1`, constrains the 100 MHz oscillator and the divided
-   6.25 MHz inference clock, and checks setup/hold slack before writing
-   `nexys_dwc.bit`. Review `board_timing.rpt` and `board_utilization.rpt`.
+```sh
+vivado -mode batch -source build_board.tcl
+```
 
-4. Connect the Nexys A7-100T PROG/UART port with a USB data cable, power the
-   board, and lower SW0. In Vivado Hardware Manager choose **Open Target →
-   Auto Connect**, select the XC7A100T, then **Program Device** with
-   `nexys_dwc.bit`. No probes file is required.
+Check for the bitstream `nexys_dwc.bit`, timing report `board_timing.rpt`
+and utilization report `board_utilization.rpt`. Connect a USB data cable to
+**PROG/UART**, power on the board and set SW0 down. In Vivado, choose
+**Hardware Manager → Open Target → Auto Connect**. Select the XC7A100T,
+click **Program Device** and choose the new `nexys_dwc.bit`.
 
-5. Run these three checks. Set SW0 first, hold the center button **BTNC**
-   until both status LEDs are off, then release it. Each release starts all
-   eight inferences. The result stays latched until the next reset.
+### 4. Demonstrate PASS → FAIL → PASS
 
-   | SW0 | LD0 (PASS) | LD1 (FAIL) | Expected result |
-   | --- | --- | --- | --- |
-   | Down | On | Off | All eight valid 64-bit outputs match NumPy exactly |
-   | Up | Off | On | The final expected word has bit zero inverted; the comparison detects it |
-   | Down again | On | Off | The same bitstream repeats the original test successfully |
+For each row, set **SW0**, hold the center button **BTNC** until both LEDs
+turn off, then release it. The [board logic](nexys/board_top.sv) checks
+`out_valid` and all 64 action bits for each input.
 
-   Record the checkpoint, `outputs.hex`, timing report, and the three observed LED
-   states together. Both LEDs off after release is not a pass. This demonstrates
-   exact inference on the selected vectors; closed-loop robot behavior requires
-   separate testing.
+| SW0 | Expected LED | What the board checks |
+| --- | --- | --- |
+| Down | LD0 only (PASS) | All eight outputs are valid and match NumPy exactly. |
+| Up | LD1 only (FAIL) | The comparator catches a deliberate one-bit change in the last reference word. |
+| Down again | LD0 only (PASS) | All eight outputs match the original references again. |
 
-   Board pin assignments follow the
-   [Digilent Nexys A7-100T master XDC](https://github.com/Digilent/digilent-xdc/blob/master/Nexys-A7-100T-Master.xdc).
+SW0 changes only the reference value. All three runs use the same bitstream.
+If both LEDs stay off after release, the test has not passed. Keep the
+checkpoint path, build and programming logs, and all three LED results together
+to document which model you tested.
