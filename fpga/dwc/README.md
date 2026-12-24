@@ -117,12 +117,13 @@ the export for your checkpoint, **start at step 2**.
 
 ### 1. Export the circuit and test vectors
 
-Run from the repository root with NumPy and PyTorch installed. Use both files
-from the same training run and choose a new output directory for each export.
+Open Windows PowerShell at the repository root with NumPy and PyTorch installed.
+Use both files from the same training run and choose a new output directory
+for each export.
 
-```sh
-run=dwc/runs/stage1_cpu_20261213
-python -m fpga.dwc.board "$run/model.npz" "$run/test_observations.npz" fpga/dwc/runs/nexys_stage1
+```powershell
+$run = ".\dwc\runs\stage1_cpu_20261213"
+python -m fpga.dwc.board "$run\model.npz" "$run\test_observations.npz" .\fpga\dwc\runs\nexys_stage1
 ```
 
 [board.py](board.py) reads the checkpoint and samples eight evenly spaced
@@ -136,14 +137,15 @@ packs four 16-bit actions, with action 0 in the rightmost four hex digits.
 
 ### 2. Simulate the core and board
 
-Start at the repository root. Stay in the export directory for the build.
+Start PowerShell at the repository root with `iverilog.exe` and `vvp.exe` on PATH.
+Stay in the export directory for the build.
 
-```sh
-cd fpga/dwc/runs/nexys_stage1
-iverilog -g2012 -s tb -o simulation dwc_policy.sv tb.sv
-vvp simulation
-iverilog -g2012 -s board_tb -o board_sim dwc_policy.sv board_top.sv board_tb.sv
-vvp board_sim
+```powershell
+Set-Location .\fpga\dwc\runs\nexys_stage1
+iverilog.exe -g2012 -s tb -o simulation dwc_policy.sv tb.sv
+vvp.exe .\simulation
+iverilog.exe -g2012 -s board_tb -o board_sim dwc_policy.sv board_top.sv board_tb.sv
+vvp.exe .\board_sim
 ```
 
 Icarus Verilog compiles two simulations. `simulation` checks the DWC core.
@@ -158,11 +160,12 @@ PASS: board reset, every vector, one-bit fault and retry
 ### 3. Build and program the FPGA
 
 If you switch computers, copy the entire export directory so Vivado can read
-both `.hex` files. Run the board build with Artix-7 support installed.
+both `.hex` files. Run PowerShell in that directory with Artix-7 support
+installed and `vivado.bat` on PATH.
 Use `synth.tcl` only for standalone core analysis.
 
-```sh
-vivado -mode batch -source build_board.tcl
+```powershell
+vivado.bat -mode batch -source .\build_board.tcl
 ```
 
 Check for the bitstream `nexys_dwc.bit`, timing report `board_timing.rpt`
