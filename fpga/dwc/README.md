@@ -145,8 +145,68 @@ The Vivado script defaults to the Nexys A7-100T part `xc7a100tcsg324-1` and a
 It performs out-of-context implementation and writes utilization/timing reports.
 RTL simulation does **not** prove timing closure or board resource usage.
 
-This exports the policy core, not a board `.bit` file: the wide observation bus
-is an internal interface. A Nexys A7 top-level UART/register wrapper, XDC pin
-constraints and the CPG/PWM endpoint still need to be integrated before physical
-board deployment. Keep all 234 observation fields and history timing consistent
-with training when constructing that interface.
+For a programmable Nexys A7 self-test image, use the board flow below.
+
+## Nexys A7-100T checkpoint demonstration
+
+The board self-test loads the exported DWC checkpoint on the build computer and
+embeds that policy in the bitstream. It reads eight evenly spaced student-driven
+observations from the matching held-out archive, quantizes them using the
+checkpoint scales, and computes expected integer action words with the NumPy
+reference. Each line in `inputs.hex` and `outputs.hex` describes one vector.
+Action zero is the rightmost four hex digits. This flow needs neither a teacher
+checkpoint nor the training simulator.
+
+1. From the repository root, in a Python environment with NumPy and PyTorch,
+   export to a **new** directory. The existing December 13 run uses 234 inputs.
+   If the directory has already been prepared, continue with step 2.
+
+   ```sh
+   run=dwc/runs/stage1_cpu_20261213
+   python -m fpga.dwc.board "$run/model.npz" "$run/test_observations.npz" fpga/dwc/runs/nexys_stage1
+   ```
+
+2. Simulate the core and the board wrapper using Icarus Verilog. Run these
+   commands from the generated directory so the ROM files can be found.
+
+   ```sh
+   cd fpga/dwc/runs/nexys_stage1
+   iverilog -g2012 -s tb -o simulation dwc_policy.sv tb.sv
+   vvp simulation
+   iverilog -g2012 -s board_tb -o board_sim dwc_policy.sv board_top.sv board_tb.sv
+   vvp board_sim
+   ```
+
+   Look for `PASS: 8 vectors, reset, idle and streaming` and
+   `PASS: board reset, every vector, one-bit fault and retry`. The board bench
+   checks the actual action on every valid result, then checks both status LEDs.
+
+3. In a Vivado shell with Artix-7 device support, from that same directory, run
+   `vivado -mode batch -source build_board.tcl`. If building on another computer,
+   copy the entire generated directory first. The script targets
+   `xc7a100tcsg324-1`, constrains the 100 MHz oscillator and the divided
+   6.25 MHz inference clock, and checks setup/hold slack before writing
+   `nexys_dwc.bit`. Review `board_timing.rpt` and `board_utilization.rpt`.
+
+4. Connect the Nexys A7-100T PROG/UART port with a USB data cable, power the
+   board, and lower SW0. In Vivado Hardware Manager choose **Open Target →
+   Auto Connect**, select the XC7A100T, then **Program Device** with
+   `nexys_dwc.bit`. No probes file is required.
+
+5. Run these three checks. Set SW0 first, hold the center button **BTNC**
+   until both status LEDs are off, then release it. Each release starts all
+   eight inferences. The result stays latched until the next reset.
+
+   | SW0 | LD0 (PASS) | LD1 (FAIL) | Expected result |
+   | --- | --- | --- | --- |
+   | Down | On | Off | All eight valid 64-bit outputs match NumPy exactly |
+   | Up | Off | On | The final expected word has bit zero inverted; the comparison detects it |
+   | Down again | On | Off | The same bitstream repeats the original test successfully |
+
+   Record the checkpoint, `outputs.hex`, timing report, and the three observed LED
+   states together. Both LEDs off after release is not a pass. This demonstrates
+   exact inference on the selected vectors; closed-loop robot behavior requires
+   separate testing.
+
+   Board pin assignments follow the
+   [Digilent Nexys A7-100T master XDC](https://github.com/Digilent/digilent-xdc/blob/master/Nexys-A7-100T-Master.xdc).
