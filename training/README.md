@@ -29,8 +29,9 @@ PyTorch, run `python train.py --n-envs 32 --device cuda`. MuJoCo still
 runs in CPU workers. Omit `--device cuda` for CPU-only parallel training.
 Evaluation starts on the first batch crossing each 5,000-transition mark.
 Training pauses while up to 30 separate workers evaluate 30 episodes.
-SAC uses batches of 512 and one gradient update per collected transition
-after a warm-up of 10,000 transitions (`gradient_steps=-1`).
+SAC uses batches of 2048 and one gradient update per four collected transitions
+after a warm-up of 10,000 transitions (`train_freq=4`, `gradient_steps=n_envs`),
+with a learning rate of 6e-4, twice the SB3 default.
 
 Every run writes `best_model.zip` and `final.zip` to its own folder
 `models/sac_<date>_<time>/`, or to the one given with `--path`. `--resume` keeps

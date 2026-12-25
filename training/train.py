@@ -55,9 +55,13 @@ def train(steps=4_000_000, path=None, eval_freq=5000, learning_starts=10_000,
             callback.restore(model, env)
             print(f'Resuming {resume} at {model.num_timesteps:,} steps, stage {callback.stage}')
         else:
+            # One update of 2048 per four transitions: a quarter of the updates that
+            # batch 512 on every transition needed, drawing as many samples. Not yet timed.
+            # Twice the SB3 learning rate, as the gradient noise halves; a guess, not tuned.
             model = SAC('MlpPolicy', env, policy_kwargs=dict(net_arch=[256, 256]),
                         learning_starts=learning_starts, seed=42, device=device,
-                        batch_size=512, gradient_steps=-1, verbose=0)
+                        batch_size=2048, train_freq=4, gradient_steps=n_envs,
+                        learning_rate=6e-4, verbose=0)
         model.learn(steps, callback=callback, reset_num_timesteps=not resume)
         callback.save('final.zip')
         if checkpoint_freq and model.num_timesteps >= callback.next_save:
