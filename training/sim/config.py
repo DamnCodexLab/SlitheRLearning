@@ -22,8 +22,9 @@ RANDOMIZATION: dict[str, Any] = dict(
     motor_noise=1.,                  # deg, standard deviation of every 20 ms command
     kp_scale=(0.8, 1.2),
     torque_scale=(0.8, 1.),          # also scales the top speed
-    # Cable pulling the tail. Not measured with a scale: 0.36 and 0.41 N make the model
-    # crawl as fast as two recordings of 2026-12-24/25 (serpentine and a policy replay)
+    # Cable dragging on the tail, straight back along the tail module. Not measured with
+    # a scale: 0.36 and 0.41 N along the head-to-tail line make the model crawl as fast
+    # as two recordings of 2026-12-24/25 (serpentine and a policy replay)
     tether_force=(0.35, 0.45),       # N
 )
 

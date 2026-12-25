@@ -42,9 +42,8 @@ class Randomization:
         self.columns = np.arange(n)
         self.cursor = 0
         model.dof_frictionloss[self.axles] = rng.uniform(*p['axle_friction'], len(self.axles))
-        # The hand-held cable pulls the tail horizontally, in a fixed direction per episode.
-        angle = rng.uniform(-np.pi, np.pi)
-        self.tether = rng.uniform(*p['tether_force']) * np.array([np.cos(angle), np.sin(angle)])
+        # The cable drags on the tail with this many newtons all episode; Simulation aims it.
+        self.tether = rng.uniform(*p['tether_force'])
 
     def command(self, angles):
         noise = self.rng.normal(0., self.settings['motor_noise'], len(angles))

@@ -45,8 +45,6 @@ class Simulation:
             self.random.reset(self.m, rng if rng is not None else np.random.default_rng())
         self.target = np.zeros(self.n_joints)
         mujoco.mj_resetData(self.m, self.d)
-        if self.random:
-            self.d.xfrc_applied[self.tail, :2] = self.random.tether
         mujoco.mj_forward(self.m, self.d)
         self.start = None
 
@@ -68,6 +66,10 @@ class Simulation:
         cmd = np.deg2rad(np.clip(cmd, *self.joint_limits.T))
         for i in range(round(dt / self.dt)):
             self.d.ctrl[self.act] = self.random.delayed(cmd) if self.random else cmd
+            if self.random:
+                # The cable trails behind: it pulls straight back along the tail module,
+                # whose x axis points at the head. Elements 0 and 3 of xmat are that axis in XY.
+                self.d.xfrc_applied[self.tail, :2] = -self.random.tether * self.d.xmat[self.tail, [0, 3]]
             mujoco.mj_step(self.m, self.d)
             if self.on_physics:
                 mujoco.mj_kinematics(self.m, self.d)
