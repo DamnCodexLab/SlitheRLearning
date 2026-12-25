@@ -175,8 +175,8 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
   turning limits or whether the policy can finish within 60 seconds.
 - [sim/config.py](sim/config.py) sets friction, motor delay, angle error and
   wheel axle friction ranges. In stages 2–6 the hand-held cable pulls the tail
-  with 0–0.1 N in a random horizontal direction, fixed for the episode. This
-  range is an assumption until the cable is measured. Servo joint damping models back-EMF, so a servo
+  with 0.35–0.45 N in a random horizontal direction, fixed for the episode. This
+  range was fitted to two recordings, not measured with a scale. Servo joint damping models back-EMF, so a servo
   turns at most about 600°/s (`SERVO_VELOCITY` in
   [make_description.py](../hardware/description/make_description.py)). Stages 2–6
   scale each servo's torque, and with it its top speed, by 0.8–1.0.

@@ -3,6 +3,7 @@ __pycache__/
 fusion_build_done.json
 fusion_interference.jsonl
 training/models/
+inference/disposable/
 
 # run logs (closed-loop runs, training / distillation runs)
 runs_real/
@@ -12,3 +13,4 @@ runs/
 # written by scripts/ where you run them
 markers.png
 lens_check.jpg
+

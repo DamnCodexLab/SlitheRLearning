@@ -38,8 +38,9 @@ tether. Pull slowly and low, near the wheels, and read the scale when it starts 
 | Pull sideways | 210 gw | Wheel–floor friction 210 / 212 ≈ 1.0 |
 
 Still missing: how hard the hand-held cable pulls on the tail. `tether_force` in
-`training/sim/config.py` assumes up to 0.1 N (10 gw). Hook a scale to the cable
-where it leaves the snake.
+`training/sim/config.py` uses 0.35–0.45 N (35–45 gw), the pull that makes the model
+crawl as fast as two recordings of 2026-12-24/25. Hook a scale to the cable where it
+leaves the snake to replace that fit with a measurement.
 
 ## Camera timing before servo tests
 
