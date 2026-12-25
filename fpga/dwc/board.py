@@ -8,7 +8,7 @@ import shutil
 
 import numpy as np
 
-from fpga.dwc.model import DiscreteController
+from fpga.dwc.controller import DiscreteController
 from fpga.dwc.rtl import export_rtl
 
 

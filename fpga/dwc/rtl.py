@@ -5,7 +5,7 @@ import subprocess
 
 import numpy as np
 
-from fpga.dwc.model import quantize
+from fpga.dwc.controller import quantize
 
 
 def literal(value, bits):

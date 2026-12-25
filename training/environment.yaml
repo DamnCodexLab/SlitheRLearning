@@ -1,4 +1,4 @@
-# Python environment for training/ and fpga/ (simulation and controllers). Linux / WSL.
+# Python environment for training/ (simulation and controllers). Linux / WSL.
 #   conda env create -f training/environment.yaml
 #   conda activate slitherbot-sw
 # Update after editing this file:
@@ -11,7 +11,6 @@ dependencies:
   - pip
   - numpy
   - pillow>=10.4          # trajectory frames
-  - matplotlib            # plots in fpga/dwc
   - ffmpeg                # mp4 encoding for recorded runs
   - pip:
       - --extra-index-url https://download.pytorch.org/whl/cpu   # CPU-only PyTorch (no CUDA download)

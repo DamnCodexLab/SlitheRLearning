@@ -16,9 +16,9 @@ import torch
 
 ROOT = Path(__file__).resolve().parents[2]          # repo root
 sys.path.insert(0, str(ROOT / 'training'))          # envs, sim, gait
-sys.path.insert(0, str(ROOT))                       # fpga.dwc
 
-from fpga.dwc.model import Controller, DiscreteController, calibrate, quantize, ACTION_MAX
+from fpga.dwc.controller import ACTION_MAX, DiscreteController, quantize
+from fpga.dwc.model import Controller, calibrate
 from fpga.dwc.rtl import export_rtl, simulate
 
 
@@ -251,8 +251,8 @@ def provenance(args, digest, teacher):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('command', choices=['train', 'compare'])
-    parser.add_argument('--teacher', default=str(ROOT / 'fpga/dwc/best_model'))
-    parser.add_argument('--stage', type=int, choices=range(1, 6), required=True)
+    parser.add_argument('--teacher', required=True, help='SAC .zip or extracted archive in models/')
+    parser.add_argument('--stage', type=int, choices=range(1, 7), required=True)
     parser.add_argument('--out', required=True, help='New output directory; existing paths are refused')
     parser.add_argument('--student', help='model.npz for compare')
     parser.add_argument('--nominal', action='store_true', help='Disable domain randomization')

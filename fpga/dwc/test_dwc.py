@@ -1,14 +1,36 @@
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import shutil
+import subprocess
+import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest import mock
 import zipfile
 
 import numpy as np
 import torch
 
-from fpga.dwc.model import BinaryLookup, Controller, calibrate, quantize
+from fpga.dwc.controller import quantize
+from fpga.dwc.model import BinaryLookup, Controller, calibrate
 from fpga.dwc.rtl import export_rtl, simulate
+from fpga.dwc import gait, usb_board
+from fpga.dwc.usb_link import Nexys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'training'))
+from envs.policy_io import action_to_params                    # noqa: E402
+import gait as training_gait                                   # noqa: E402
+
+
+def simulate_usb(folder, *options):
+    """Output, and the rows of answers.txt and pulses.txt."""
+    subprocess.run(['iverilog', '-g2012', '-s', 'dwc_usb_tb', '-P', 'dwc_usb_tb.BIT=6', '-o', 'simulation',
+                    'dwc_usb.sv', 'gait.sv', 'dwc_usb_tb.sv'], cwd=folder, check=True)
+    result = subprocess.run(['vvp', 'simulation', *options], cwd=folder, capture_output=True, text=True)
+    if 'PASS' not in result.stdout:
+        raise AssertionError(result.stdout)
+    return (result.stdout, *(np.loadtxt(Path(folder) / name, dtype=int) for name in ('answers.txt', 'pulses.txt')))
 
 
 class DWCTests(unittest.TestCase):
@@ -82,6 +104,104 @@ class DWCTests(unittest.TestCase):
             student = model.export(Path(folder) / 'model.npz')
             export_rtl(student, folder, obs)
             self.assertIn('PASS: 37 vectors', simulate(folder))
+
+    @unittest.skipUnless(shutil.which('iverilog') and shutil.which('vvp'),
+                         'Icarus Verilog not on PATH')
+    def test_usb_circuit_answers_like_numpy(self):
+        # Two sizes; thresholds include always, never and equality.
+        def check(model):
+            inputs = model.obs_dim
+            q = np.concatenate([[[v] * inputs for v in (-32767, -1, 0, 1, 32767)],
+                                np.random.default_rng(7).integers(-32767, 32768, (3, inputs))])
+            with tempfile.TemporaryDirectory() as folder:
+                usb_board.export(model, Path(folder), q, clock=1_000_000)
+                return simulate_usb(folder)[0]
+        with ThreadPoolExecutor() as pool:
+            for output in pool.map(check, [self.any_controller(224, 256), self.any_controller(6, 12)]):
+                self.assertIn('PASS: 10 answers', output)
+
+    @unittest.skipUnless(shutil.which('iverilog') and shutil.which('vvp'),
+                         'Icarus Verilog not on PATH')
+    def test_servo_pulses_follow_the_gait_of_training(self):
+        """Every pulse: walking, fading out after a stop, at rest and starting again."""
+        # With one clock cycle per microsecond, which is just enough for the program.
+        model = self.any_controller(6, 12)
+        q = self.rng.integers(-32767, 32768, (3, 6))
+        script = [(usb_board.WALK, 0, 12), (usb_board.WALK, 1, 15), (usb_board.STOP, 0, 64),
+                  (usb_board.WALK, 2, 3), (usb_board.EVALUATE, 0, 1)]
+        switch = 4   # joint 5 is turned 20 degrees by its switch
+        host = [0x100 + 5]
+        for command, row, frames in script:
+            host += [*usb_board.question(q[row], command), 0x100, 0x100 + frames]
+        actions = model.predict_quantized(q)
+        with tempfile.TemporaryDirectory() as folder:
+            usb_board.write_circuit(model, Path(folder), clock=1_000_000)
+            usb_board.write_messages(Path(folder), host, b''.join(
+                actions[row].astype('<i2').tobytes() for _, row, _ in script))
+            _, bytes_, pulses = simulate_usb(folder, f'+switches={1 << switch:08b}')
+        answers = bytes_.reshape(len(script), usb_board.ANSWER, 2)
+        pulses = pulses[:len(pulses) // 8 * 8].reshape(-1, 8, 3)
+        np.testing.assert_array_equal(pulses[:, :, 1], np.tile(np.arange(8), (len(pulses), 1)))
+        # A frame begins with the program up to the first pulse.
+        first = next(i for i, code in enumerate(gait.program(1_000_000)) if code >> 30 & 7 == gait.PULSE)
+        begins = pulses[:, 0, 0] - pulses[:, 0, 2] - 8 * (first + 1)
+        np.testing.assert_allclose(np.diff(begins), 20000, atol=20)   # 50 Hz
+
+        robot = SimpleNamespace(n_joints=8, joint_limits=np.array([[-55., 55.]] * 8),
+                                set_joints=lambda _: None, step=lambda dt: dt)
+        cpg, silent, now, states = training_gait.CPG(robot), None, np.zeros(8), []
+        for begin, frame in zip(begins, pulses):
+            for (command, row, _), answer in zip(script, answers):
+                if answer[-1, 0] < begin and not answer[0, 1] < 0:
+                    if command == usb_board.WALK:
+                        cpg.set_params(**action_to_params(actions[row] / 32767))
+                        silent = 0
+                    elif command == usb_board.STOP:
+                        silent = 50
+                    answer[0, 1] = -1   # done
+            if silent is not None:
+                silent += 1
+                if silent >= 50:
+                    cpg.set_params(amp=0., bias=0.)
+                if silent == 100:   # at rest the phases return to the start within a few frames
+                    cpg.set_params(freq=0., phase=45.)
+                    cpg.phi = -np.arange(8) * np.pi / 4
+                cpg.step()
+            states.append((cpg.phi.copy(), cpg.r[0], cpg.r_dot[0]))
+            goal = cpg.get_angles() + 20. * (np.arange(8) == switch)
+            now += np.clip(np.clip(goal, -55, 55) - now, -12, 12)
+            angles = (frame[:, 2] - 1500) / (2000 / 180)
+            np.testing.assert_allclose(angles, now, atol=0.5 if not silent or silent < 49 else 4. if 100 <= silent < 112 else 1., err_msg=f'frame {len(states)}, silent {silent}')
+
+        for i, answer in enumerate(answers):
+            phi, r, r_dot = gait.decode(bytes(answer[9:-2, 1].tolist()))
+            frame = np.searchsorted(begins, answer[56, 0]) - 1
+            np.testing.assert_allclose(np.exp(1j * phi), np.exp(1j * states[frame][0]), atol=0.01, err_msg=str(i))
+            np.testing.assert_allclose((r, r_dot), states[frame][1:], atol=0.3, err_msg=str(i))
+
+    def test_usb_link_gives_the_actions_of_the_circuit(self):
+        model = self.any_controller(8, 16)
+        link = Nexys.__new__(Nexys)
+        link.model, link.serial = model, mock.Mock()
+
+        def reply(action, state=bytes(48)):
+            data = action.astype('<i2').tobytes() + b'\0' + state + b'\0'
+            link.serial.read.return_value = data + bytes([sum(data) & 0xFF])
+        for obs in self.rng.normal(size=(50, 8)) * 40000:
+            q = quantize(obs, model.scale)
+            reply(model.predict_quantized(q))
+            np.testing.assert_array_equal(link(obs), model.predict(obs))
+            link.serial.write.assert_called_with(usb_board.question(q, usb_board.WALK))
+        for broken in (b'', bytes(58) + b'\1'):
+            link.serial.read.return_value = broken
+            with self.assertRaises(OSError):
+                link(obs)
+
+    def any_controller(self, inputs, width):
+        thresholds = np.tile([-32768, -32767, -1, 0, 1, 32767, 32768], (inputs, 1))
+        with tempfile.TemporaryDirectory() as folder:
+            return Controller(np.ones(inputs), thresholds, width=width, candidates=1).export(
+                Path(folder) / 'model.npz')
 
     def test_real_sb3_zip_and_extracted_archive_have_identical_actor(self):
         import gymnasium as gym

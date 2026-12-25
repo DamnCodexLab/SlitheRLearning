@@ -98,16 +98,16 @@ class Run:
         late = now - self.next
         self.next = self.next + ACTION_SECONDS if late < ACTION_SECONDS else now + ACTION_SECONDS
         try:
-            state = self.board.state()
+            observation = self.policy.observe(self.snake, self.board.state(), self.goal)
+            params = self.policy.decide(observation)
+            self.board.walk(**params)
         except OSError as error:
             return str(error), None
-        observation = self.policy.observe(self.snake, state, self.goal)
-        params = self.policy.decide(observation)
-        self.board.walk(**params)
         return None, [now, now - self.seen, late, *params.values(), *observation]
 
 
-def main(camera, port, model):
+def main(camera, policy, board, title):
+    """board: a Board or the same methods for another one, or None to only watch."""
     folder = HERE / 'runs_real' / time.strftime('%Y%m%d_%H%M%S')
     folder.mkdir(parents=True)
     log, decisions = (open(folder / name, 'w', newline='', buffering=1) for name in ('log.txt', 'decisions.csv'))
@@ -116,15 +116,13 @@ def main(camera, port, model):
         print(text)
         log.write(f'{time.perf_counter():.3f} {text}\n')
 
-    policy = Policy(model)
     csv.writer(decisions).writerow(['time', 'snake_age', 'late', 'freq', 'amp', 'phase', 'bias']
                                    + [f'obs{i}' for i in range(policy.model.obs_dim)])
     capture, name = open_camera(camera)
     vision = Vision(name)
-    board = Board(port) if port else None
     if board:
         board.state()  # fails now rather than after pressing g
-    say(f'Model {model}, camera {name}, {"board " + port if port else "no board"}')
+    say(f'{title}, camera {name}')
 
     goal, run, video = np.array(GOAL), None, None
 
@@ -193,4 +191,6 @@ if __name__ == '__main__':
     parser.add_argument('--camera', default='0', help='index or part of the name')
     parser.add_argument('--port', help='for example COM3; without it only the camera runs')
     parser.add_argument('--model', type=Path, default=HERE / 'best_model.zip', help='.zip from training/models/')
-    main(**vars(parser.parse_args()))
+    args = parser.parse_args()
+    main(args.camera, Policy(args.model), Board(args.port) if args.port else None,
+         f'Model {args.model}, {"board " + args.port if args.port else "no board"}')

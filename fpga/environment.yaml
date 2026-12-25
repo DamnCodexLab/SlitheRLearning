@@ -1,0 +1,22 @@
+# Python environment for everything in fpga/. Windows or Linux.
+#   conda env create -f fpga/environment.yaml
+#   conda activate slitherbot-fpga
+name: slitherbot-fpga
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - pip
+  - numpy
+  - libblas=*=*openblas   # MKL brings a libiomp5md.dll that breaks PyTorch on Windows
+  - matplotlib            # behavior.png
+  - iverilog              # simulates the circuits
+  - pyserial              # the USB cable to the Nexys A7
+  - pip:
+      - --extra-index-url https://download.pytorch.org/whl/cpu   # CPU-only PyTorch (no CUDA download)
+      - mujoco>=4.0.1     # physics; 4.0.1 fixes a 4.0.0 Newton-solver bug
+      - torch             # distillation
+      - gymnasium
+      - stable-baselines3 # reads the SAC teacher
+      - opencv-python     # camera, for dwc/run.py
+      - pygrabber; sys_platform == "win32"   # camera names

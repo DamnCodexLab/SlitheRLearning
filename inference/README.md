@@ -20,6 +20,8 @@ camera ─→ vision.py ─→ policy.py ─→ run.py ─→ arduino/cpg ─→
 | `test_policy.py` | Checks `policy.py` and the board's CPG against `training/` |
 | `arduino/` | [The sketches](arduino/README.md) |
 
+The same without an Arduino, on an FPGA: [fpga/dwc](../fpga/dwc/README.md#drive-the-snake).
+
 ## Run
 
 1. `pip install -r inference/requirements.txt`

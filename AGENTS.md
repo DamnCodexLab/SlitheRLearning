@@ -10,13 +10,15 @@ it on the floor. Read this before adding or moving a file.
 | `hardware/` | What the robot is: CAD and the physics model | measured masses and friction | `snake_8.xml` |
 | `training/` | Train a policy in simulation | `snake_8.xml` | a model `.zip` |
 | `inference/` | Let that policy drive the real snake | the `.zip`, `calibration/` | motion |
-| `fpga/` | Turn the policy into a circuit | the `.zip` | RTL |
+| `fpga/` | Turn the policy into a circuit and let it drive the snake without an Arduino | a checkpoint in `models/` | `model.npz`, RTL, motion |
 | `scripts/` | Measure or set up something, once in a while | anything | numbers or a file for the folders above |
 
 - **Folders hand each other files, not code.** `hardware/`, `training/` and
   `inference/` import nothing from other top-level folders, except that
-  `inference/test_policy.py` compares two of them. `fpga/` may use `training/`.
-  `scripts/` may use anything.
+  `inference/test_policy.py` compares two of them. `scripts/` may use anything.
+- **Everything for the FPGA is in `fpga/`,** and no other folder imports it. It uses others
+  only where a copy would drift apart: `distill.py` and the tests use the simulation in
+  `training/`, and `run.py` the camera side of `inference/`.
 - **Nothing imports `scripts/`.** Training and the robot must still run when it
   is deleted. If a tool does not run every time, it belongs there.
 - **Inside `training/` calls only go down:** `train.py` → `rl/` → `envs/` →
@@ -34,9 +36,9 @@ Say next to a number whether it was measured or is assumed. Never invent a
 measurement, and do not add a second way to set a value, such as an override file
 or a command line option.
 
-`inference/policy.py` and `inference/arduino/cpg/cpg.h` repeat parts of `training/`
-on purpose: the robot has neither MuJoCo nor PyTorch. Change both sides and run
-`python -m unittest inference.test_policy`.
+`inference/policy.py`, `inference/arduino/cpg/cpg.h` and `fpga/dwc/gait.py` repeat parts
+of `training/` on purpose: the robot has neither MuJoCo nor PyTorch. Change all sides and
+run `python -m unittest inference.test_policy fpga.dwc.test_dwc`.
 
 ## Keep it small
 
