@@ -83,13 +83,28 @@ class EpochReport(EvalCallback):
         self.model.curriculum_stage = self.stage
         previous = self.best_mean_reward
         eval_start = perf_counter()
-        keep_training = super()._on_step()
+        if hasattr(self.eval_env, 'evaluate'):
+            rewards, lengths, successes = self.eval_env.evaluate(self.model)
+            self.evaluations_timesteps.append(self.num_timesteps)
+            self.evaluations_results.append(rewards)
+            self.evaluations_length.append(lengths)
+            self.evaluations_successes.append(successes)
+            np.savez(self.log_path, timesteps=self.evaluations_timesteps, results=self.evaluations_results,
+                     ep_lengths=self.evaluations_length, successes=self.evaluations_successes)
+            self.last_mean_reward = float(np.mean(rewards))
+            if self.last_mean_reward > previous:
+                self.best_mean_reward = self.last_mean_reward
+                self.model.save(Path(self.best_model_save_path) / 'best_model')
+            keep_training = True
+        else:
+            keep_training = super()._on_step()
         if self.best_mean_reward > previous:
             model_dir = Path(self.best_model_save_path)
             stage_checkpoint = model_dir / f'best_model_stage_{self.stage}.zip'
             copyfile(model_dir / 'best_model.zip', stage_checkpoint)
         video_start = perf_counter()
-        video = record_epoch(self.model, self.best_model_save_path, epoch, stage=self.stage)
+        batch = self.eval_env if hasattr(self.eval_env, 'trajectory') else None
+        video = record_epoch(self.model, self.best_model_save_path, epoch, stage=self.stage, batch=batch)
         now = perf_counter()
         epochs = ceil(self.locals['total_timesteps'] / self.eval_steps)
         print(f"\n{'=' * 60}")

@@ -33,6 +33,35 @@ SAC uses batches of 2048 and one gradient update per four collected transitions
 after a warm-up of 10,000 transitions (`train_freq=4`, `gradient_steps=n_envs`),
 with a learning rate of 6e-4, twice the SB3 default.
 
+### GPU training (experimental)
+
+With CUDA-enabled PyTorch, install the optional backend in the training environment:
+
+```sh
+python -m pip install "mujoco==4.1.0" "mujoco-warp==4.1.0" "warp-lang==1.20.1"
+python -m unittest test_snake.WarpTests
+python train.py --device cuda --warp --n-envs 32
+```
+
+On Slurm, submit from the repository root with
+`sbatch training/job/train.sh`. This starts 32 training worlds on one GPU.
+The first run compiles Warp kernels. To change the world count, use e.g.
+`sbatch training/job/train.sh --n-envs 128`. The four requested CPUs handle
+host tasks. These launch settings have not been benchmarked.
+Keep the same count when resuming a replay buffer.
+
+With `--warp`, physics, episode resets, randomization, CPG, observations,
+route rewards, replay sampling and SAC run on CUDA. Evaluation uses 30
+GPU worlds without curriculum review. Video trajectories also use Warp.
+CPU work includes startup tables, logging, checkpoint I/O and video encoding.
+The default million-transition replay uses about 1.8 GB of device memory.
+Checkpoints include a CPU-readable buffer. The action and observation formats
+are unchanged. The GPU random stream and solver produce different rollouts.
+Compare evaluation success and transitions per second before scaling up.
+The unit test can also run Warp on CPU, which does not exercise CUDA graphs.
+
+### Checkpoints
+
 Use `--fine-tune models/<run>/best_model_stage_6.zip` to start a new run at
 stage 1 with a compatible model's actor, critics, target critics and entropy
 coefficient. The optimizers, replay buffer and curriculum start fresh.

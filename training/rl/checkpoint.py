@@ -17,16 +17,19 @@ def save_checkpoint(model, target):
         model.save(temp)
         with ZipFile(temp, 'a') as archive:
             with archive.open('replay.pkl', 'w', force_zip64=True) as stream:
-                pickle.dump(model.replay_buffer, stream, protocol=pickle.HIGHEST_PROTOCOL)
+                buffer = model.replay_buffer
+                if hasattr(buffer, 'portable'):
+                    buffer = buffer.portable()
+                pickle.dump(buffer, stream, protocol=pickle.HIGHEST_PROTOCOL)
         temp.replace(target)
     finally:
         temp.unlink(missing_ok=True)
     print(f'Saved {target} at {model.num_timesteps:,} steps', flush=True)
 
 
-def load_checkpoint(source, env, device):
+def load_checkpoint(source, env, device, algorithm=SAC):
     """Load a model to continue training, with its replay buffer if it was saved."""
-    model = SAC.load(source, env=env, device=device)
+    model = algorithm.load(source, env=env, device=device)
     with ZipFile(source) as archive:
         if 'replay.pkl' in archive.namelist():
             with BufferedReader(archive.open('replay.pkl')) as stream:

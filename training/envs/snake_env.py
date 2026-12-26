@@ -75,17 +75,23 @@ class SnakeEnv(gym.Env):
 
     def step(self, action):
         start = self.sim.time
-        self.action = np.clip(action, -1., 1.)
-        self.cpg.set_params(**action_to_params(action))
+        self.begin_action(action)
         for _ in range(round(ACTION_SECONDS / CONTROL_DT)):
             self.cpg.step()
             self.tracker.record()
             if self.reason or self.sim.time >= EPISODE_SECONDS - 1e-9:
                 break
+        return self.finish_action(start, self.sim.get_positions()[0])
+
+    def begin_action(self, action):
+        self.action = np.clip(action, -1., 1.)
+        self.cpg.set_params(**action_to_params(action))
+
+    def finish_action(self, start, head):
         # The policy sees tracked points; progress and failure use the true body.
         points, self.head = self.tracker.observe()
         self.points.append(points)
-        previous, self.remaining = self.remaining, self.arena.route_distance(self.sim.get_positions()[0])
+        previous, self.remaining = self.remaining, self.arena.route_distance(head)
         terminated = self.reason is not None
         truncated = not terminated and self.sim.time >= EPISODE_SECONDS - 1e-9
         if truncated:

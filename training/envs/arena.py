@@ -39,6 +39,13 @@ class Arena:
     def touches_line(self, points, radius):
         return bool(self._line_mask(points, radius).any())
 
+    def failure_masks(self, positions):
+        """One boundary and tape result per physics frame and world."""
+        r = self.body_radius
+        outside = ((positions < self.low + r) | (positions > self.high - r)).any(axis=(-1, -2))
+        tape = self._line_mask(positions.reshape(-1, 2), r).reshape(positions.shape[:-1])
+        return outside, tape.any(axis=-1)
+
     def failure(self, positions, margin=0.):
         # Conservative disks cover each rib, wheel pair and coupler in each module.
         radius = self.body_radius + margin
