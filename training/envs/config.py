@@ -61,7 +61,9 @@ ACTION_RANGES = dict(
 )
 
 # Reward
-# Only getting closer pays, so standing still or far away gives no reward of its own and
-# the reward stays the same size all along the route. The hurry comes from the discount.
+# Getting closer pays the same anywhere on the route. Time costs every second: without it
+# the stage 3 policy wriggled in place at the smallest swing until the time limit (6 of 8
+# episodes on 2026-12-26), because standing still was worth 0 and a crash -50.
 PROGRESS_REWARD = 10.  # per metre gained along the route, as before; 60 over the full course
+TIME_COST = 0.50       # per second, as before; 30 over a full episode, less than a crash
 END_REWARD = dict(success=100., collision=-50., out_of_bounds=-50.)  # a timeout adds nothing

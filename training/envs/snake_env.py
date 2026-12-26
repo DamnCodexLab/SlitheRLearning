@@ -74,6 +74,7 @@ class SnakeEnv(gym.Env):
         raise ValueError(f'No valid start and goal for stage {self.episode_stage}; check envs/config.py')
 
     def step(self, action):
+        start = self.sim.time
         self.action = np.clip(action, -1., 1.)
         self.cpg.set_params(**action_to_params(action))
         for _ in range(round(ACTION_SECONDS / CONTROL_DT)):
@@ -90,7 +91,7 @@ class SnakeEnv(gym.Env):
         truncated = not terminated and self.sim.time >= EPISODE_SECONDS - 1e-9
         if truncated:
             self.reason = 'timeout'
-        reward = step_reward(previous - self.remaining, self.reason)
+        reward = step_reward(previous - self.remaining, self.sim.time - start, self.reason)
         return self._get_obs(), reward, terminated, truncated, self._info()
 
     def _after_physics(self):

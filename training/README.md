@@ -167,10 +167,10 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
   the true body.
 - [Reward](envs/reward.py) is one field over the arena: the shortest route around the tape, on a 2 cm grid with diagonal steps, from
   the centre of the snake (the mean of its eight servo axes) to the goal. The step
-  reward is `10 * (route_distance_before - route_distance_after)`: only getting
-  closer pays, by the same amount anywhere on the route. Success adds 100, collision
-  or leaving the arena costs 50, a timeout adds nothing. Nothing charges for time;
-  the discount makes an early arrival worth more. Physical arrival
+  reward is `10 * (route_distance_before - route_distance_after) - 0.50 * elapsed_seconds`:
+  getting closer pays the same amount anywhere on the route, and every second costs,
+  30 over the 60 seconds. Without the time cost the policy wriggled in place. Success
+  adds 100, collision or leaving the arena costs 50, a timeout adds nothing. Physical arrival
   still uses the straight-line distance from the head to the goal center.
 - [envs/config.py](envs/config.py) sets the action ranges and episode limits.
   The full 5 cm radius goal must clear tape and fit inside the arena.
