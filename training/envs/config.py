@@ -55,7 +55,7 @@ ACTION_SECONDS = 2.0   # a decision every two gait cycles at 1 Hz; was 0.5 s. A 
 # Below 30 deg it was never tried on the floor. Was 30-75 deg.
 ACTION_RANGES = dict(
     freq=(0.5, 1.),
-    amp=(10., 45.),
+    amp=(30., 50.),
     phase=(15., 45.),
     bias=(-15., 15.),
 )
