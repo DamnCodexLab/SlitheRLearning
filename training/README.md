@@ -60,10 +60,11 @@ The first run compiles Warp kernels. To change the world count, use e.g.
 host tasks. These launch settings have not been benchmarked.
 Keep the same count when resuming a replay buffer.
 
-With `--warp`, physics, episode resets, randomization, CPG, observations,
-route rewards, replay sampling and SAC run on CUDA. Evaluation uses 30
-GPU worlds without curriculum review. Video trajectories also use Warp.
-CPU work includes startup tables, warm-up action sampling, logging,
+With `--warp`, training physics, episode resets, randomization, CPG,
+observations, route rewards, replay sampling and SAC run on CUDA. Evaluation
+and video trajectories run on CPU workers using standard MuJoCo (up to the
+available CPU cores), since single-episode latency is much lower on CPU.
+Other CPU work includes startup tables, warm-up action sampling, logging,
 checkpoint I/O and video encoding.
 The default million-transition replay uses about 1.8 GB of device memory.
 Checkpoints include a CPU-readable buffer. The action and observation formats

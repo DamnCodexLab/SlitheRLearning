@@ -11,7 +11,7 @@ SCALE = 480  # pixels per metre
 LEFT, TOP = 60, 80
 
 
-def record_epoch(model, directory, epoch, seed=48763, stage=6, batch=None):
+def record_epoch(model, directory, epoch, seed=48763, stage=6):
     """Record one fixed scenario independently of the evaluation episodes."""
     path = Path(directory) / 'videos' / f'epoch_{epoch:03d}.mp4'
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -20,10 +20,7 @@ def record_epoch(model, directory, epoch, seed=48763, stage=6, batch=None):
         str(path), fps=fps, codec='libx264', pixelformat='yuv420p'
     ) as video:
         sim, arena = env.sim, env.arena
-        if batch is None:
-            obs, _ = env.reset(seed=seed)
-        else:
-            arena.goal, positions, reason = batch.trajectory(model, seed)
+        obs, _ = env.reset(seed=seed)
 
         width, height = arena.high
         right, bottom = round(LEFT + width * SCALE), round(TOP + height * SCALE)
@@ -72,15 +69,6 @@ def record_epoch(model, directory, epoch, seed=48763, stage=6, batch=None):
         def capture():
             if sim.time + 1e-9 >= len(trail) / fps:
                 video.append_data(frame('Running', sim.get_positions(), sim.time))
-
-        if batch is not None:
-            for tick, xy in enumerate(positions[:-1]):
-                if tick * sim.dt + 1e-9 >= len(trail) / fps:
-                    video.append_data(frame('Running', xy, tick * sim.dt))
-            last = frame(reason, positions[-1], (len(positions)-1) * sim.dt)
-            for _ in range(fps):
-                video.append_data(last)
-            return path
 
         env.on_running = capture
         video.append_data(frame('Running', sim.get_positions(), sim.time))

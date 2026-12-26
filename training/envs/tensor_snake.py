@@ -147,7 +147,7 @@ class TensorSnake:
         return torch.cat((scale(self.history), self.head, cpg.float().flatten(1), self.action,
                           scale(self.goal), scale(self.lines[None]).expand(self.n, -1)), 1)
 
-    def step(self, action, recording=None):
+    def step(self, action):
         self.action = action.clamp(-1, 1)
         low, high = self.ranges.unbind(1)
         params = (low+high)/2 + self.action*(high-low)/2
@@ -186,10 +186,6 @@ class TensorSnake:
         reward = cfg.PROGRESS_REWARD * (previous - self.remaining)
         reward += (out * cfg.END_REWARD['out_of_bounds'] + hit * cfg.END_REWARD['collision']
                    + success * cfg.END_REWARD['success'])
-        if recording is not None:
-            recording.append(xy[:, 0].clone())
-            self.video_ticks = self.ticks[0].clone()
-            self.video_reason = torch.stack((out[0], hit[0], success[0], timeout[0]))
         terminal = self.observation()
         obs = self.reset(terminated | timeout)
         return obs, terminal, reward, terminated, timeout, success

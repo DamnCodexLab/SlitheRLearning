@@ -45,42 +45,6 @@ class WarpEnv(VecEnv):
     def env_is_wrapped(self, wrapper_class, indices=None):
         return [False] * len(self._get_indices(indices))
 
-    @torch.no_grad()
-    def trajectory(self, model, seed):
-        # Reuse the evaluation graph without advancing its random number stream.
-        snakes = self.snakes
-        rng = snakes.rng
-        snakes.rng = torch.Generator(device=snakes.device).manual_seed(seed)
-        try:
-            obs = self.reset()
-            goal = snakes.goal[0].clone()
-            frames = [snakes.frames[0, -1:, :-1].clone()]
-            while True:
-                obs, *_ = snakes.step(model.actor(obs, deterministic=True), frames)
-                if snakes.video_reason.any():
-                    break
-            reason = ('out_of_bounds', 'collision', 'success', 'timeout')[snakes.video_reason.int().argmax().item()]
-            return goal.cpu().numpy(), torch.cat(frames)[:snakes.video_ticks.item()+1].cpu().numpy(), reason
-        finally:
-            snakes.rng = rng
-
-    @torch.no_grad()
-    def evaluate(self, model):
-        # One episode per world. Only completed aggregate metrics go to the logger.
-        obs = self.reset()
-        running = self.snakes.row >= 0
-        totals = torch.zeros_like(self.snakes.remaining)
-        lengths = torch.zeros_like(self.snakes.row)
-        successes = ~running
-        while running.any():
-            actions = model.actor(obs, deterministic=True)
-            obs, _, reward, ended, timeout, success = self.snakes.step(actions)
-            totals += reward * running
-            lengths += running
-            successes |= success & running
-            running &= ~(ended | timeout)
-        return totals.tolist(), lengths.tolist(), successes.tolist()
-
 
 class TensorReplay(ReplayBuffer):
     fields = ('observations', 'next_observations', 'actions', 'rewards', 'dones', 'timeouts')
