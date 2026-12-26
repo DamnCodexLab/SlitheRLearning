@@ -16,9 +16,9 @@ RANDOMIZATION: dict[str, Any] = dict(
     # Servos, drawn per servo; assumed
     motor_delay=(0., 0.060),         # s
     motor_offset=(-4., 4.),          # deg
-    # Joints swung 0.74 of the command at 0.56 Hz and 0.60 at 1.75-2.75 Hz, read
-    # from video on 2026-12-24/25 (good to about 0.1); not a bench measurement
-    motor_gain=(0.6, 0.8),
+    # Joints swung 0.70 of the command at a phase lag of 30 deg and 0.58 at 60 deg, read
+    # from video on 2026-12-26 (good to about 0.1); not a bench measurement
+    motor_gain=(0.55, 0.70),
     motor_noise=1.,                  # deg, standard deviation of every 20 ms command
     kp_scale=(0.8, 1.2),
     torque_scale=(0.8, 1.),          # also scales the top speed

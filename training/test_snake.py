@@ -74,16 +74,13 @@ class TaskTests(unittest.TestCase):
         self.assertGreater(arena.route_distance(high), arena.route_distance(low))
 
     def test_reward(self):
-        self.assertEqual(step_reward(0.05, 0.5, None, 0.), -0.25)
-        self.assertAlmostEqual(step_reward(2.05, 0.5, None, 0.), 0.15 * (np.exp(-1) - 1) - 0.25)
-        near, far = step_reward(1., 0.5, None, 0.), step_reward(2., 0.5, None, 0.)
-        self.assertLess(far, near)
-        self.assertAlmostEqual(step_reward(1., 0.25, None, 0.), near / 2)
-        self.assertAlmostEqual(step_reward(1., 0.5, None, 0.1), near + 1)
-        self.assertAlmostEqual(step_reward(1., 0.5, 'timeout', 0.), near)
+        self.assertEqual(step_reward(0., None), 0.)
+        self.assertAlmostEqual(step_reward(0.1, None), 1.)
+        self.assertAlmostEqual(step_reward(-0.1, None), -1.)
+        self.assertAlmostEqual(step_reward(0.1, 'timeout'), 1.)
         for reason in ('collision', 'out_of_bounds'):
-            self.assertAlmostEqual(step_reward(1., 0.5, reason, 0.), near - 50)
-        self.assertEqual(step_reward(0.04, 0.5, 'success', 0.), 100 - 0.25)
+            self.assertAlmostEqual(step_reward(0.1, reason), 1. - 50)
+        self.assertAlmostEqual(step_reward(0.1, 'success'), 1. + 100)
 
     def test_actions(self):
         for action, side in ((-1., 0), (1., 1)):
@@ -152,8 +149,7 @@ class EnvTests(unittest.TestCase):
             _, reward, done, timeout, info = env.step(np.zeros(4))
             self.assertTrue(timeout and not done)
             self.assertEqual(info['reason'], 'timeout')
-            self.assertAlmostEqual(reward, step_reward(
-                info['route_distance'], 0.02, 'timeout', start - info['route_distance']))
+            self.assertAlmostEqual(reward, step_reward(start - info['route_distance'], 'timeout'))
 
     def test_randomization(self):
         with SnakeEnv() as env:

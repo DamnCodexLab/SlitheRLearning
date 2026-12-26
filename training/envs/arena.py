@@ -1,4 +1,4 @@
-from collections import deque
+from heapq import heappop, heappush
 
 import numpy as np
 
@@ -63,30 +63,44 @@ class Arena:
         return bool(np.isfinite(self._distances(end)[self._cell(head)]))
 
     def _distances(self, end):
-        # Flood from the goal once per grid cell, reusing the map across resets.
+        # Shortest way from the goal to every cell, once per goal cell, reused across resets.
+        # Steps go to the eight neighbours, so a slanted way is at most 8 % too long
+        # (41 % with four). A diagonal step may not cut the corner of a blocked cell.
         if end in self._routes:
             return self._routes[end]
-        hops = np.full(self.blocked.shape, np.inf)
-        hops[end] = 0
-        queue = deque([end])
-        nx, ny = hops.shape
+        metres = np.full(self.blocked.shape, np.inf)
+        metres[end] = 0
+        queue = [(0., end)]
+        nx, ny = metres.shape
+        dx, dy = (axis[1] - axis[0] for axis in self.axes)  # a little under grid_step
+        moves = [(di, dj, float(np.hypot(di * dx, dj * dy)))
+                 for di in (-1, 0, 1) for dj in (-1, 0, 1) if di or dj]
+        blocked = self.blocked.tolist()
         while queue:
-            i, j = queue.popleft()
-            for x, y in ((i-1, j), (i+1, j), (i, j-1), (i, j+1)):
-                if (0 <= x < nx and 0 <= y < ny and not self.blocked[x, y]
-                        and hops[x, y] == np.inf):
-                    hops[x, y] = hops[i, j] + 1
-                    queue.append((x, y))
-        self._routes[end] = hops * self.grid_step
+            far, (i, j) = heappop(queue)
+            if far > metres[i, j]:
+                continue
+            for di, dj, length in moves:
+                x, y = i + di, j + dj
+                if not (0 <= x < nx and 0 <= y < ny) or blocked[x][y]:
+                    continue
+                if di and dj and (blocked[x][j] or blocked[i][y]):
+                    continue
+                new = far + length
+                if new < metres[x, y]:
+                    metres[x, y] = new
+                    heappush(queue, (new, (x, y)))
+        self._routes[end] = metres
         return self._routes[end]
 
-    def route_distance(self, head):
+    def route_distance(self, point):
+        """Metres from the point to the goal around the tape: the field the reward reads."""
         distances = self._distances(self._cell(self.goal))
-        # Project onto reachable cells even when the head enters the safety margin.
-        offsets = np.abs(self.grid - head)
+        # Project onto reachable cells even when the point enters the safety margin.
+        offsets = np.abs(self.grid - point)
         local = np.maximum(offsets[..., 0], offsets[..., 1])
         local[~np.isfinite(distances)] = np.inf
         i, j = np.unravel_index(local.argmin(), local.shape)
         nearby = np.s_[max(i-1, 0):i+2, max(j-1, 0):j+2]
-        delta = self.grid[nearby] - head
+        delta = self.grid[nearby] - point
         return float(np.min(distances[nearby] + np.linalg.norm(delta, axis=-1)))

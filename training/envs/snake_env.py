@@ -56,7 +56,7 @@ class SnakeEnv(gym.Env):
         points, self.head = self.tracker.observe()
         self.points = deque([points] * (HISTORY + 1), maxlen=HISTORY + 1)
         self.action = np.zeros(len(ACTION_RANGES))
-        self.remaining = self.arena.route_distance(self.sim.get_positions()[0])
+        self.remaining = self.arena.route_distance(self.sim.get_positions().mean(axis=0))
         return self._get_obs(), self._info()
 
     def _place_snake_and_goal(self):
@@ -74,7 +74,6 @@ class SnakeEnv(gym.Env):
         raise ValueError(f'No valid start and goal for stage {self.episode_stage}; check envs/config.py')
 
     def step(self, action):
-        start = self.sim.time
         self.action = np.clip(action, -1., 1.)
         self.cpg.set_params(**action_to_params(action))
         for _ in range(round(ACTION_SECONDS / CONTROL_DT)):
@@ -82,16 +81,16 @@ class SnakeEnv(gym.Env):
             self.tracker.record()
             if self.reason or self.sim.time >= EPISODE_SECONDS - 1e-9:
                 break
-        # The policy sees tracked points; progress and failure use the true body.
+        # The policy sees tracked points; reward and failure use the true body. The reward
+        # looks at its centre, which does not swing with the gait as the head does.
         points, self.head = self.tracker.observe()
         self.points.append(points)
-        previous, self.remaining = self.remaining, self.arena.route_distance(self.sim.get_positions()[0])
+        previous, self.remaining = self.remaining, self.arena.route_distance(self.sim.get_positions().mean(axis=0))
         terminated = self.reason is not None
         truncated = not terminated and self.sim.time >= EPISODE_SECONDS - 1e-9
         if truncated:
             self.reason = 'timeout'
-        reward = step_reward(self.remaining, self.sim.time - start, self.reason,
-                             previous - self.remaining)
+        reward = step_reward(previous - self.remaining, self.reason)
         return self._get_obs(), reward, terminated, truncated, self._info()
 
     def _after_physics(self):
