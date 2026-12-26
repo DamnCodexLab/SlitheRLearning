@@ -7,7 +7,7 @@
 #SBATCH --cpus-per-task=32
 #SBATCH --gres=gpu:1
 #SBATCH --mem=32G
-#SBATCH --time=12:00:00
+#SBATCH --time=2-00:00:00
 
 set -eo pipefail
 cd "${SLURM_SUBMIT_DIR:?Submit with sbatch}"
