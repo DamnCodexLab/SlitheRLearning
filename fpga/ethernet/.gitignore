@@ -3,3 +3,6 @@
 *.jou
 *.log
 .Xil/
+xsim.dir/
+*.pb
+*.wdb
