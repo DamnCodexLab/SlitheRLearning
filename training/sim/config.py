@@ -10,8 +10,8 @@ import numpy as np
 
 # Switches for training trials: False leaves that effect out of stages 2-6.
 # The values below stay as they were measured.
-TETHER = True         # the cable pulls on the tail
-CAMERA_DELAY = True   # pictures arrive late
+TETHER = False         # the cable pulls on the tail
+CAMERA_DELAY = False   # pictures arrive late
 
 RANDOMIZATION: dict[str, Any] = dict(
     # Contact
