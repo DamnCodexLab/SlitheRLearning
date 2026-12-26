@@ -1,6 +1,6 @@
 import numpy as np
 
-from .config import RANDOMIZATION
+from .config import RANDOMIZATION, TETHER
 
 
 class Randomization:
@@ -43,7 +43,7 @@ class Randomization:
         self.cursor = 0
         model.dof_frictionloss[self.axles] = rng.uniform(*p['axle_friction'], len(self.axles))
         # The cable drags on the tail with this many newtons all episode; Simulation aims it.
-        self.tether = rng.uniform(*p['tether_force'])
+        self.tether = rng.uniform(*p['tether_force']) * TETHER
 
     def command(self, angles):
         noise = self.rng.normal(0., self.settings['motor_noise'], len(angles))

@@ -8,6 +8,11 @@ from typing import Any
 
 import numpy as np
 
+# Switches for training trials: False leaves that effect out of stages 2-6.
+# The values below stay as they were measured.
+TETHER = True         # the cable pulls on the tail
+CAMERA_DELAY = True   # pictures arrive late
+
 RANDOMIZATION: dict[str, Any] = dict(
     # Contact
     friction=(0.5, 1.3),             # wheel on floor; the sideways pull measured 1.0

@@ -4,7 +4,7 @@ from collections import deque
 
 import numpy as np
 
-from .config import RECOGNITION
+from .config import CAMERA_DELAY, RECOGNITION
 
 
 class Tracker:
@@ -16,7 +16,7 @@ class Tracker:
     def reset(self, rng=None):
         """Without rng, report exactly: no delay, noise or dropped frames."""
         self.rng = rng
-        self.lag = 0 if rng is None else round(rng.uniform(*RECOGNITION['delay']) / self.control_dt)
+        self.lag = 0 if rng is None else round(rng.uniform(*RECOGNITION['delay']) / self.control_dt) * CAMERA_DELAY
         self.frames.clear()
         self.last = None
         self.record()
