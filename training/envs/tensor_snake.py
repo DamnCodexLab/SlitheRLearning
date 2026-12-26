@@ -74,14 +74,14 @@ class TensorSnake:
     def cell(self, points):
         return tuple((points[..., k, None] - a).abs().argmin(-1) for k, a in enumerate(self.axes))
 
-    def distance(self, head):
+    def distance(self, point):
         routes = self.routes[self.route]
-        local = (self.grid - head[:, None, None]).abs().amax(-1)
+        local = (self.grid - point[:, None, None]).abs().amax(-1)
         nearest = local.masked_fill(~routes.isfinite(), torch.inf).flatten(1).argmin(1)
         nx, ny = self.grid.shape[:2]
         i = (nearest[:, None] // ny + self.neighbors[:, 0]).clamp(0, nx-1)
         j = (nearest[:, None] % ny + self.neighbors[:, 1]).clamp(0, ny-1)
-        delta = self.grid[i, j] - head[:, None]
+        delta = self.grid[i, j] - point[:, None]
         return (routes[self.row[:, None], i, j] + delta.norm(dim=-1)).amin(1)
 
     def failure(self, xy, radius):
@@ -117,7 +117,7 @@ class TensorSnake:
         self.goal = torch.where(mask[:, None], goals[pick], self.goal)
         self.route = torch.where(mask, route[pick], self.route)
         points = xy[pick]
-        self.remaining = torch.where(mask, self.distance(points[:, 0]), self.remaining)
+        self.remaining = torch.where(mask, self.distance(points.mean(dim=1)), self.remaining)
         lag = (self.uniform((self.n,), *RECOGNITION['delay']) / CONTROL_DT).round().long()
         self.lag = torch.where(mask, lag * self.noisy, self.lag)
         self.ticks.masked_fill_(mask, 0)
@@ -182,11 +182,8 @@ class TensorSnake:
         hit = ~out & collision[k, self.row]
         success = terminated & ~out & ~hit
         previous = self.remaining
-        self.remaining = self.distance(xy[k, self.row, 0])
-        gap = (self.remaining - cfg.GOAL_RADIUS).clamp_min(0).masked_fill(success, 0)
-        elapsed = (k+1)*self.dt
-        reward = elapsed * (cfg.DISTANCE_COST * torch.expm1(-gap/cfg.DISTANCE_DECAY) - cfg.TIME_COST)
-        reward += cfg.PROGRESS_REWARD * (previous-self.remaining)
+        self.remaining = self.distance(xy[k, self.row].mean(dim=1))
+        reward = cfg.PROGRESS_REWARD * (previous - self.remaining)
         reward += (out * cfg.END_REWARD['out_of_bounds'] + hit * cfg.END_REWARD['collision']
                    + success * cfg.END_REWARD['success'])
         if recording is not None:

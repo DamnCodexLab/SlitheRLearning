@@ -48,29 +48,29 @@ EPISODE_SECONDS = 60
 ACTION_SECONDS = 0.5
 
 # Policy actions in [-1, 1] span these ranges, in this order.
+# No faster than 1 Hz: from 1.25 Hz the wheels of the real snake slid sideways and it crawled
+# slower with every step up to 2 Hz, while the model got faster. At 0.8 Hz the two agreed
+# (videos of 2026-12-26, one run per gait). Was 3 Hz.
+# Phase lag around 30 deg: there the real snake crawled 12-14 cm/s, at 60 deg only 3-4.
+# Below 30 deg it was never tried on the floor. Was 30-75 deg.
 ACTION_RANGES = dict(
-    freq=(0.5, 3.),
+    freq=(0.5, 1.),
     amp=(10., 45.),
-    phase=(30., 75.),
+    phase=(15., 45.),
     bias=(-15., 15.),
 )
 
-# Forward motion on the floor, not demonstrations of reaching a goal.
-# Serpentine (video frequency), then fixed gaits 1, 2, 6 and 7 from 2026-12-26.
+# Forward motion on the floor within ACTION_RANGES, not demonstrations of reaching a goal.
+# Serpentine (video frequency), then fixed gaits 1 and 2 from 2026-12-26.
 # Same order and units as ACTION_RANGES.
 FORWARD_GAITS = (
     (0.56, 30., 32.73, 0.),
     (0.8, 45., 30., 0.),
     (1., 45., 30., 0.),
-    (1.5, 30., 30., 0.),
-    (2., 30., 30., 0.),
 )
 
 # Reward
-# Time costs the same every second. The policy cannot see the clock, so a single
-# penalty at the time limit would be unpredictable to it.
-TIME_COST = 0.50       # per second, 30 over a full episode
-DISTANCE_COST = 0.30   # per second, far from the goal
-DISTANCE_DECAY = 2.0   # m, keeps a gradient along the roughly 5 m full route
-PROGRESS_REWARD = 10.  # per metre gained along the route
+# Only getting closer pays, so standing still or far away gives no reward of its own and
+# the reward stays the same size all along the route. The hurry comes from the discount.
+PROGRESS_REWARD = 10.  # per metre gained along the route, as before; 60 over the full course
 END_REWARD = dict(success=100., collision=-50., out_of_bounds=-50.)  # a timeout adds nothing

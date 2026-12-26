@@ -46,10 +46,10 @@ then compares the mean to the video estimates. Gait 1 had inconsistent cable
 handling. The other eight each have only one recording.
 
 The original ranges at 1d2a42b gave mean absolute errors of 6.71 cm/s and
-80.5°. With independent servo targets and the revised offset, torque and
-cable ranges the errors are 4.91 cm/s and 52.48°. These are calibration
-results on known recordings. The model still underestimates gait 7 speed
-and misses the right drift at 60° lag. Several physical effects can produce
+80.5°. With `motor_gain` updated to 0.55–0.70 (and `real2sim` servo/cable
+ranges) the errors across all eight pre-trim recordings are 6.70 cm/s and
+79.39°: these recordings predate the hardware `TRIM_DEG` correction and include
+1.25–2 Hz gaits above the 1 Hz action cap. Several physical effects can produce
 similar motion. The fitted values do not identify their individual causes.
 
 ## Camera timing before servo tests

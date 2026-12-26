@@ -21,7 +21,9 @@
 // Joint 1 is at the head. Check all three with: python -m scripts.sysid.wiring --port COM3
 const int SERVO_PIN[CPG::N] = {2, 3, 4, 5, 6, 7, 8, 9};
 const int SIGN[CPG::N] = {1, 1, 1, 1, 1, 1, 1, 1};         // +1: a positive angle turns the part ahead LEFT
-const float TRIM_DEG[CPG::N] = {0, 0, 0, 0, 0, 0, 0, 0};   // if a horn is not mounted exactly straight
+// Read from video on 2026-12-26: the joints stood this far from straight while crawling.
+// With these the snake turned 27 deg in 6 s instead of 108. Not measured on the horns.
+const float TRIM_DEG[CPG::N] = {0, -3, -8, -8, 0, 4.5, 3, 0};   // if a horn is not mounted exactly straight
 
 const float LIMIT_DEG = 55.0f;               // joint range of the model
 const float US_PER_DEG = 2000.0f / 180.0f;   // 500..2500 us = 180 deg

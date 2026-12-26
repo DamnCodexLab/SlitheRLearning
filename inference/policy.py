@@ -27,7 +27,7 @@ LINES = np.array([
 ])
 GOAL_RADIUS = 0.05
 ACTION_SECONDS = 0.5
-ACTION_RANGES = dict(freq=(0.5, 3.), amp=(10., 45.), phase=(30., 75.), bias=(-15., 15.))
+ACTION_RANGES = dict(freq=(0.5, 1.), amp=(10., 45.), phase=(15., 45.), bias=(-15., 15.))
 
 HISTORY = 10
 AMPLITUDE = ACTION_RANGES['amp'][1]  # deg

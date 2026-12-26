@@ -13,15 +13,19 @@ RANDOMIZATION: dict[str, Any] = dict(
     friction=(0.5, 1.3),             # wheel on floor; the sideways pull measured 1.0
     wheel_scale=(0.8, 1.2),          # per wheel, times friction; assumed
     axle_friction=(1.4e-4, 2.8e-4),  # N m per wheel, 0.75-1.5x the measured 1.84e-4
-    # Delay, noise and kp spread assumed. Offset and torque are effective
-    # fits to the 2026-12-26 gaits, not measured servo specifications.
+    # Servos, drawn per servo; assumed
     motor_delay=(0., 0.060),         # s
-    motor_offset=(-2.5, 5.5),        # deg, +1.5 mean to approximate left drift
-    motor_gain=(0.6, 0.8),           # approximate range from Dec 24–25 video
+    motor_offset=(-4., 4.),          # deg
+    # Joints swung 0.70 of the command at a phase lag of 30 deg and 0.58 at 60 deg, read
+    # from video on 2026-12-26 (good to about 0.1); not a bench measurement
+    motor_gain=(0.55, 0.70),
     motor_noise=1.,                  # deg, standard deviation of every 20 ms command
     kp_scale=(0.8, 1.2),
-    torque_scale=(0.5, 0.7),         # also scales the top speed
-    tether_force=(0.30, 0.40),       # N along the tail, fitted to replay speeds
+    torque_scale=(0.8, 1.),          # also scales the top speed
+    # Cable dragging on the tail, straight back along the tail module. Not measured with
+    # a scale: 0.36 and 0.41 N along the head-to-tail line make the model crawl as fast
+    # as two recordings of 2026-12-24/25 (serpentine and a policy replay)
+    tether_force=(0.35, 0.45),       # N
 )
 
 # Video recognition; noise and drop rates assumed

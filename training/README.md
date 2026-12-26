@@ -35,9 +35,10 @@ with a learning rate of 6e-4, twice the SB3 default.
 
 During warm-up each worker chooses every two seconds between uniform random
 actions and holding one perturbed [forward gait](envs/config.py), with equal
-probability. These five gaits moved the real snake forward. The simulator
-supplies the actual transitions and rewards, including any collisions.
-After warm-up SAC controls all four parameters without guidance.
+probability. These three gaits moved the real snake forward within the configured
+action ranges. The simulator supplies the actual transitions and rewards,
+including any collisions. After warm-up SAC controls all four parameters without
+guidance.
 
 Start a fresh run after the December 26 physics change. Earlier checkpoints
 still load, but their buffers and curriculum scores describe different dynamics.
@@ -204,13 +205,13 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
   direction 3° noise, and 5% of frames repeat the last report. These values
   are assumptions until the recognition is measured. Rewards and failures use
   the true body.
-- [Reward](envs/reward.py) uses the BFS route distance in all stages. For
-  `g = max(0, route_distance - goal_radius)` in metres, the step
-  reward is `0.30 * elapsed_seconds * (exp(-g / 2.0) - 1) - 0.50 * elapsed_seconds + 10 * progress`,
-  where progress is how far the route distance shrank during the step.
-  Inside the circle the gap is zero. Success adds 100, collision or leaving the arena
-  costs 50. A timeout adds nothing: the time cost has already taken 30 over the
-  60 seconds, at a steady rate because the policy cannot see the clock. Physical arrival uses the straight-line distance to the goal center.
+- [Reward](envs/reward.py) is one field over the arena: the shortest route around the tape, on a 2 cm grid with diagonal steps, from
+  the centre of the snake (the mean of its eight servo axes) to the goal. The step
+  reward is `10 * (route_distance_before - route_distance_after)`: only getting
+  closer pays, by the same amount anywhere on the route. Success adds 100, collision
+  or leaving the arena costs 50, a timeout adds nothing. Nothing charges for time;
+  the discount makes an early arrival worth more. Physical arrival
+  still uses the straight-line distance from the head to the goal center.
 - [envs/config.py](envs/config.py) sets the action ranges and episode limits.
   The full 5 cm radius goal must clear tape and fit inside the arena.
 - [Arena](envs/arena.py) spans 213 cm right and 150 cm up from the bottom

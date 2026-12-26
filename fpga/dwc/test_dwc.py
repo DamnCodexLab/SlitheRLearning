@@ -170,8 +170,9 @@ class DWCTests(unittest.TestCase):
             states.append((cpg.phi.copy(), cpg.r[0], cpg.r_dot[0]))
             goal = cpg.get_angles() + 20. * (np.arange(8) == switch)
             now += np.clip(np.clip(goal, -55, 55) - now, -12, 12)
-            angles = (frame[:, 2] - 1500) / (2000 / 180)
-            np.testing.assert_allclose(angles, now, atol=0.5 if not silent or silent < 49 else 4. if 100 <= silent < 112 else 1., err_msg=f'frame {len(states)}, silent {silent}')
+            angles = (frame[:, 2] - 1500) / gait.US_PER_DEG
+            expected = np.array(gait.SIGN) * now + gait.TRIM_DEG
+            np.testing.assert_allclose(angles, expected, atol=0.5 if not silent or silent < 49 else 4. if 100 <= silent < 112 else 1., err_msg=f'frame {len(states)}, silent {silent}')
 
         for i, answer in enumerate(answers):
             phi, r, r_dot = gait.decode(bytes(answer[9:-2, 1].tolist()))
