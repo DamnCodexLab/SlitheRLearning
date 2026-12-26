@@ -6,8 +6,11 @@ A centre line is traced along the body from tip to tip (it follows bends), and
 the joint pivots are placed on it like in the simulation model
 (hardware/description/snake_8.xml): J1 (joint j01_V, head end) ... J8 (j08_V,
 next to the tail base), 4.875 cm apart; the green ribs reach 2.25 cm in front of
-J1 and 0.5 cm behind J8. The points are placed by fraction of the measured green
-length, so they stay right whatever the image scale. Per frame it reports:
+J1 and 0.5 cm behind J8. The points are placed so that the model's 8 ribs cover the
+green stripes in the image, seen from where the camera hangs. When the stripes are
+not clear, they are placed from the head tape or by fraction of the green length.
+Points are where things appear in the flat image; ground() corrects for the
+height of the body above the floor. Per frame it reports:
 centroid, J1..J8, the head direction (head module, J1 -> head tip), the body
 heading (tail tip -> head tip), the tips and the length. Positions are in arena units when the real
 arena size is known (e.g. cm), otherwise in output-image pixels.
@@ -32,6 +35,12 @@ from dataclasses import dataclass, field, replace
 
 import cv2
 import numpy as np
+
+# Heights above the floor in cm, from the CAD (hardware/description/snake_8.xml).
+RIB_TOP = 6.0
+RIB_MIDDLE = 3.1
+RIB_HALF_WIDTH = 2.46
+RIB_AHEAD = 0.875        # the middle of a rib lies this far in front of its joint
 
 
 @dataclass
@@ -131,6 +140,11 @@ class SnakeTracker:
     green_back: float = 0.5
     cm_per_px: float | None = None   # set by the caller (arena scale): joints then sit
                                      # exactly joint_pitch apart along the body
+    # Camera position (x, y in pixels of the flat image, height in cm), set by
+    # vision.py. The flat image is only true to scale on the floor: what is higher
+    # appears farther from the camera. None = ignore that.
+    camera: tuple | None = None
+    min_ribs: float = 0.15        # how clearly the 8 ribs must stand out to place the joints by them
     _motion: deque = field(default_factory=lambda: deque(maxlen=10))
     _invert: bool = False         # user override (key h)
     _nat: tuple | None = None     # (head, tail) of the last frame, before the h override
@@ -142,9 +156,10 @@ class SnakeTracker:
     # Head marker (red tape on the head joint). Red wraps around hue 0/179, so
     # two ranges. Key y re-learns it from a click if the light changes.
     marker_ranges: list = field(default_factory=lambda: [
-        ((0, 120, 80), (8, 255, 255)),
-        ((172, 120, 80), (179, 255, 255)),
+        ((0, 75, 140), (10, 255, 255)),      # measured in 18 recordings, 2026-12-17 and -25:
+        ((164, 75, 140), (179, 255, 255)),   # H -14..11, S 77-174, V 151-252 (5-95 %)
     ])
+    marker_max_cm2: float = 7.0   # the tape is ~2 cm2 (up to 5 blurred); hands are larger
     head_by_marker: bool = False  # the marker decided the head this frame
     marker_px: np.ndarray | None = None  # where it was seen (for drawing)
     _hsv: np.ndarray | None = None
@@ -195,11 +210,9 @@ class SnakeTracker:
 
     def _marker_side(self, head: np.ndarray, tail: np.ndarray, D: float) -> str | None:
         """'pos' = the head marker is at `head`, 'neg' = at `tail`, None if not seen."""
-        if self._hsv is None:
+        m = self._marker_mask()
+        if m is None:
             return None
-        m = np.zeros(self._hsv.shape[:2], np.uint8)
-        for lo, hi in self.marker_ranges:
-            m |= cv2.inRange(self._hsv, np.array(lo, np.uint8), np.array(hi, np.uint8))
         r = int(0.04 * D)                    # tape is on J1, ~2 cm in from the head tip
         counts, where = [], []
         for e in (head, tail):
@@ -210,10 +223,13 @@ class SnakeTracker:
             ys, xs = np.nonzero(hit)
             where.append(np.array([xs.mean(), ys.mean()]) if len(xs) else None)
         hi, lo = max(counts), min(counts)
-        if hi < 8 * (D / 800) ** 2 or hi < 3 * lo + 3:
+        least = 8 * (D / 800) ** 2
+        k = 0 if counts[0] > counts[1] else 1
+        if self._nat is not None and counts[0] >= least and hi < 6 * lo:
+            k = 0       # the head still has its tape: red at the tail is a hand or a wire
+        elif hi < least or hi < 2 * lo + 3:
             self.marker_px = None
             return None
-        k = 0 if counts[0] > counts[1] else 1
         self.marker_px = where[k]
         return "pos" if k == 0 else "neg"
 
@@ -265,7 +281,8 @@ class SnakeTracker:
         # right next to green count as body too (the tape lines are excluded).
         r = max(3, int(round(self.near_cm / self.cm_per_px)) if self.cm_per_px else int(11 * scale))
         near = cv2.dilate(green, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1)))
-        dark_v = min(110.0, 0.6 * float(np.median(hsv[..., 2])))
+        # Servos have V < 60, the shadow beside the snake 80-105 on a floor of 175.
+        dark_v = min(110.0, 0.45 * float(np.median(hsv[..., 2])))
         dark = cv2.inRange(hsv, (0, 0, 0), (179, 255, int(dark_v)))
         tape = self._tape_mask((h, w))
         if tape is not None:               # the black tape lines are not snake
@@ -361,7 +378,8 @@ class SnakeTracker:
     def _drop_edge_pieces(self, mask: np.ndarray, mk: np.ndarray | None,
                           mk_min: float, e: int = 3) -> np.ndarray:
         """mask without the connected pieces that have green within e px of the
-        picture edge, except a piece holding >= mk_min red head-tape pixels.
+        picture edge, except a piece holding >= mk_min red head-tape pixels or
+        3 of the snake's joints of a moment ago.
         Flood fills from the edge seeds only, so it stays cheap."""
         if self.raw_mask is None:
             return mask
@@ -375,14 +393,19 @@ class SnakeTracker:
             seeds += list(zip(xs + (sx.start or 0), ys + (sy.start or 0)))
         if not seeds:
             return mask
-        mpts = cv2.findNonZero(mk) if mk is not None else None
+        # The tape itself is not green: look for it right next to the piece.
+        mpts = cv2.findNonZero(cv2.dilate(mk, np.ones((9, 9), np.uint8))) if mk is not None else None
         mpts = mpts.reshape(-1, 2) if mpts is not None else np.zeros((0, 2), int)
+        seen = np.zeros((0, 2), int)
+        if self.last is not None and not self.last.held:
+            seen = np.clip(np.rint(self.last.points).astype(int), 0, [w - 1, h - 1])
         out = mask.copy()
         for x, y in seeds:
             if out[y, x] != 255:
                 continue                              # already handled with its piece
             cv2.floodFill(out, None, (int(x), int(y)), 128, flags=8)
-            keep = len(mpts) and np.count_nonzero(out[mpts[:, 1], mpts[:, 0]] == 128) >= mk_min
+            keep = (np.count_nonzero(out[mpts[:, 1], mpts[:, 0]] == 128) >= 4 * mk_min
+                    or np.count_nonzero(out[seen[:, 1], seen[:, 0]] == 128) >= 3)
             cv2.floodFill(out, None, (int(x), int(y)), 254 if keep else 0, flags=8)
         out[out == 254] = 255
         return out
@@ -588,6 +611,93 @@ class SnakeTracker:
             out[over] = path[-1] + (q[over] - s[-1])[:, None] * t
         return out
 
+    def raised(self, height: float) -> float:
+        """How much farther from the camera something this high (cm) appears."""
+        return self.camera[2] / (self.camera[2] - height) if self.camera else 1.0
+
+    def ground(self, p: np.ndarray) -> np.ndarray:
+        """Where points on the body's middle line, as seen in the image, really are."""
+        if not self.camera:
+            return p
+        foot = np.array(self.camera[:2])
+        return foot + (p - foot) / self.raised(RIB_MIDDLE)
+
+    def _from_ribs(self, path: np.ndarray, anchor: np.ndarray | None) -> np.ndarray | None:
+        """The joints, placed so that the 8 equally spaced ribs of the model cover the
+        green stripes, or None when the stripes are not clear. path runs head -> tail.
+        anchor: the head tape, which settles doubts about which stripe is the first;
+        without it, J1 of the last frame does."""
+        px = 1.0 / self.cm_per_px
+        pitch = self.joint_pitch * px * self.raised(RIB_MIDDLE)
+        ahead = RIB_AHEAD * px * self.raised(RIB_MIDDLE)
+        # The line, extended straight at both ends, one point per pixel. Where the
+        # body leaves the picture, by up to half a snake.
+        k = min(len(path) - 1, max(2, int(pitch / 2)))
+        h, w_ = self.raw_mask.shape
+        out = []
+        for tip, inner in ((path[0], path[k]), (path[-1], path[-1 - k])):
+            d = (tip - inner) / max(np.linalg.norm(tip - inner), 1e-9)
+            leaves = np.any(tip + 0.5 * pitch * d < 0) or np.any(tip + 0.5 * pitch * d > [w_ - 1, h - 1])
+            out.append(tip + np.arange(1, int((5 if leaves else 1.5) * pitch))[:, None] * d)
+        line = np.vstack([out[0][::-1], path, out[1]])
+        s = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))])
+        q = np.arange(0.0, s[-1])
+        line = np.column_stack([np.interp(q, s, line[:, i]) for i in (0, 1)])
+        w = max(2, int(pitch / 4))
+        t = line[np.minimum(np.arange(len(q)) + w, len(q) - 1)] - line[np.maximum(np.arange(len(q)) - w, 0)]
+        t /= np.maximum(np.linalg.norm(t, axis=1, keepdims=True), 1e-9)
+        normal = np.column_stack([-t[:, 1], t[:, 0]])
+        # What a rib at each point would show the camera: its top and the side
+        # facing the camera, as (sideways, height) in cm.
+        middle = self.ground(line)
+        side = np.ones(len(q))
+        if self.camera:
+            side = np.sign(((np.array(self.camera[:2]) - middle) * normal).sum(axis=1))
+        across = np.linspace(-RIB_HALF_WIDTH, RIB_HALF_WIDTH, 9)
+        shown = [(a, RIB_TOP) for a in across]
+        if self.camera:
+            shown += [(RIB_HALF_WIDTH, z) for z in np.linspace(1.0, RIB_TOP - 1.0, 5)]
+        green, seen = np.zeros(len(q)), np.zeros(len(q))
+        for a, z in shown:
+            p = middle + (side * a * px)[:, None] * normal
+            if self.camera:
+                p = np.array(self.camera[:2]) + (p - self.camera[:2]) * self.raised(z)
+            p = np.rint(p).astype(int)
+            inside = (p[:, 0] >= 0) & (p[:, 0] < w_) & (p[:, 1] >= 0) & (p[:, 1] < h)
+            green[inside] += self.raw_mask[p[inside, 1], p[inside, 0]] > 0
+            seen += inside
+        green = np.convolve(green / len(shown), np.ones(5) / 5, "same")
+        seen = (seen > len(shown) / 2).astype(float)      # not outside the picture
+        # Try every position of J1: green at the ribs, not in the gaps around them.
+        j1 = np.arange(ahead + pitch / 2, len(q) - 1 - pitch * (self.n_joints - 0.5))
+        if not len(j1):
+            return None
+
+        def at(i):
+            i = np.rint(j1[:, None] - ahead + pitch * i).astype(int)
+            n = seen[i].sum(axis=1)
+            return (green[i] * seen[i]).sum(axis=1) / np.maximum(n, 1), n
+
+        (ribs, n_ribs), (gaps, _) = at(np.arange(self.n_joints)), at(np.arange(self.n_joints + 1) - 0.5)
+        score = np.where(n_ribs >= self.n_joints / 2, ribs - gaps, -1.0)
+        guess = score
+        if anchor is not None:
+            if self.camera:     # the tape is on top of the rib, the line runs through its middle
+                foot = np.array(self.camera[:2])
+                anchor = foot + (anchor - foot) * self.raised(RIB_MIDDLE) / self.raised(RIB_TOP)
+            near = float(np.argmin(np.linalg.norm(line - anchor, axis=1))) + ahead
+        elif self.last is not None and not self.last.held:
+            near = float(np.argmin(np.linalg.norm(line - self.last.points[0], axis=1)))
+        else:
+            near = None
+        if near is not None:
+            guess = score - 0.3 * ((j1 - near) / pitch) ** 2
+        best = int(np.argmax(guess))
+        if score[best] < self.min_ribs:
+            return None
+        q_j = j1[best] + pitch * np.arange(self.n_joints)
+        return np.column_stack([np.interp(q_j, q, line[:, i]) for i in (0, 1)])
+
     @staticmethod
     def _along(path: np.ndarray, frac: np.ndarray) -> np.ndarray:
         """Points at the given fractions of the path length (0 = path[0])."""
@@ -630,6 +740,11 @@ class SnakeTracker:
         m = np.zeros(self._hsv.shape[:2], np.uint8)
         for lo, hi in self.marker_ranges:
             m |= cv2.inRange(self._hsv, np.array(lo, np.uint8), np.array(hi, np.uint8))
+        if self.cm_per_px:                 # skin has nearly the same colour, but is larger
+            _, lab, stats, _ = cv2.connectedComponentsWithStats(m)
+            for i in np.nonzero(stats[1:, cv2.CC_STAT_AREA] * self.cm_per_px ** 2 > self.marker_max_cm2)[0] + 1:
+                x, y, w, h = stats[i, :4]
+                m[y:y + h, x:x + w][lab[y:y + h, x:x + w] == i] = 0
         self._mk_key, self._mk = key, m
         return m
 
@@ -659,7 +774,7 @@ class SnakeTracker:
                 if not (0.4 * self.model_length() <= L <= self.max_len * self.model_length()):
                     continue
                 width = c.area * self.cm_per_px ** 2 / max(L, 1e-6)
-                if not (1.5 <= width <= 6.0):
+                if not (1.5 <= width <= 9.0):
                     continue
             elif ref is not None and not (0.35 * ref <= c.area <= 2.5 * ref):
                 continue
@@ -772,8 +887,8 @@ class SnakeTracker:
         if self._nat is None:              # first sight: decide at once
             swap = marker == "neg" if marker else (cable == "pos" if cable else moving == "neg")
             self._swap = 0.0
-        elif marker:                       # marker at the tail end: swap after 2 frames
-            self._swap = self._swap + 1.5 if marker == "neg" else 0.0
+        elif marker:                       # marker at the tail end: swap after 6 frames (a hand can look like it)
+            self._swap = self._swap + 0.5 if marker == "neg" else 0.0
             swap = self._swap >= 3.0 - 1e-9
             if swap:
                 self._swap = 0.0
@@ -795,11 +910,13 @@ class SnakeTracker:
         d = head - tail
         heading = float(np.degrees(np.arctan2(d[1], d[0])))
         mk = self.marker_px if self.head_by_marker else None
-        if (mk is not None and self.cm_per_px
-                and np.linalg.norm(mk - head) < np.linalg.norm(mk - tail)):
+        if mk is not None and np.linalg.norm(mk - head) >= np.linalg.norm(mk - tail):
+            mk = None
+        pts = self._from_ribs(path, mk) if self.cm_per_px else None
+        if pts is None and mk is not None and self.cm_per_px:
             # The tape sits ON the head joint: J1 = tape, the rest every joint_pitch.
             pts = self._from_anchor(path, mk, self.joint_pitch / self.cm_per_px, self.n_joints)
-        else:
+        elif pts is None:
             pts = self._along(path, self._joint_positions(c.length))  # J1 (head end) .. J8
         hd = path[0] - pts[0]                                    # head module: J1 -> head tip
         if len(pts) > 1:
@@ -886,7 +1003,7 @@ class SnakeTracker:
         tip = state.points[0] + 0.06 * D * np.array([np.cos(a), np.sin(a)])
         cv2.arrowedLine(img, tuple(state.points[0].astype(int)), tuple(tip.astype(int)),
                         grey if state.held else (0, 255, 0), 2, cv2.LINE_AA, tipLength=0.3)
-        x, y = to_real(state.center) if to_real else state.center
+        x, y = to_real(self.ground(state.center)) if to_real else state.center
         L = state.length_px * (to_real.scale if to_real else 1.0)
         hd = to_real.heading(state.heading_deg) if to_real else state.heading_deg
         u = f" {unit}" if unit else ""

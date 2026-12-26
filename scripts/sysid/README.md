@@ -81,8 +81,10 @@ directly above the joint. Run `python -m scripts.sysid.servo --joint 4 --camera 
   0.1 % change in friction.
 - **Speeds alone cannot tell the frictions apart.** More grip and easier wheels
   change the speed alike. That is why the hand measurements come first.
-- **Recognized positions shift outward near the edges**, up to a few centimetres.
-  The camera calibration is for the floor, and the ribs sit 4–6 cm above it.
+- **Recognized positions no longer shift outward near the edges.** The camera
+  calibration is for the floor and the ribs reach 6 cm above it, so until
+  2026-12-26 positions were up to about 3 cm off. `inference/vision.py` now
+  corrects this. Older `track.csv` files still have the shift.
 - **Servo delay includes camera latency.** The script records video and detects markers
   offline. Keep the fitted delay as an upper bound. Neither LED run reproduces
   this recording workload or the angle fitting method, so avoid subtracting a fixed median.

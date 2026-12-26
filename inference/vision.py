@@ -273,6 +273,15 @@ def flatten(frame, corners, size):
     return cv2.warpPerspective(frame, cv2.getPerspectiveTransform(corners, target), size, flags=cv2.INTER_LINEAR)
 
 
+def camera_position(corners, real, lens):
+    """Where the camera hangs: x, y in the arena and height, in cm."""
+    data = lens.data
+    f = data['f'] * data['out_scale']
+    floor = np.array([[0, real[1], 0], [real[0], real[1], 0], [real[0], 0, 0], [0, 0, 0]], np.float64)
+    _, turn, shift = cv2.solvePnP(floor, np.float64(corners), camera_matrix(None, f, data['cx'], data['cy']), None)
+    return (-cv2.Rodrigues(turn)[0].T @ shift).ravel()
+
+
 class Vision:
     """Finds the snake. smooth=False gives the raw positions, for measurements."""
 
@@ -288,6 +297,9 @@ class Vision:
         self.tracker = SnakeTracker(smooth=smooth, **arena.get('colours', {}))
         self.tracker.cm_per_px = self.to_cm.scale
         self.tracker.tape_segments = [self.to_cm.to_px([line['p1'], line['p2']]) for line in arena['segments']]
+        if self.lens:  # the lens file belongs to the resolution the corners were measured at
+            *foot, height = camera_position(self.corners, arena['real'], self.lens)
+            self.tracker.camera = (*self.to_cm.to_px(foot), height)
         self.checked = -np.inf  # when the corners were last compared with the tape
         self.followed = False   # were they ever corrected?
         self.flat = self.state = None
@@ -302,7 +314,7 @@ class Vision:
         if self.state is None or self.state.held:
             return None
         angle = np.radians(self.to_cm.heading(self.state.head_dir_deg))
-        return Snake(self.to_cm(self.state.points) / 100, np.array([np.cos(angle), np.sin(angle)]))
+        return Snake(self.to_cm(self.tracker.ground(self.state.points)) / 100, np.array([np.cos(angle), np.sin(angle)]))
 
     def _follow(self, frame, t):
         """Move the corners with the tape when the camera drifts."""
