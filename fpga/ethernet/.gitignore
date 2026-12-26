@@ -6,3 +6,4 @@
 xsim.dir/
 *.pb
 *.wdb
+clockInfo.txt
