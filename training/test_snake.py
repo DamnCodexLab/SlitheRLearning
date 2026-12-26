@@ -10,7 +10,7 @@ from stable_baselines3.common.vec_env import DummyVecEnv
 
 from envs import SnakeEnv
 from envs.arena import Arena
-from envs.config import ACTION_RANGES, GOAL_BOX, LINES, STAGES, START_MARGIN
+from envs.config import ACTION_RANGES, LINES, STAGES, START_MARGIN, WAYPOINTS
 from envs.policy_io import action_to_params, get_observation, observation_parts
 from envs.reward import step_reward
 from gait import CPG
@@ -68,7 +68,7 @@ class TaskTests(unittest.TestCase):
     def test_route(self):
         # Moving down the left corridor brings the goal closer by road, though not in a straight line.
         arena = Arena()
-        arena.goal = np.mean(GOAL_BOX, axis=0)
+        arena.goal = np.array(WAYPOINTS[-1])
         high, low = np.array([0.1, 0.9]), np.array([0.1, 0.7])
         self.assertLess(np.linalg.norm(high - arena.goal), np.linalg.norm(low - arena.goal))
         self.assertGreater(arena.route_distance(high), arena.route_distance(low))
@@ -125,8 +125,9 @@ class EnvTests(unittest.TestCase):
                     np.testing.assert_allclose(segments @ forward, np.linalg.norm(segments, axis=1))
                     self.assertIsNone(env.arena.failure(xy, START_MARGIN))
                     self.assertTrue(env.arena.connected(xy[0], env.arena.goal))
-                    for point, (low, high) in ((xy[-1], stage.tail_box), (env.arena.goal, GOAL_BOX)):
-                        self.assertTrue(np.all((low <= point) & (point <= high)))
+                    low, high = stage.tail_box
+                    self.assertTrue(np.all((low <= xy[-1]) & (xy[-1] <= high)))
+                    np.testing.assert_equal(env.arena.goal, WAYPOINTS[stage.waypoint])
             # The full course starts above the top line and has to go all the way around.
             self.assertTrue(np.all(xy[:, 1] > LINES[0][1][1]))
             self.assertGreater(info['route_distance'], 5.)

@@ -22,7 +22,17 @@ GOAL_RADIUS = 0.05
 # arena edge (2.13). The gait that crawls takes 22-25 cm of these 30 cm in the model, so
 # the snake starts on this line and the goal lies on it. A decision, not a measurement.
 CORRIDOR_X = 1.98
-GOAL_BOX = ((CORRIDOR_X, 1.10), (CORRIDOR_X, 1.10))  # goal centre, (low, high) corners; was 1.93-2.13 x 1.00-1.20
+# The route, set by hand: the middle of each corridor at its corner, then the goal. The policy
+# is shown one waypoint at a time as its goal. When the head comes within WAYPOINT_RADIUS of
+# it, the next one takes its place; the last one is the goal and needs GOAL_RADIUS.
+# Decisions, not measurements.
+WAYPOINTS = (
+    (0.13, 1.36),        # top-left corner
+    (0.13, 0.15),        # bottom-left corner
+    (CORRIDOR_X, 0.15),  # bottom-right corner
+    (CORRIDOR_X, 1.10),  # the goal; was anywhere in 1.93-2.13 x 1.00-1.20
+)
+WAYPOINT_RADIUS = 0.10  # assumed; the corridors are 27-30 cm wide
 
 # Robot footprint: a disk this large at every servo axis covers its module.
 BODY_RADIUS = 0.034
@@ -38,15 +48,16 @@ class Stage(NamedTuple):
     name: str
     yaw: float       # rad
     tail_box: tuple  # tail servo axis, (low, high) corners
+    waypoint: int    # the first of WAYPOINTS still ahead of this start
 
 
 RIGHT_CORRIDOR = ((CORRIDOR_X, 0.05), (CORRIDOR_X, 0.25))  # was 1.93-2.13 across
 STAGES = {
-    1: Stage('Straight', pi / 2, RIGHT_CORRIDOR),
-    2: Stage('Bottom-right turn', 0., ((1.28, 0.05), (1.48, 0.25))),
-    3: Stage('Across the bottom', 0., ((0., 0.), (0.25, 0.25))),
-    4: Stage('Two turns', -pi / 2, ((0.05, 1.10), (0.15, 1.40))),
-    5: Stage('Full course', pi, ((1.93, 1.25), (2.13, 1.50))),
+    1: Stage('Straight', pi / 2, RIGHT_CORRIDOR, 3),
+    2: Stage('Bottom-right turn', 0., ((1.28, 0.05), (1.48, 0.25)), 2),
+    3: Stage('Across the bottom', 0., ((0., 0.), (0.25, 0.25)), 2),
+    4: Stage('Two turns', -pi / 2, ((0.05, 1.10), (0.15, 1.40)), 1),
+    5: Stage('Full course', pi, ((1.93, 1.25), (2.13, 1.50)), 0),
 }
 REVIEW_RATE = 0.1  # share of training episodes that repeat an earlier stage
 
@@ -71,6 +82,6 @@ ACTION_RANGES = dict(
 # Getting closer pays the same anywhere on the route. Time costs every second: without it
 # the stage 3 policy wriggled in place at the smallest swing until the time limit (6 of 8
 # episodes on 2026-12-26), because standing still was worth 0 and a crash -50.
-PROGRESS_REWARD = 10.  # per metre gained along the route, as before; 60 over the full course
+PROGRESS_REWARD = 10.  # per metre gained along the route, as before; 56 over the full course
 TIME_COST = 0.50       # per second, as before; 30 over a full episode, less than a crash
 END_REWARD = dict(success=100., collision=-50., out_of_bounds=-50.)  # a timeout adds nothing

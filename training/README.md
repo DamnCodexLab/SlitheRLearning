@@ -93,17 +93,21 @@ the right boundary at (213, 121.5) cm. They are the tape measured on the real
 floor on 2026-12-15. Each episode starts straight, facing
 up in stage 1, right in stages 2–3, down in stage 4 and left in stage 5.
 All stages randomize friction and motor response.
-Tail and goal positions are randomized within the boxes below. At reset,
+The tail position is randomized within the boxes below. The route is four waypoints set by
+hand in [envs/config.py](envs/config.py): the middle of the corridor at the top-left (13 × 136),
+bottom-left (13 × 15) and bottom-right (198 × 15) corners, then the goal (198 × 110). The policy
+is shown one at a time as its goal; when the head comes within 10 cm, the next one takes its
+place. A stage starts with the first waypoint still ahead of it. At reset,
 the body must clear the boundary and tape by an extra 4 cm for lateral motion.
 Coordinates are X × Y in cm. Each observation includes all 224 values.
 
-| Stage | Task | Tail | Goal center |
+| Stage | Task | Tail | First waypoint |
 | --- | --- | --- | --- |
 | 1 | Up the right corridor | 198 × 5–25 | 198 × 110 |
-| 2 | Bottom-right turn | 128–148 × 5–25 | 198 × 110 |
-| 3 | Across the bottom | 0–25 × 0–25 | 198 × 110 |
-| 4 | Two turns | 5–15 × 110–140 | 198 × 110 |
-| 5 | Full course | 193–213 × 125–150 | 198 × 110 |
+| 2 | Bottom-right turn | 128–148 × 5–25 | 198 × 15 |
+| 3 | Across the bottom | 0–25 × 0–25 | 198 × 15 |
+| 4 | Two turns | 5–15 × 110–140 | 13 × 15 |
+| 5 | Full course | 193–213 × 125–150 | 13 × 136 |
 
 Stage 6 starts above S1 and ends below it. The only route goes left across
 the top, down the left corridor, right along the bottom and up the right side.
@@ -164,7 +168,8 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
   are assumptions until the recognition is measured. Rewards and failures use
   the true body.
 - [Reward](envs/reward.py) is one field over the arena: the shortest route around the tape, on a 2 cm grid with diagonal steps, from
-  the centre of the snake (the mean of its eight servo axes) to the goal. The step
+  the centre of the snake (the mean of its eight servo axes) to the waypoint ahead, plus the
+  straight legs between the waypoints after it. The step
   reward is `10 * (route_distance_before - route_distance_after) - 0.50 * elapsed_seconds`:
   getting closer pays the same amount anywhere on the route, and every second costs,
   30 over the 60 seconds. Without the time cost the policy wriggled in place. Success
