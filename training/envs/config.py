@@ -51,10 +51,12 @@ ACTION_SECONDS = 0.5
 # No faster than 1 Hz: from 1.25 Hz the wheels of the real snake slid sideways and it crawled
 # slower with every step up to 2 Hz, while the model got faster. At 0.8 Hz the two agreed
 # (videos of 2026-12-26, one run per gait). Was 3 Hz.
+# Phase lag around 30 deg: there the real snake crawled 12-14 cm/s, at 60 deg only 3-4.
+# Below 30 deg it was never tried on the floor. Was 30-75 deg.
 ACTION_RANGES = dict(
     freq=(0.5, 1.),
     amp=(10., 45.),
-    phase=(30., 75.),
+    phase=(15., 45.),
     bias=(-15., 15.),
 )
 

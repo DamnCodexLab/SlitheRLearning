@@ -22,7 +22,7 @@ SIGN = [1] * 8        # +1: a longer pulse turns the part ahead left
 TRIM_DEG = [0., -3., -8., -8., 0., 4.5, 3., 0.]   # if a horn is not mounted exactly straight
 
 FRAME = 0.02          # s between servo pulses, CONTROL_DT in training
-RANGES = dict(freq=(0.5, 1.), amp=(10., 45.), phase=(30., 75.), bias=(-15., 15.))
+RANGES = dict(freq=(0.5, 1.), amp=(10., 45.), phase=(15., 45.), bias=(-15., 15.))
 START_PHASE = 45.     # deg between neighbours when the snake lies still
 MU, A = 10., 10.      # 1/s, how fast phases and amplitudes settle
 LIMIT_DEG = 55.       # joint range of the model
