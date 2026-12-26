@@ -42,7 +42,7 @@ class Randomization:
         self.columns = np.arange(n)
         self.cursor = 0
         model.dof_frictionloss[self.axles] = rng.uniform(*p['axle_friction'], len(self.axles))
-        # The cable drags on the tail with this many newtons all episode; Simulation aims it.
+        # The cable drags on the tail with up to this many newtons; Simulation aims it.
         self.tether = rng.uniform(*p['tether_force']) * TETHER
 
     def command(self, angles):

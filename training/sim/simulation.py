@@ -4,6 +4,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
+from .config import TETHER_SPEED
 from .randomization import Randomization
 
 DESCRIPTION = Path(__file__).resolve().parents[2] / 'hardware' / 'description'
@@ -27,6 +28,7 @@ class Simulation:
         self.head = m.jnt_bodyid[self.joints[0]]
         self.tail = m.body('base').id  # the cable leaves from here
         self.randomizer = Randomization(m) if randomize else None
+        self.velocity = np.zeros(6)  # of the tail: turning, then moving, in the world frame
         self.on_physics = None  # called after every physics step; returning True stops step()
         self.show = show        # open a window and run in real time
         self.map = None         # an Arena to draw in the window
@@ -67,9 +69,14 @@ class Simulation:
         for i in range(round(dt / self.dt)):
             self.d.ctrl[self.act] = self.random.delayed(cmd) if self.random else cmd
             if self.random:
-                # The cable trails behind: it pulls straight back along the tail module,
-                # whose x axis points at the head. Elements 0 and 3 of xmat are that axis in XY.
-                self.d.xfrc_applied[self.tail, :2] = -self.random.tether * self.d.xmat[self.tail, [0, 3]]
+                # The cable trails behind and only resists: it pulls straight back along the tail
+                # module while the tail moves forward and goes slack when the tail stands or backs
+                # up, so it never drags the snake backward. The tail's x axis points at the head;
+                # elements 0 and 3 of xmat are that axis in XY.
+                axis = self.d.xmat[self.tail, [0, 3]]
+                mujoco.mj_objectVelocity(self.m, self.d, mujoco.mjtObj.mjOBJ_BODY, self.tail, self.velocity, 0)
+                forward = np.clip(self.velocity[3:5] @ axis / TETHER_SPEED, 0., 1.)
+                self.d.xfrc_applied[self.tail, :2] = -self.random.tether * forward * axis
             mujoco.mj_step(self.m, self.d)
             if self.on_physics:
                 mujoco.mj_kinematics(self.m, self.d)

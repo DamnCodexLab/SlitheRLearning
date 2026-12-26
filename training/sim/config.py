@@ -10,7 +10,10 @@ import numpy as np
 
 # Switches for training trials: False leaves that effect out of stages 2-6.
 # The values below stay as they were measured.
-TETHER = False         # the cable pulls on the tail
+TETHER = True          # the cable pulls on the tail
+# The pull is fully there once the tail moves forward this fast and fades to nothing at
+# rest, so the force has no jump. Assumed; small against a crawl of 5-15 cm/s.
+TETHER_SPEED = 0.01    # m/s
 CAMERA_DELAY = False   # pictures arrive late
 
 RANDOMIZATION: dict[str, Any] = dict(
@@ -27,7 +30,8 @@ RANDOMIZATION: dict[str, Any] = dict(
     motor_noise=1.,                  # deg, standard deviation of every 20 ms command
     kp_scale=(0.8, 1.2),
     torque_scale=(0.8, 1.),          # also scales the top speed
-    # Cable dragging on the tail, straight back along the tail module. Not measured with
+    # Cable dragging on the tail, straight back along the tail module, only while the tail
+    # moves forward. Not measured with
     # a scale: 0.36 and 0.41 N along the head-to-tail line make the model crawl as fast
     # as two recordings of 2026-12-24/25 (serpentine and a policy replay)
     tether_force=(0.35, 0.45),       # N
