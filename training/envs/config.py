@@ -26,6 +26,10 @@ GOAL_BOX = ((CORRIDOR_X, 1.10), (CORRIDOR_X, 1.10))  # goal centre, (low, high) 
 
 # Robot footprint: a disk this large at every servo axis covers its module.
 BODY_RADIUS = 0.034
+# Switch for a training trial. True: an episode ends only when the centre of the snake (the
+# mean of its servo axes), as a point, touches tape or leaves the arena, so the body may
+# swing over the tape. False: when any part of the body does. Our own rule, not a measurement.
+CENTRE_ONLY = True
 # Extra room around a straight start for the first lateral swing.
 START_MARGIN = 0.04
 

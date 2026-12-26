@@ -6,7 +6,7 @@ import numpy as np
 from gait import CONTROL_DT, CPG
 from sim import Simulation, Tracker
 from .arena import Arena
-from .config import (ACTION_RANGES, ACTION_SECONDS, EPISODE_SECONDS, GOAL_BOX, REVIEW_RATE,
+from .config import (ACTION_RANGES, ACTION_SECONDS, CENTRE_ONLY, EPISODE_SECONDS, GOAL_BOX, REVIEW_RATE,
                      STAGES, START_MARGIN)
 from .policy_io import HISTORY, action_to_params, get_observation
 from .reward import step_reward
@@ -103,7 +103,10 @@ class SnakeEnv(gym.Env):
     def _check_end(self):
         xy = self.sim.get_positions()
         self.distance = float(np.linalg.norm(xy[0] - self.arena.goal))
-        self.reason = self.arena.failure(xy)
+        if CENTRE_ONLY:
+            self.reason = self.arena.failure(xy.mean(axis=0, keepdims=True), -self.arena.body_radius)
+        else:
+            self.reason = self.arena.failure(xy)
         if not self.reason and self.distance <= self.arena.radius:
             self.reason = 'success'
         return self.reason is not None
