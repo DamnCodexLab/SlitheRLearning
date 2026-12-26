@@ -46,8 +46,14 @@ class Randomization:
         self.tether = rng.uniform(*p['tether_force'])
 
     def command(self, angles):
+        # Approximate the smaller swings seen at larger phase lags. Each
+        # adjacent pair moves toward its mean, preserving uniform steering.
+        delta = self.settings['neighbor_weight'] * np.diff(angles)
+        target = angles.copy()
+        target[:-1] += delta
+        target[1:] -= delta
         noise = self.rng.normal(0., self.settings['motor_noise'], len(angles))
-        return self.gain * angles + self.offset + noise
+        return self.gain * target + self.offset + noise
 
     def delayed(self, command):
         self.history[self.cursor] = command

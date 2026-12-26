@@ -16,6 +16,7 @@ from envs.policy_io import action_to_params, get_observation, observation_parts
 from envs.reward import step_reward
 from gait import CPG
 from rl.callbacks import EpochReport
+from rl.sac import GaitSAC
 from sim import Simulation
 
 
@@ -235,6 +236,24 @@ class EnvTests(unittest.TestCase):
             self.assertAlmostEqual(reward, step_reward(
                 info['route_distance'], 0.02, 'timeout', start - info['route_distance']))
 
+    def test_swing_attenuation(self):
+        sim = Simulation(randomize=True)
+        sim.reset(np.random.default_rng(42))
+        motor = sim.random
+        motor.settings['motor_noise'] = 0.
+        motor.gain[:] = 1.
+        motor.offset[:] = 0.
+        np.testing.assert_allclose(motor.command(np.full(8, 5.)), 5.)
+        swings = []
+        for lag in (30, 60):
+            angles = 45 * np.cos(np.deg2rad(lag * (np.arange(8) - 3)))
+            sim.set_joints(angles)
+            sim.step(0.02)
+            np.testing.assert_array_equal(sim.target, angles)
+            swings.append(motor.command(angles)[3])
+        self.assertGreater(swings[0], swings[1])
+        self.assertGreater(swings[1], 0.)
+
     def test_randomization(self):
         with SnakeEnv() as env:
             m = env.sim.m
@@ -258,6 +277,21 @@ class EnvTests(unittest.TestCase):
 
 
 class CurriculumTests(unittest.TestCase):
+    def test_gait_warmup(self):
+        with SnakeEnv() as env:
+            model = GaitSAC('MlpPolicy', env, seed=42, buffer_size=32, device='cpu')
+            # Simulate four vector steps with 16 parallel workers.
+            samples = []
+            for step in range(4):
+                model.num_timesteps = step * 16
+                actions, stored = model._sample_action(64, n_envs=16)
+                np.testing.assert_array_equal(actions, stored)
+                self.assertTrue(all(env.action_space.contains(a) for a in actions))
+                samples.append(actions)
+            held = np.all(np.array(samples) == samples[0], axis=(0, 2))
+            self.assertTrue(held.any() and not held.all())
+            self.assertTrue(np.all(samples[0][held, 2] < -0.5))
+
     def test_promotion(self):
         with SnakeEnv(review=True) as train, SnakeEnv() as evaluation, redirect_stdout(StringIO()):
             callback = EpochReport(Monitor(evaluation))

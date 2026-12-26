@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from zipfile import ZipFile
 
-from stable_baselines3 import SAC
+from .sac import GaitSAC
 
 
 def save_checkpoint(model, target):
@@ -27,7 +27,7 @@ def save_checkpoint(model, target):
     print(f'Saved {target} at {model.num_timesteps:,} steps', flush=True)
 
 
-def load_checkpoint(source, env, device, algorithm=SAC):
+def load_checkpoint(source, env, device, algorithm=GaitSAC):
     """Load a model to continue training, with its replay buffer if it was saved."""
     model = algorithm.load(source, env=env, device=device)
     with ZipFile(source) as archive:

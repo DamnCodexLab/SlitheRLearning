@@ -4,7 +4,6 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from stable_baselines3 import SAC
 from stable_baselines3.common.env_util import make_vec_env
 from stable_baselines3.common.save_util import load_from_zip_file
 from stable_baselines3.common.utils import check_for_correct_spaces
@@ -14,6 +13,7 @@ from envs import SnakeEnv
 from gait import CPG
 from rl.callbacks import EpochReport
 from rl.checkpoint import load_checkpoint
+from rl.sac import GaitSAC
 from sim import Simulation
 
 EVAL_EPISODES = 30
@@ -46,7 +46,7 @@ def train(steps=4_000_000, path=None, eval_freq=5000, learning_starts=10_000,
     print(f'Saving to {path}')
     print(f'SAC device: {device} | Training envs: {n_envs} | Eval envs: {n_eval}', flush=True)
     check_gait()
-    algorithm = SAC
+    algorithm = GaitSAC
     if warp:
         from rl.warp_env import WarpEnv, WarpSAC
         algorithm = WarpSAC
@@ -70,9 +70,9 @@ def train(steps=4_000_000, path=None, eval_freq=5000, learning_starts=10_000,
             # batch 512 on every transition needed, drawing as many samples. Not yet timed.
             # Twice the SB3 learning rate, as the gradient noise halves; a guess, not tuned.
             model = algorithm('MlpPolicy', env, policy_kwargs=dict(net_arch=[256, 256]),
-                        learning_starts=learning_starts, seed=42, device=device,
-                        batch_size=2048, train_freq=4, gradient_steps=n_envs,
-                        learning_rate=6e-4, verbose=0)
+                              learning_starts=learning_starts, seed=42, device=device,
+                              batch_size=2048, train_freq=4, gradient_steps=n_envs,
+                              learning_rate=6e-4, verbose=0)
             if fine_tune:
                 data, params, variables = load_from_zip_file(fine_tune, device=device)
                 check_for_correct_spaces(env, data['observation_space'], data['action_space'])

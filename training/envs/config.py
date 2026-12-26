@@ -55,6 +55,17 @@ ACTION_RANGES = dict(
     bias=(-15., 15.),
 )
 
+# Forward motion on the floor, not demonstrations of reaching a goal.
+# Serpentine (video frequency), then fixed gaits 1, 2, 6 and 7 from 2026-12-26.
+# Same order and units as ACTION_RANGES.
+FORWARD_GAITS = (
+    (0.56, 30., 32.73, 0.),
+    (0.8, 45., 30., 0.),
+    (1., 45., 30., 0.),
+    (1.5, 30., 30., 0.),
+    (2., 30., 30., 0.),
+)
+
 # Reward
 # Time costs the same every second. The policy cannot see the clock, so a single
 # penalty at the time limit would be unpredictable to it.

@@ -1,14 +1,14 @@
-"""Connect device-resident snake rollouts to SAC without NumPy conversions.
+"""Connect device-resident snake rollouts to SAC after CPU warm-up sampling.
 Keep ordinary SB3 policy files and CPU-readable replay checkpoints.
 """
 import torch
-from stable_baselines3 import SAC
 from stable_baselines3.common.buffers import ReplayBuffer
 from stable_baselines3.common.type_aliases import ReplayBufferSamples, RolloutReturn
 from stable_baselines3.common.vec_env import VecEnv
 
 from envs import SnakeEnv
 from envs.tensor_snake import TensorSnake
+from .sac import GaitSAC
 
 
 class WarpEnv(VecEnv):
@@ -113,7 +113,7 @@ class TensorReplay(ReplayBuffer):
         return buffer
 
 
-class WarpSAC(SAC):
+class WarpSAC(GaitSAC):
     def _setup_model(self):
         self.replay_buffer_class = TensorReplay
         super()._setup_model()
@@ -139,7 +139,8 @@ class WarpSAC(SAC):
         for step in range(train_freq.frequency):
             obs = self._last_obs
             if self.num_timesteps < learning_starts:
-                action = torch.empty((env.num_envs, *self.action_space.shape), device=self.device).uniform_(-1, 1)
+                actions, _ = self._sample_action(learning_starts, n_envs=env.num_envs)
+                action = torch.as_tensor(actions, device=self.device)
             else:
                 action = self.actor(obs)
             self._last_obs, terminal, reward, ended, timeout, _ = env.snakes.step(action)

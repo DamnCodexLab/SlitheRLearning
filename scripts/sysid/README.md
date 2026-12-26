@@ -37,10 +37,20 @@ tether. Pull slowly and low, near the wheels, and read the scale when it starts 
 | Pull forward | 40 gw, another reading 40–45 gw | `WHEEL_FRICTION` = 0.392 N × 7.5 mm / 16 wheels = 1.84e-4 N m |
 | Pull sideways | 210 gw | Wheel–floor friction 210 / 212 ≈ 1.0 |
 
-Still missing: how hard the hand-held cable pulls on the tail. `tether_force` in
-`training/sim/config.py` uses 0.35–0.45 N (35–45 gw), the pull that makes the model
-crawl as fast as two recordings of 2026-12-24/25. Hook a scale to the cable where it
-leaves the snake to replace that fit with a measurement.
+## Replay comparison
+
+Run `python -m scripts.sysid.replay /path/to/gaits.h` with the nine six-second
+gaits from December 26. The older six ten-second recordings use a different
+header. For each gait the script averages 20 randomized trials, seeds 100–119,
+then compares the mean to the video estimates. Gait 1 had inconsistent cable
+handling. The other eight each have only one recording.
+
+The previous ranges gave mean absolute errors of 6.71 cm/s and 80.5°.
+The updated ranges and adjacent-joint averaging gave 4.30 cm/s and 45.6°.
+These are calibration results on known recordings. The model still gets the
+speed ordering of gaits 5 and 7 wrong and misses the right drift at 60° lag.
+Motor offset, gain, torque and cable force are joint fits. The cable force
+has never been measured with a scale.
 
 ## Camera timing before servo tests
 

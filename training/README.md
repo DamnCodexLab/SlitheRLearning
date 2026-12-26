@@ -33,6 +33,15 @@ SAC uses batches of 2048 and one gradient update per four collected transitions
 after a warm-up of 10,000 transitions (`train_freq=4`, `gradient_steps=n_envs`),
 with a learning rate of 6e-4, twice the SB3 default.
 
+During warm-up each worker chooses every two seconds between uniform random
+actions and holding one perturbed [forward gait](envs/config.py), with equal
+probability. These five gaits moved the real snake forward. The simulator
+supplies the actual transitions and rewards, including any collisions.
+After warm-up SAC controls all four parameters without guidance.
+
+Start a fresh run after the December 26 physics change. Earlier checkpoints
+still load, but their buffers and curriculum scores describe different dynamics.
+
 ### GPU training (experimental)
 
 With CUDA-enabled PyTorch, install the optional backend in the training environment:
@@ -53,7 +62,8 @@ Keep the same count when resuming a replay buffer.
 With `--warp`, physics, episode resets, randomization, CPG, observations,
 route rewards, replay sampling and SAC run on CUDA. Evaluation uses 30
 GPU worlds without curriculum review. Video trajectories also use Warp.
-CPU work includes startup tables, logging, checkpoint I/O and video encoding.
+CPU work includes startup tables, warm-up action sampling, logging,
+checkpoint I/O and video encoding.
 The default million-transition replay uses about 1.8 GB of device memory.
 Checkpoints include a CPU-readable buffer. The action and observation formats
 are unchanged. The GPU random stream and solver produce different rollouts.
@@ -210,11 +220,11 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
   turning limits or whether the policy can finish within 60 seconds.
 - [sim/config.py](sim/config.py) sets friction, motor delay, angle error and
   wheel axle friction ranges. In stages 2–6 the hand-held cable pulls the tail
-  with 0.35–0.45 N straight back along the tail module, the same size all episode.
-  This range was fitted to two recordings, not measured with a scale. Servo joint damping models back-EMF, so a servo
-  turns at most about 600°/s (`SERVO_VELOCITY` in
-  [make_description.py](../hardware/description/make_description.py)). Stages 2–6
-  scale each servo's torque, and with it its top speed, by 0.8–1.0.
+  straight back along the tail module. Before servo gain, delay and noise,
+  each simulated target moves toward its neighbors. This approximates the
+  smaller swings observed at larger phase lags while preserving a common
+  steering offset. See [the replay comparison](../scripts/sysid/README.md)
+  for calibration limits. The nominal XML and the Arduino commands are unchanged.
 
 ## Calibrate wheel friction
 
