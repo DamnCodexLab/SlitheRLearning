@@ -1,0 +1,8 @@
+[all]
+dtparam=i2c_arm=off
+dtparam=spi=off
+enable_uart=0
+dtoverlay=vc4-kms-dpi-generic,rgb888
+dtparam=clock-frequency=37125000
+dtparam=hactive=1920,hfp=88,hsync=44,hbp=148
+dtparam=vactive=1080,vfp=4,vsync=5,vbp=36

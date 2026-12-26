@@ -1,0 +1,12 @@
+[Unit]
+Description=USB camera to Nexys DPI
+After=systemd-modules-load.service
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/local/bin/slither-dpi camera /dev/video0
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
