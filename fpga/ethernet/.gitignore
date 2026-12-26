@@ -1,0 +1,5 @@
+/sender
+/build/
+*.jou
+*.log
+.Xil/
