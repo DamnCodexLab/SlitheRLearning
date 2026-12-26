@@ -33,6 +33,11 @@ SAC uses batches of 2048 and one gradient update per four collected transitions
 after a warm-up of 10,000 transitions (`train_freq=4`, `gradient_steps=n_envs`),
 with a learning rate of 6e-4, twice the SB3 default.
 
+Use `--fine-tune models/<run>/best_model_stage_6.zip` to start a new run at
+stage 1 with a compatible model's actor, critics, target critics and entropy
+coefficient. The optimizers, replay buffer and curriculum start fresh.
+Use a trusted checkpoint with the same observation and action meanings.
+
 Every run writes `best_model.zip` and `final.zip` to its own folder
 `models/sac_<date>_<time>/`, or to the one given with `--path`. `--resume` keeps
 writing to the folder of the checkpoint. Models trained before 2026-12-15 belong

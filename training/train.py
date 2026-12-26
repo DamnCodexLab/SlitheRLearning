@@ -6,6 +6,8 @@ import numpy as np
 import torch
 from stable_baselines3 import SAC
 from stable_baselines3.common.env_util import make_vec_env
+from stable_baselines3.common.save_util import load_from_zip_file
+from stable_baselines3.common.utils import check_for_correct_spaces
 from stable_baselines3.common.vec_env import SubprocVecEnv
 
 from envs import SnakeEnv
@@ -32,7 +34,7 @@ def check_gait():
 
 
 def train(steps=4_000_000, path=None, eval_freq=5000, learning_starts=10_000,
-          n_envs=1, device='cpu', resume=None, checkpoint_freq=50000):
+          n_envs=1, device='cpu', resume=None, checkpoint_freq=50000, fine_tune=None):
     """Without a path, a new run gets its own folder and a resumed one keeps its folder."""
     # SB3 would silently train on the CPU.
     if device == 'cuda' and not torch.cuda.is_available():
@@ -62,6 +64,13 @@ def train(steps=4_000_000, path=None, eval_freq=5000, learning_starts=10_000,
                         learning_starts=learning_starts, seed=42, device=device,
                         batch_size=2048, train_freq=4, gradient_steps=n_envs,
                         learning_rate=6e-4, verbose=0)
+            if fine_tune:
+                data, params, variables = load_from_zip_file(fine_tune, device=device)
+                check_for_correct_spaces(env, data['observation_space'], data['action_space'])
+                model.policy.load_state_dict(params['policy'])
+                with torch.no_grad():
+                    model.log_ent_coef.copy_(variables['log_ent_coef'])
+                print(f'Fine-tuning {fine_tune} from stage 1 with an empty replay buffer', flush=True)
         model.learn(steps, callback=callback, reset_num_timesteps=not resume)
         callback.save('final.zip')
         if checkpoint_freq and model.num_timesteps >= callback.next_save:
@@ -76,7 +85,9 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--n-envs', type=int, default=1)
     parser.add_argument('--device', choices=['cpu', 'cuda'], default='cpu')
-    parser.add_argument('--resume', type=Path, help='Trusted SAC .zip to continue training')
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument('--fine-tune', type=Path, help='Start stage 1 with weights from a trusted SAC .zip')
+    source.add_argument('--resume', type=Path, help='Trusted SAC .zip to continue training')
     parser.add_argument('--steps', type=int, default=4_000_000, help='Additional training steps')
     parser.add_argument('--path',
                         help='Output directory (default: models/sac_<date>_<time>, or the folder of --resume)')
