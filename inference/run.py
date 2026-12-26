@@ -34,7 +34,7 @@ import numpy as np
 from .policy import ACTION_SECONDS, ARENA_SIZE, GOAL_RADIUS, CPGState, Policy
 from .vision import Vision, open_camera
 
-GOAL = (2.03, 1.10)  # m; training used 1.93-2.13 x 1.00-1.20
+GOAL = (1.98, 1.10)  # m; the goal of training
 LOST_SECONDS = 1.    # stop when the snake is hidden this long
 BORDER = 0.02        # m; stop when a joint gets this close to the edge
 HERE = Path(__file__).parent

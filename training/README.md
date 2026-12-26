@@ -99,11 +99,11 @@ Coordinates are X × Y in cm. Each observation includes all 224 values.
 
 | Stage | Task | Tail | Goal center |
 | --- | --- | --- | --- |
-| 1 | Up the right corridor | 193–213 × 5–25 | 193–213 × 100–120 |
-| 2 | Bottom-right turn | 128–148 × 5–25 | 193–213 × 100–120 |
-| 3 | Across the bottom | 0–25 × 0–25 | 193–213 × 100–120 |
-| 4 | Two turns | 5–15 × 110–140 | 193–213 × 100–120 |
-| 5 | Full course | 193–213 × 125–150 | 193–213 × 100–120 |
+| 1 | Up the right corridor | 198 × 5–25 | 198 × 110 |
+| 2 | Bottom-right turn | 128–148 × 5–25 | 198 × 110 |
+| 3 | Across the bottom | 0–25 × 0–25 | 198 × 110 |
+| 4 | Two turns | 5–15 × 110–140 | 198 × 110 |
+| 5 | Full course | 193–213 × 125–150 | 198 × 110 |
 
 Stage 6 starts above S1 and ends below it. The only route goes left across
 the top, down the left corridor, right along the bottom and up the right side.

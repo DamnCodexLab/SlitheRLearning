@@ -18,7 +18,11 @@ LINES = (  # S1 to S4: top, right, left, bottom
 )
 LINE_WIDTH = 0.02
 GOAL_RADIUS = 0.05
-GOAL_BOX = ((1.93, 1.00), (2.13, 1.20))  # goal centre, (low, high) corners
+# Middle of the right corridor, halfway between the edge of the right tape (1.83) and the
+# arena edge (2.13). The gait that crawls takes 22-25 cm of these 30 cm in the model, so
+# the snake starts on this line and the goal lies on it. A decision, not a measurement.
+CORRIDOR_X = 1.98
+GOAL_BOX = ((CORRIDOR_X, 1.10), (CORRIDOR_X, 1.10))  # goal centre, (low, high) corners; was 1.93-2.13 x 1.00-1.20
 
 # Robot footprint: a disk this large at every servo axis covers its module.
 BODY_RADIUS = 0.034
@@ -32,7 +36,7 @@ class Stage(NamedTuple):
     tail_box: tuple  # tail servo axis, (low, high) corners
 
 
-RIGHT_CORRIDOR = ((1.93, 0.05), (2.13, 0.25))
+RIGHT_CORRIDOR = ((CORRIDOR_X, 0.05), (CORRIDOR_X, 0.25))  # was 1.93-2.13 across
 STAGES = {
     1: Stage('Straight', pi / 2, RIGHT_CORRIDOR),
     2: Stage('Bottom-right turn', 0., ((1.28, 0.05), (1.48, 0.25))),
