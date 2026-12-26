@@ -26,7 +26,7 @@ LINES = np.array([
     ((0.271, 0.302), (1.811, 0.309)),
 ])
 GOAL_RADIUS = 0.05
-ACTION_SECONDS = 0.5
+ACTION_SECONDS = 2.0
 ACTION_RANGES = dict(freq=(0.5, 1.), amp=(10., 45.), phase=(15., 45.), bias=(-15., 15.))
 
 HISTORY = 10

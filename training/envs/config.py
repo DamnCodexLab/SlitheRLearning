@@ -45,7 +45,7 @@ REVIEW_RATE = 0.1  # share of training episodes that repeat an earlier stage
 
 # Episode
 EPISODE_SECONDS = 60
-ACTION_SECONDS = 0.5
+ACTION_SECONDS = 2.0   # a decision every two gait cycles at 1 Hz; was 0.5 s. A trial, not tuned
 
 # Policy actions in [-1, 1] span these ranges, in this order.
 # No faster than 1 Hz: from 1.25 Hz the wheels of the real snake slid sideways and it crawled

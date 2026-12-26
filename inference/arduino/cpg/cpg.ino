@@ -1,7 +1,7 @@
 // Moves the snake: runs the gait generator (CPG) and drives the eight servos.
 // Arduino Mega 2560, 8 MG90S, servo power from a separate 5-6 V / 3 A supply.
 //
-// Every 0.5 s inference/run.py asks for the state of the CPG and sends the gait
+// Every 2 s inference/run.py asks for the state of the CPG and sends the gait
 // the policy chose. The wave itself runs here, so a slow computer cannot make it stutter.
 //
 // Messages, 115200 baud. Each is 0xA5, a letter, its data and a checksum byte (the sum
@@ -12,7 +12,7 @@
 //   'X'                     stop: the wave fades out within a second
 //   'A' eight int16         servo angles in 0.01 deg, for the scripts in scripts/sysid/
 //
-// Safety: no 'G' for 1 s stops the snake. No 'A' for 0.25 s, or standing still, eases
+// Safety: no 'G' for 3 s stops the snake. No 'A' for 0.25 s, or standing still, eases
 // it back to straight. Angles stay within +-55 deg and change by at most 600 deg/s.
 
 #include <Servo.h>
@@ -31,7 +31,7 @@ const float MAX_RATE = 600.0f;               // deg/s, the servo's top speed
 const float HOME_RATE = 30.0f;               // deg/s, easing back to straight
 const unsigned long STEP_US = 2000;          // CPG step
 const int STEPS_PER_TICK = 10;               // a new servo angle every 20 ms, as in training
-const unsigned long GAIT_TIMEOUT_MS = 1000, ANGLE_TIMEOUT_MS = 250, FADE_MS = 1000;
+const unsigned long GAIT_TIMEOUT_MS = 3000, ANGLE_TIMEOUT_MS = 250, FADE_MS = 1000;
 
 Servo servo[CPG::N];
 CPG cpg;

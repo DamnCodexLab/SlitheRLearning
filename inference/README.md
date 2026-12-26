@@ -7,7 +7,7 @@ here; measuring and calibrating is in [scripts/](../scripts/README.md).
 camera ─→ vision.py ─→ policy.py ─→ run.py ─→ arduino/cpg ─→ servos
           where is it   which gait   the loop   the wave itself
                         ↑                       │
-                        └── state of the wave ──┘   every 0.5 s
+                        └── state of the wave ──┘   every 2 s
 ```
 
 | File | Job |

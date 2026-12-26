@@ -157,7 +157,7 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
   | 206:208 | Goal XY (scaled) |
   | 208: | Tape endpoints x1, y1, x2, y2 per line (scaled) |
 
-  History advances once per RL step (default 0.5 s). Reset fills missing
+  History advances once per RL step (2 s). Reset fills missing
   frames with the initial pose. Retrain policies after changing input size.
 
   [Tracking](sim/tracking.py) stands in for the video recognition. In
