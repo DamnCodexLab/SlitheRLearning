@@ -47,9 +47,9 @@ class SnakeEnv(gym.Env):
         self.episode_stage = self.stage
         if self.review and self.stage > 1 and rng.random() < REVIEW_RATE:
             self.episode_stage = int(rng.integers(1, self.stage))
-        # A generator of its own keeps scene sampling identical for stages 1 and 2 with the same seed.
+        # A generator of its own keeps scene sampling apart from the physics drawn for the episode.
         physics_rng = np.random.default_rng(rng.integers(2**32))
-        self.sim.reset(physics_rng, randomize=self.episode_stage >= 2)
+        self.sim.reset(physics_rng)
         self.cpg.reset()
         self._place_snake_and_goal()
         self.tracker.reset(physics_rng if self.sim.random else None)

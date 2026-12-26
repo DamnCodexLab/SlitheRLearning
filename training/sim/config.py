@@ -2,13 +2,14 @@
 
 Measurements from scripts/sysid/ that do not fit in the robot XML go here. Masses, nominal
 friction and servo strength belong in hardware/description/make_description.py.
-Stage 1 ignores this file. Each episode of stages 2-6 draws from these ranges.
+Every episode draws from these ranges. There used to be a first stage with ideal servos:
+its joints swung the full command, so what it taught did not fit the real snake.
 """
 from typing import Any
 
 import numpy as np
 
-# Switches for training trials: False leaves that effect out of stages 2-6.
+# Switches for training trials: False leaves that effect out.
 # The values below stay as they were measured.
 TETHER = True          # the cable pulls on the tail
 # The pull is fully there once the tail moves forward this fast and fades to nothing at

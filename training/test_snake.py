@@ -91,7 +91,7 @@ class TaskTests(unittest.TestCase):
             self.assertEqual(params, {name: limits[side] for name, limits in ACTION_RANGES.items()})
 
     def test_observation(self):
-        with SnakeEnv() as env:
+        with SnakeEnv(randomize=False) as env:
             obs, _ = env.reset(seed=1)
             parts = observation_parts(env.points, env.head, env.cpg, env.action, env.arena)
             self.assertEqual(obs.shape, (224,))
@@ -99,7 +99,7 @@ class TaskTests(unittest.TestCase):
                 points=(11, 8, 2), head=(2,), cpg=(8, 3), action=(4,), goal=(2,), lines=(4, 2, 2)))
             action = np.array([0.1, -0.2, 0.3, -0.4])
             obs, *_ = env.step(action)
-            # Stage 1 reports the true pose. The newest frame comes last.
+            # Without randomization the true pose is reported. The newest frame comes last.
             np.testing.assert_allclose(env.points[-1], env.sim.get_positions())
             np.testing.assert_allclose(env.points[-2], env.points[0])
             np.testing.assert_allclose(env.head, [np.cos(env.sim.get_head_yaw()), np.sin(env.sim.get_head_yaw())])
@@ -192,8 +192,8 @@ class CurriculumTests(unittest.TestCase):
             self.assertEqual(evaluation.reset()[1]['stage'], 2)
             for _ in range(10):
                 callback._advance(1.)
-            self.assertEqual(callback.stage, 6)
-            self.assertEqual(evaluation.reset()[1]['stage'], 6)
+            self.assertEqual(callback.stage, len(STAGES))
+            self.assertEqual(evaluation.reset()[1]['stage'], len(STAGES))
             self.assertEqual({train.reset(seed=i)[1]['stage'] for i in range(200)}, set(STAGES))
 
 

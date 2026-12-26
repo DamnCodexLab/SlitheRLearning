@@ -35,11 +35,10 @@ class Stage(NamedTuple):
 RIGHT_CORRIDOR = ((1.93, 0.05), (2.13, 0.25))
 STAGES = {
     1: Stage('Straight', pi / 2, RIGHT_CORRIDOR),
-    2: Stage('Straight with domain randomization', pi / 2, RIGHT_CORRIDOR),
-    3: Stage('Bottom-right turn', 0., ((1.28, 0.05), (1.48, 0.25))),
-    4: Stage('Across the bottom', 0., ((0., 0.), (0.25, 0.25))),
-    5: Stage('Two turns', -pi / 2, ((0.05, 1.10), (0.15, 1.40))),
-    6: Stage('Full course', pi, ((1.93, 1.25), (2.13, 1.50))),
+    2: Stage('Bottom-right turn', 0., ((1.28, 0.05), (1.48, 0.25))),
+    3: Stage('Across the bottom', 0., ((0., 0.), (0.25, 0.25))),
+    4: Stage('Two turns', -pi / 2, ((0.05, 1.10), (0.15, 1.40))),
+    5: Stage('Full course', pi, ((1.93, 1.25), (2.13, 1.50))),
 }
 REVIEW_RATE = 0.1  # share of training episodes that repeat an earlier stage
 

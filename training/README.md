@@ -88,12 +88,11 @@ Then change `inference/policy.py` to match until
 Stage 0 prints how fast the nominal robot crawls at 2 Hz, 45° amplitude and
 45° phase lag, the gait that moves the real robot. It does not train the policy.
 
-All six stages use the same four tape segments, with S1 extending to
+All five stages use the same four tape segments, with S1 extending to
 the right boundary at (213, 121.5) cm. They are the tape measured on the real
 floor on 2026-12-15. Each episode starts straight, facing
-up in stages 1–2, right in stages 3–4, down in stage 5 and left in stage 6.
-Stage 1 uses nominal physics. Stages 2–6 randomize friction and motor response.
-Review episodes use the physics of the sampled stage.
+up in stage 1, right in stages 2–3, down in stage 4 and left in stage 5.
+All stages randomize friction and motor response.
 Tail and goal positions are randomized within the boxes below. At reset,
 the body must clear the boundary and tape by an extra 4 cm for lateral motion.
 Coordinates are X × Y in cm. Each observation includes all 224 values.
@@ -101,11 +100,10 @@ Coordinates are X × Y in cm. Each observation includes all 224 values.
 | Stage | Task | Tail | Goal center |
 | --- | --- | --- | --- |
 | 1 | Up the right corridor | 193–213 × 5–25 | 193–213 × 100–120 |
-| 2 | Same straight with randomized physics | 193–213 × 5–25 | 193–213 × 100–120 |
-| 3 | Bottom-right turn | 128–148 × 5–25 | 193–213 × 100–120 |
-| 4 | Across the bottom | 0–25 × 0–25 | 193–213 × 100–120 |
-| 5 | Two turns | 5–15 × 110–140 | 193–213 × 100–120 |
-| 6 | Full course | 193–213 × 125–150 | 193–213 × 100–120 |
+| 2 | Bottom-right turn | 128–148 × 5–25 | 193–213 × 100–120 |
+| 3 | Across the bottom | 0–25 × 0–25 | 193–213 × 100–120 |
+| 4 | Two turns | 5–15 × 110–140 | 193–213 × 100–120 |
+| 5 | Full course | 193–213 × 125–150 | 193–213 × 100–120 |
 
 Stage 6 starts above S1 and ends below it. The only route goes left across
 the top, down the left corridor, right along the bottom and up the right side.
