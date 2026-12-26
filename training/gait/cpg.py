@@ -15,6 +15,7 @@ class CPG:
         self.defaults = dict(freq=freq, amp=amp, phase=phase, bias=bias)
         self.B = -np.diff(np.eye(robot.n_joints), axis=1)
         self.A = -MU * (self.B @ self.B.T)
+        self._steps_cache = {}
         self.reset()
 
     def reset(self):
@@ -42,16 +43,38 @@ class CPG:
         elapsed = self.robot.step(CONTROL_DT)
         self.advance(elapsed)
 
+    def _step_matrices(self, steps):
+        cached = self._steps_cache.get(steps)
+        if cached is not None:
+            return cached
+        n = self.A.shape[0]
+        eye = np.eye(n)
+        m1 = eye + DT * self.A.T
+        m_phi = eye.copy()
+        b_phi = np.zeros((n, n))
+        s1 = np.array([[1., -DT * A * A / 4], [DT, 1. - DT * A]])
+        s_osc = np.eye(2)
+        for _ in range(steps):
+            b_phi = b_phi @ m1 + DT * eye
+            m_phi = m_phi @ m1
+            s_osc = s_osc @ s1
+        cached = (m_phi, b_phi, float(s_osc[0, 0]), float(s_osc[1, 0]),
+                  float(s_osc[0, 1]), float(s_osc[1, 1]))
+        self._steps_cache[steps] = cached
+        return cached
+
     def advance(self, elapsed):
         """Integrate one wave or a batch with joints on the last axis."""
-        for _ in range(round(elapsed / DT)):
-            self.phi += DT * (self.drive + self.phi @ self.A.T)
-            acc = A * (A / 4 * (self.amp - self.r) - self.r_dot)
-            self.r += DT * self.r_dot
-            self.r_dot += DT * acc
-            acc = A * (A / 4 * (self.bias - self.offset) - self.offset_dot)
-            self.offset += DT * self.offset_dot
-            self.offset_dot += DT * acc
+        steps = round(elapsed / DT)
+        if steps <= 0:
+            return
+        m_phi, b_phi, c00, c10, c01, c11 = self._step_matrices(steps)
+        self.phi = self.phi @ m_phi + self.drive @ b_phi
+        dr = self.r - self.amp
+        self.r, self.r_dot = self.amp + c00 * dr + c10 * self.r_dot, c01 * dr + c11 * self.r_dot
+        do = self.offset - self.bias
+        self.offset, self.offset_dot = (self.bias + c00 * do + c10 * self.offset_dot,
+                                        c01 * do + c11 * self.offset_dot)
 
     def run(self, duration):
         for _ in range(round(duration / CONTROL_DT)):

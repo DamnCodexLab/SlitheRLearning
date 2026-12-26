@@ -1,3 +1,4 @@
+import math
 import time
 from pathlib import Path
 
@@ -24,8 +25,17 @@ class Simulation:
         self.act = [m.actuator(name).id for name in names]
         self.joints = [m.joint(name).id for name in names]
         self.joint_limits = np.rad2deg(m.actuator_ctrlrange[self.act])
+        self._lim_lo = self.joint_limits[:, 0]
+        self._lim_hi = self.joint_limits[:, 1]
         self.head = m.jnt_bodyid[self.joints[0]]
         self.tail = m.body('base').id  # the cable leaves from here
+        act_slice = self._as_slice(self.act)
+        joint_slice = self._as_slice(self.joints)
+        self._ctrl = self.d.ctrl[act_slice] if act_slice is not None else None
+        self._xy = self.d.xanchor[joint_slice, :2] if joint_slice is not None else None
+        self._tail_xfrc = self.d.xfrc_applied[self.tail]
+        self._tail_xmat = self.d.xmat[self.tail]
+        self._head_xmat = self.d.xmat[self.head]
         self.randomizer = Randomization(m) if randomize else None
         self.on_physics = None  # called after every physics step; returning True stops step()
         self.show = show        # open a window and run in real time
@@ -60,34 +70,75 @@ class Simulation:
         """Servo targets in degrees, head first."""
         self.target[:] = angles
 
+    @staticmethod
+    def _as_slice(ids):
+        if len(ids) > 1:
+            step = ids[1] - ids[0]
+            if step and all(b - a == step for a, b in zip(ids, ids[1:])):
+                stop = ids[-1] + step
+                return slice(ids[0], stop if stop >= 0 else None, step)
+        return None
+
     def step(self, dt):
         """Run for dt seconds, or until on_physics stops it. Returns the time passed."""
-        cmd = self.random.command(self.target) if self.random else self.target
-        cmd = np.deg2rad(np.clip(cmd, *self.joint_limits.T))
-        for i in range(round(dt / self.dt)):
-            self.d.ctrl[self.act] = self.random.delayed(cmd) if self.random else cmd
-            if self.random:
+        random = self.random
+        cmd = random.command(self.target) if random else self.target
+        cmd = np.deg2rad(np.clip(cmd, self._lim_lo, self._lim_hi))
+        m, d = self.m, self.d
+        mj_step = mujoco.mj_step
+        mj_kinematics = mujoco.mj_kinematics
+        on_physics = self.on_physics
+        ctrl = self._ctrl
+        act = self.act
+        n_ticks = round(dt / self.dt)
+        if random is None:
+            if ctrl is not None:
+                ctrl[:] = cmd
+            else:
+                d.ctrl[act] = cmd
+            for i in range(n_ticks):
+                mj_step(m, d)
+                if on_physics is not None:
+                    mj_kinematics(m, d)
+                    if on_physics():
+                        break
+        else:
+            delayed = random.delayed
+            neg_tether = -random.tether
+            tail_xfrc = self._tail_xfrc
+            tail_xmat = self._tail_xmat
+            for i in range(n_ticks):
+                if ctrl is not None:
+                    ctrl[:] = delayed(cmd)
+                else:
+                    d.ctrl[act] = delayed(cmd)
                 # The cable trails behind: it pulls straight back along the tail module,
                 # whose x axis points at the head. Elements 0 and 3 of xmat are that axis in XY.
-                self.d.xfrc_applied[self.tail, :2] = -self.random.tether * self.d.xmat[self.tail, [0, 3]]
-            mujoco.mj_step(self.m, self.d)
-            if self.on_physics:
-                mujoco.mj_kinematics(self.m, self.d)
-                if self.on_physics():
-                    break
-        mujoco.mj_forward(self.m, self.d)
+                tail_xfrc[0] = neg_tether * tail_xmat[0]
+                tail_xfrc[1] = neg_tether * tail_xmat[3]
+                mj_step(m, d)
+                if on_physics is not None:
+                    mj_kinematics(m, d)
+                    if on_physics():
+                        break
         if self.show:
+            mujoco.mj_forward(m, d)
             self.update_window()
+        elif on_physics is None:
+            mj_kinematics(m, d)
         return (i + 1) * self.dt
+
+    def positions(self):
+        """Read-only view of servo axis XY in metres, head first."""
+        return self._xy if self._xy is not None else self.d.xanchor[self.joints, :2]
 
     def get_positions(self):
         """Servo axis XY in metres, head first."""
-        return self.d.xanchor[self.joints, :2].copy()
+        return self.positions().copy()
 
     def get_head_yaw(self):
         """Direction the head module faces, in radians."""
-        x_axis = self.d.xmat[self.head].reshape(3, 3)[:, 0]
-        return float(np.arctan2(x_axis[1], x_axis[0]))
+        return math.atan2(float(self._head_xmat[3]), float(self._head_xmat[0]))
 
     def update_window(self):
         if self.viewer is None:

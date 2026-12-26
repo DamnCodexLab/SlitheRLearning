@@ -56,8 +56,8 @@ python train.py --device cuda --warp --n-envs 32
 On Slurm, submit from the repository root with
 `sbatch training/job/train.sh`. This starts 32 training worlds on one GPU.
 The first run compiles Warp kernels. To change the world count, use e.g.
-`sbatch training/job/train.sh --n-envs 128`. The four requested CPUs handle
-host tasks. These launch settings have not been benchmarked.
+`sbatch training/job/train.sh --n-envs 128`. The 32 requested CPUs run
+30-episode CPU evaluation in parallel alongside host tasks and video encoding.
 Keep the same count when resuming a replay buffer.
 
 With `--warp`, training physics, episode resets, randomization, CPG,

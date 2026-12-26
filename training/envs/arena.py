@@ -19,6 +19,14 @@ class Arena:
         self.start = self.lines[:, 0]
         self.delta = self.lines[:, 1] - self.start
         self.projection = self.delta / (self.delta ** 2).sum(axis=1, keepdims=True)
+        self._lo_x, self._lo_y = float(self.low[0]), float(self.low[1])
+        self._hi_x, self._hi_y = float(self.high[0]), float(self.high[1])
+        self._segments = tuple(
+            (float(sx), float(sy), float(dx), float(dy), float(px), float(py),
+             float(min(sx, ex)), float(max(sx, ex)), float(min(sy, ey)), float(max(sy, ey)))
+            for (sx, sy), (ex, ey), (dx, dy), (px, py)
+            in zip(self.start, self.lines[:, 1], self.delta, self.projection)
+        )
 
         self.grid_step = 0.02
         self.axes = [np.linspace(lo + self.body_radius, hi - self.body_radius,
@@ -36,8 +44,32 @@ class Arena:
         diff = offset - t[..., None] * self.delta
         return np.any((diff ** 2).sum(axis=-1) <= (radius + self.width / 2)**2, axis=1)
 
+    def _hits_segment(self, pts, p_xmin, p_xmax, p_ymin, p_ymax, radius):
+        limit = radius + self.width / 2
+        r2 = limit * limit
+        for sx, sy, dx, dy, px, py, s_xmin, s_xmax, s_ymin, s_ymax in self._segments:
+            if (p_xmax < s_xmin - limit or p_xmin > s_xmax + limit
+                    or p_ymax < s_ymin - limit or p_ymin > s_ymax + limit):
+                continue
+            for x, y in pts:
+                ox = x - sx
+                oy = y - sy
+                t = ox * px + oy * py
+                if t <= 0.:
+                    rx, ry = ox, oy
+                elif t >= 1.:
+                    rx, ry = ox - dx, oy - dy
+                else:
+                    rx, ry = ox - t * dx, oy - t * dy
+                if rx * rx + ry * ry <= r2:
+                    return True
+        return False
+
     def touches_line(self, points, radius):
-        return bool(self._line_mask(points, radius).any())
+        pts = points.tolist()
+        xs = [p[0] for p in pts]
+        ys = [p[1] for p in pts]
+        return self._hits_segment(pts, min(xs), max(xs), min(ys), max(ys), radius)
 
     def failure_masks(self, positions):
         """One boundary and tape result per physics frame and world."""
@@ -49,9 +81,23 @@ class Arena:
     def failure(self, positions, margin=0.):
         # Conservative disks cover each rib, wheel pair and coupler in each module.
         radius = self.body_radius + margin
-        if np.any((positions < self.low + radius) | (positions > self.high - radius)):
-            return 'out_of_bounds'
-        if self.touches_line(positions, radius):
+        lo_x, lo_y = self._lo_x + radius, self._lo_y + radius
+        hi_x, hi_y = self._hi_x - radius, self._hi_y - radius
+        pts = positions.tolist()
+        p_xmin = p_xmax = pts[0][0]
+        p_ymin = p_ymax = pts[0][1]
+        for x, y in pts:
+            if x < lo_x or x > hi_x or y < lo_y or y > hi_y:
+                return 'out_of_bounds'
+            if x < p_xmin:
+                p_xmin = x
+            elif x > p_xmax:
+                p_xmax = x
+            if y < p_ymin:
+                p_ymin = y
+            elif y > p_ymax:
+                p_ymax = y
+        if self._hits_segment(pts, p_xmin, p_xmax, p_ymin, p_ymax, radius):
             return 'collision'
         return None
 

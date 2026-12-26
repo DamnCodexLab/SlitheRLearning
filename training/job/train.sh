@@ -4,7 +4,7 @@
 #SBATCH --partition=GPU
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=4
+#SBATCH --cpus-per-task=32
 #SBATCH --gres=gpu:1
 #SBATCH --mem=32G
 #SBATCH --time=2-00:00:00
@@ -26,5 +26,6 @@ export OMP_NUM_THREADS=1
 export MKL_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1
 
-# Starting allocation for host I/O and video encoding. World count is independent of CPUs.
+# CPU workers handle 30-episode MuJoCo evaluation, video encoding and host I/O.
+# Training world count is independent of CPUs.
 exec python -u train.py --warp --n-envs 32 --device cuda "$@"
