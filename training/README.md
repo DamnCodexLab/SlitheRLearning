@@ -220,10 +220,9 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
   turning limits or whether the policy can finish within 60 seconds.
 - [sim/config.py](sim/config.py) sets friction, motor delay, angle error and
   wheel axle friction ranges. In stages 2–6 the hand-held cable pulls the tail
-  straight back along the tail module. Before servo gain, delay and noise,
-  each simulated target moves toward its neighbors. This approximates the
-  smaller swings observed at larger phase lags while preserving a common
-  steering offset. See [the replay comparison](../scripts/sysid/README.md)
+  straight back along the tail module. Each servo receives its own CPG target
+  with per-servo gain, offset, noise and delay. Mechanical interactions occur
+  in MuJoCo. See [the replay comparison](../scripts/sysid/README.md)
   for calibration limits. The nominal XML and the Arduino commands are unchanged.
 
 ## Calibrate wheel friction

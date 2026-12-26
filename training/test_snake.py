@@ -236,23 +236,16 @@ class EnvTests(unittest.TestCase):
             self.assertAlmostEqual(reward, step_reward(
                 info['route_distance'], 0.02, 'timeout', start - info['route_distance']))
 
-    def test_swing_attenuation(self):
+    def test_independent_servo_targets(self):
         sim = Simulation(randomize=True)
         sim.reset(np.random.default_rng(42))
         motor = sim.random
         motor.settings['motor_noise'] = 0.
-        motor.gain[:] = 1.
-        motor.offset[:] = 0.
-        np.testing.assert_allclose(motor.command(np.full(8, 5.)), 5.)
-        swings = []
-        for lag in (30, 60):
-            angles = 45 * np.cos(np.deg2rad(lag * (np.arange(8) - 3)))
-            sim.set_joints(angles)
-            sim.step(0.02)
-            np.testing.assert_array_equal(sim.target, angles)
-            swings.append(motor.command(angles)[3])
-        self.assertGreater(swings[0], swings[1])
-        self.assertGreater(swings[1], 0.)
+        angles = np.zeros(sim.n_joints)
+        angles[3] = 30.
+        expected = motor.offset.copy()
+        expected[3] += 30. * motor.gain[3]
+        np.testing.assert_allclose(motor.command(angles), expected)
 
     def test_randomization(self):
         with SnakeEnv() as env:

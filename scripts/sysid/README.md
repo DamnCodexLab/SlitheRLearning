@@ -45,12 +45,12 @@ header. For each gait the script averages 20 randomized trials, seeds 100–119,
 then compares the mean to the video estimates. Gait 1 had inconsistent cable
 handling. The other eight each have only one recording.
 
-The previous ranges gave mean absolute errors of 6.71 cm/s and 80.5°.
-The updated ranges and adjacent-joint averaging gave 4.30 cm/s and 45.6°.
-These are calibration results on known recordings. The model still gets the
-speed ordering of gaits 5 and 7 wrong and misses the right drift at 60° lag.
-Motor offset, gain, torque and cable force are joint fits. The cable force
-has never been measured with a scale.
+The original ranges at 1d2a42b gave mean absolute errors of 6.71 cm/s and
+80.5°. With independent servo targets and the revised offset, torque and
+cable ranges the errors are 4.91 cm/s and 52.48°. These are calibration
+results on known recordings. The model still underestimates gait 7 speed
+and misses the right drift at 60° lag. Several physical effects can produce
+similar motion. The fitted values do not identify their individual causes.
 
 ## Camera timing before servo tests
 
