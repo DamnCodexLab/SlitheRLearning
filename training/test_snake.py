@@ -12,7 +12,7 @@ from stable_baselines3.common.vec_env import DummyVecEnv
 
 from envs import SnakeEnv
 from envs.arena import Arena
-from envs.config import ACTION_RANGES, LINES, MAPS, REAL_MAP, STAGES, START_MARGIN
+from envs.config import ACTION_RANGES, FORWARD_GAITS, LINES, MAPS, REAL_MAP, STAGES, START_MARGIN
 from envs.policy_io import action_to_params, get_observation, observation_parts
 from envs.reward import step_reward
 from gait import CPG
@@ -301,17 +301,18 @@ class CurriculumTests(unittest.TestCase):
     def test_gait_warmup(self):
         with SnakeEnv() as env:
             model = GaitSAC('MlpPolicy', env, seed=42, buffer_size=32, device='cpu')
+            low, high = np.array(list(ACTION_RANGES.values())).T
+            gaits = 2 * (np.array(FORWARD_GAITS) - low) / (high - low) - 1
             # Simulate four vector steps with 16 parallel workers.
-            samples = []
             for step in range(4):
                 model.num_timesteps = step * 16
                 actions, stored = model._sample_action(64, n_envs=16)
                 np.testing.assert_array_equal(actions, stored)
                 self.assertTrue(all(env.action_space.contains(a) for a in actions))
-                samples.append(actions)
-            held = np.all(np.array(samples) == samples[0], axis=(0, 2))
-            self.assertTrue(held.any() and not held.all())
-            self.assertTrue(np.all(np.abs(samples[0][held, 2]) < 0.5))
+                # Some workers try a gait known from the floor, a little off it; the rest explore.
+                self.assertTrue(model.guided.any() and not model.guided.all())
+                off = np.abs(actions[:, None] - gaits).max(axis=2).min(axis=1)
+                self.assertTrue(np.all(off[model.guided] < 0.5))
 
     def test_promotion(self):
         with SnakeEnv(review=True) as train, SnakeEnv() as evaluation, redirect_stdout(StringIO()):
