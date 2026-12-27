@@ -135,36 +135,38 @@ Then change `inference/policy.py` to match until
 Stage 0 prints how fast the nominal robot crawls at 2 Hz, 45° amplitude and
 45° phase lag, the gait that moves the real robot. It does not train the policy.
 
-All five stages use the same four tape segments, with S1 extending to
-the right boundary at (213, 121.5) cm. They are the tape measured on the real
-floor on 2026-12-15. Each episode starts straight, facing
-up in stage 1, right in stages 2–3, down in stage 4 and left in stage 5.
-All stages randomize friction and motor response.
-The tail position is randomized within the boxes below. The route is four waypoints set by
-hand in [envs/config.py](envs/config.py): the middle of the corridor at the top-left (13 × 136),
-bottom-left (13 × 15) and bottom-right (198 × 15) corners, then the goal (198 × 110). The policy
-is shown one at a time as its goal; when the head comes within 10 cm, the next one takes its
-place. A stage starts with the first waypoint still ahead of it. At reset,
-the body must clear the boundary and tape by an extra 4 cm for lateral motion.
-Coordinates are X × Y in cm. Each observation includes all 224 values.
+Stage 1 has no tape: the snake starts anywhere on the open floor, at least 35 cm from the
+border and facing anywhere, and the goal lies 40-120 cm from its head, within 120° of
+straight ahead. From stage 2 on the snake lies straight on the route of a map, its head a
+set distance before the goal. Every other episode runs the course of the real floor (four
+tape segments measured on 2026-12-15) as it lies there. The rest draw one of three maps
+from [envs/config.py](envs/config.py), flip it, run its route forward or backward and end
+it up to 30 cm short, so that turns go both ways and the goal moves. A route is waypoints
+set by hand: the middle of each corridor at its corner, then the goal. When the head comes
+within 10 cm of the one ahead, the next takes its place. At reset the body must clear the
+border and tape by an extra 4 cm. All stages randomize friction and motor response.
 
-| Stage | Task | Tail | First waypoint |
+| Stage | Task | Route from head to goal | Time limit |
 | --- | --- | --- | --- |
-| 1 | Up the right corridor | 198 × 5–25 | 198 × 110 |
-| 2 | Bottom-right turn | 128–148 × 5–25 | 198 × 15 |
-| 3 | Across the bottom | 0–25 × 0–25 | 198 × 15 |
-| 4 | Two turns | 5–15 × 110–140 | 13 × 15 |
-| 5 | Full course | 193–213 × 125–150 | 13 × 136 |
+| 1 | Open floor | 40–120 cm, no tape | 120 s |
+| 2 | Straight | 50–85 cm | 50 s |
+| 3 | One turn | 105–132 cm | 98 s |
+| 4 | Long way to one turn | 160–255 cm | 118 s |
+| 5 | Two turns | 290–363 cm | 118 s |
+| 6 | Full course | from the start of the route | 174 s |
 
-Stage 6 starts above S1 and ends below it. The only route goes left across
-the top, down the left corridor, right along the bottom and up the right side.
+The time limits are twice the median time successful episodes took on the real course
+plus 15 s. Maps other than the real course exist in simulation only.
 
 All stages share one SAC model
 and replay buffer. From stage 2, 10% of training resets sample an earlier
 stage uniformly. Evaluation and video always use the current stage.
 
-Two consecutive evaluations with at least 24 successes out of 30 advance
-the task on the next reset. The default is 4,000,000 steps (800 epochs). It may end before stage 6; continue with `--resume`.
+Promotion: when an evaluation scores the best mean reward of the stage's last ten epochs
+and at least 24 goals out of 30, the policy runs 30 fresh episodes and advances only if it
+reaches the goal in all of them. Two evaluations of 80 % in a row used to be enough, and
+promoted policies that then reached 61 %.
+The default is 4,000,000 steps (800 epochs). It may end before stage 6; continue with `--resume`.
 The best mean reward resets on promotion. The first evaluation of the new
 stage updates `best_model.zip`. Each earlier stage keeps its own checkpoint.
 `eval.py` reads the stage from
@@ -190,36 +192,34 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
 
 ## Change the task
 
-- [Observation](envs/policy_io.py) is a flat float32 vector of 224 values. It holds
-  only what the real robot has: the video recognition's eight servo axis
-  points and head direction, and the controller's own CPG state and last action.
-  Every group is scaled to about [−1, 1]: positions by `scale_position`
-  (arena centre at 0, half the longer side as 1), phase by π, amplitude by
-  45° and amplitude rate by 50°/s.
+- [Observation](envs/policy_io.py) is a flat float32 vector of 166 values. It holds
+  only what the real robot has, the video recognition's eight servo axis points, the
+  controller's own CPG and the map, and tells all of it from the snake's own place and
+  heading. Nothing is in arena coordinates, so one policy serves every map.
 
   | Slice | Values |
   | --- | --- |
-  | 0:176 | Eleven recognized frames from t−10 through t, each with eight servo axis XY points head first (scaled) |
-  | 176:178 | Direction the head module faces at t, as a unit vector |
-  | 178:202 | Eight rows of CPG phase wrapped to [−π, π) / π, amplitude / 45°, amplitude rate / (50°/s) |
-  | 202:206 | Previous action, zero after reset |
-  | 206:208 | Goal XY (scaled) |
-  | 208: | Tape endpoints x1, y1, x2, y2 per line (scaled) |
+  | 0:60 | The heading at the last 30 samples, 0.1 s apart, against the heading now: cos, sin |
+  | 60:150 | Per sample: metres from the snake's centre to the nearest tape or border / 0.3, and the unit vector towards it as the snake saw it then |
+  | 150:162 | The last three actions, the newest still running; zero after reset |
+  | 162:166 | The waypoint ahead and the one after it, in metres ahead and to the left; twice the goal at the end |
 
-  History advances once per RL step (2 s). Reset fills missing
-  frames with the initial pose. Retrain policies after changing input size.
+  The heading: the commanded joint angles give the body's shape, which is turned until it
+  lies on the eight points. That direction swings with every gait cycle, so the last 2 s
+  of it are split into a steady part and a part that follows the CPG phase; the steady
+  part is the heading. In the model it is 1.4° (rms) off while a gait is held, where the
+  body's own direction is 9° off. Reset fills the samples with the first one. Retrain
+  policies after changing the observation.
 
-  [Tracking](sim/tracking.py) stands in for the video recognition. In
-  stages 2–6 frames arrive 50–250 ms late, points carry 5 mm noise, the head
-  direction 3° noise, and 5% of frames repeat the last report. These values
-  are assumptions until the recognition is measured. Rewards and failures use
-  the true body.
+  [Tracking](sim/tracking.py) stands in for the video recognition. Points carry 5 mm
+  noise and 5% of samples repeat the last report; the delay of the pictures is switched
+  off (`CAMERA_DELAY`). The noise is assumed. Rewards and failures use the true body.
 - [Reward](envs/reward.py) is one field over the arena: the shortest route around the tape, on a 2 cm grid with diagonal steps, from
   the centre of the snake (the mean of its eight servo axes) to the waypoint ahead, plus the
   straight legs between the waypoints after it. The step
   reward is `10 * (route_distance_before - route_distance_after) - 0.50 * elapsed_seconds`:
-  getting closer pays the same amount anywhere on the route, and every second costs,
-  30 over the 60 seconds. Without the time cost the policy wriggled in place. Success
+  getting closer pays the same amount anywhere on the route, and every second costs.
+  Without the time cost the policy wriggled in place. Success
   adds 100, collision or leaving the arena costs 50, a timeout adds nothing. Physical arrival
   still uses the straight-line distance from the head to the goal center.
 - [envs/config.py](envs/config.py) sets the action ranges and episode limits.
@@ -228,7 +228,7 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
   left origin. A four-neighbour grid (spacing up to 2 cm) checks head-to-goal
   connectivity with a 3.4 cm body radius and 2 cm extra tape clearance.
   This conservative check may reject narrow passages. It does not verify
-  turning limits or whether the policy can finish within 60 seconds.
+  turning limits or whether the policy can finish within the time limit.
 - [sim/config.py](sim/config.py) sets friction, motor delay, angle error and
   wheel axle friction ranges. In stages 2–6 the hand-held cable pulls the tail
   with 0.35–0.45 N straight back along the tail module, but only while the tail moves forward: the cable resists, it never drags the snake backward.

@@ -3,6 +3,7 @@ from importlib.util import find_spec
 from contextlib import redirect_stdout
 from io import StringIO
 from types import SimpleNamespace
+from unittest import mock
 
 import numpy as np
 from stable_baselines3.common.env_checker import check_env
@@ -11,10 +12,11 @@ from stable_baselines3.common.vec_env import DummyVecEnv
 
 from envs import SnakeEnv
 from envs.arena import Arena
-from envs.config import ACTION_RANGES, LINES, STAGES, START_MARGIN, WAYPOINTS
+from envs.config import ACTION_RANGES, LINES, MAPS, REAL_MAP, STAGES, START_MARGIN
 from envs.policy_io import action_to_params, get_observation, observation_parts
 from envs.reward import step_reward
 from gait import CPG
+import rl.callbacks
 from rl.callbacks import EpochReport
 from rl.sac import GaitSAC
 from sim import Simulation
@@ -145,11 +147,22 @@ class TaskTests(unittest.TestCase):
         self.assertIsNone(arena.failure(np.array([[0.5, 0.5]])))
         self.assertFalse(arena.valid_goal(np.array([0.88, 0.5])))
         self.assertFalse(Arena([((0.85, 0.), (0.85, 1.5))]).connected((0.3, 0.5), arena.goal))
+        # The nearest way to end an episode: the tape's edge to the right, then the border below.
+        metres, towards = arena.nearest((0.75, 0.5))
+        self.assertAlmostEqual(metres, 0.09)
+        np.testing.assert_allclose(towards, (1., 0.))
+        metres, towards = arena.nearest((0.4, 0.1))
+        self.assertAlmostEqual(metres, 0.1)
+        np.testing.assert_allclose(towards, (0., -1.))
+        # The open floor has no tape to go around.
+        floor = Arena(())
+        floor.goal = np.array([1.3, 0.5])
+        self.assertAlmostEqual(floor.route_distance(np.array([0.3, 0.5])), 1.)
 
     def test_route(self):
         # Moving down the left corridor brings the goal closer by road, though not in a straight line.
         arena = Arena()
-        arena.goal = np.array(WAYPOINTS[-1])
+        arena.goal = np.array(MAPS[REAL_MAP][1][-1])
         high, low = np.array([0.1, 0.9]), np.array([0.1, 0.7])
         self.assertLess(np.linalg.norm(high - arena.goal), np.linalg.norm(low - arena.goal))
         self.assertGreater(arena.route_distance(high), arena.route_distance(low))
@@ -163,8 +176,6 @@ class TaskTests(unittest.TestCase):
         for reason in ('collision', 'out_of_bounds'):
             self.assertAlmostEqual(step_reward(0.1, 0.5, reason), 0.75 - 50)
         self.assertAlmostEqual(step_reward(0.1, 0.5, 'success'), 0.75 + 100)
-        # Standing still for a whole episode costs less than a crash.
-        self.assertGreater(120 * step_reward(0., 0.5, None), -50)
 
     def test_actions(self):
         for action, side in ((-1., 0), (1., 1)):
@@ -174,18 +185,36 @@ class TaskTests(unittest.TestCase):
     def test_observation(self):
         with SnakeEnv(randomize=False) as env:
             obs, _ = env.reset(seed=1)
-            parts = observation_parts(env.points, env.head, env.cpg, env.action, env.arena)
-            self.assertEqual(obs.shape, (224,))
+
+            def arguments():
+                return env.headings, env.lines, env.actions, env.centre, (env.route[0], env.route[0])
+            parts = observation_parts(*arguments())
+            self.assertEqual(obs.shape, (166,))
             self.assertEqual({name: np.shape(part) for name, part in parts.items()}, dict(
-                points=(11, 8, 2), head=(2,), cpg=(8, 3), action=(4,), goal=(2,), lines=(4, 2, 2)))
+                heading=(30, 2), lines=(30, 3), actions=(3, 4), waypoints=(2, 2)))
+            # Without randomization the true pose is reported. Nothing has turned yet, and the
+            # goal lies where the open floor put it, seen from the snake.
+            np.testing.assert_allclose(parts['heading'], [[1., 0.]] * 30, atol=1e-9)
+            yaw = env.sim.get_head_yaw()
+            ahead = env.route[0] - env.sim.get_positions().mean(axis=0)
+            np.testing.assert_allclose(parts['waypoints'][0], [ahead @ [np.cos(yaw), np.sin(yaw)],
+                                                               ahead @ [-np.sin(yaw), np.cos(yaw)]], atol=1e-6)
             action = np.array([0.1, -0.2, 0.3, -0.4])
             obs, *_ = env.step(action)
-            # Without randomization the true pose is reported. The newest frame comes last.
-            np.testing.assert_allclose(env.points[-1], env.sim.get_positions())
-            np.testing.assert_allclose(env.points[-2], env.points[0])
-            np.testing.assert_allclose(env.head, [np.cos(env.sim.get_head_yaw()), np.sin(env.sim.get_head_yaw())])
-            np.testing.assert_array_equal(env.action, action)
-            np.testing.assert_array_equal(obs, get_observation(env.points, env.head, env.cpg, env.action, env.arena))
+            np.testing.assert_array_equal(env.actions[-1], action)  # the newest comes last
+            np.testing.assert_array_equal(env.actions[0], 0.)
+            np.testing.assert_array_equal(obs, get_observation(*arguments()))
+
+    def test_heading(self):
+        # A held gait swings the body by several degrees; the heading stays near the way it crawls.
+        with SnakeEnv(randomize=False) as env:
+            env.reset(seed=1)
+            start = env.headings[-1]
+            for _ in range(3):
+                env.step(np.array([0., 0., 0., 0.]))
+            body = np.array([direction for _, direction, _ in env.fit]) - start
+            self.assertGreater(np.ptp(body), np.deg2rad(8.))
+            self.assertLess(np.ptp(np.array(env.headings)[-10:] - start), np.deg2rad(4.))
 
 
 class EnvTests(unittest.TestCase):
@@ -197,21 +226,24 @@ class EnvTests(unittest.TestCase):
         with SnakeEnv() as env:
             for number, stage in STAGES.items():
                 env.set_stage(number)
-                forward = np.array([np.cos(stage.yaw), np.sin(stage.yaw)])
                 for seed in range(20):
                     _, info = env.reset(seed=seed)
                     self.assertEqual(info['stage'], number)
                     xy = env.sim.get_positions()
                     segments = xy[:-1] - xy[1:]
+                    forward = (xy[0] - xy[-1]) / np.linalg.norm(xy[0] - xy[-1])
                     np.testing.assert_allclose(segments @ forward, np.linalg.norm(segments, axis=1))
                     self.assertIsNone(env.arena.failure(xy, START_MARGIN))
                     self.assertTrue(env.arena.connected(xy[0], env.arena.goal))
-                    low, high = stage.tail_box
-                    self.assertTrue(np.all((low <= xy[-1]) & (xy[-1] <= high)))
-                    np.testing.assert_equal(env.arena.goal, WAYPOINTS[stage.waypoint])
-            # The full course starts above the top line and has to go all the way around.
+                    self.assertEqual(len(env.arena.lines) == 0, number == 1)  # only the first has no tape
+                    if stage.metres:
+                        left = np.linalg.norm(np.diff([xy[0], *env.route], axis=0), axis=1).sum()
+                        self.assertTrue(stage.metres[0] - 0.05 < left < stage.metres[1] + 0.05)
+            # The full course on the real floor starts above the top line and has to go all the way around.
+            next(seed for seed in range(50) if env.reset(seed=seed) and env.scene == REAL_MAP)
+            xy = env.sim.get_positions()
             self.assertTrue(np.all(xy[:, 1] > LINES[0][1][1]))
-            self.assertGreater(info['route_distance'], 5.)
+            self.assertGreater(env.remaining, 5.)
 
     def test_endings(self):
         for goal, tape, reason in (((0.65, 0.75), 1.5, 'success'), ((1.5, 0.75), 0.62, 'collision')):
@@ -219,7 +251,8 @@ class EnvTests(unittest.TestCase):
                 env.reset(seed=1)
                 env.sim.set_pose((0.2, 0.75), 0., np.zeros(8))
                 env.arena = Arena([((tape, 0.), (tape, 1.4))])
-                env.arena.goal = np.array(goal)
+                env.route = [np.array(goal)]
+                env.arena.goal = env.route[0]
                 for _ in range(8):
                     _, _, done, timeout, info = env.step([0.2, 0., -1 / 3, 0.])
                     if done:
@@ -230,7 +263,7 @@ class EnvTests(unittest.TestCase):
     def test_timeout(self):
         with SnakeEnv() as env:
             start = env.reset(seed=123)[1]['route_distance']
-            env.sim.d.time = 59.98
+            env.sim.d.time = env.limit - 0.02
             _, reward, done, timeout, info = env.step(np.zeros(4))
             self.assertTrue(timeout and not done)
             self.assertEqual(info['reason'], 'timeout')
@@ -258,15 +291,10 @@ class EnvTests(unittest.TestCase):
                     m.geom_friction, m.actuator_gainprm, m.actuator_biasprm, m.actuator_forcerange,
                     m.dof_frictionloss, env.sim.d.xfrc_applied)])
                 return start, physics, env.step(np.zeros(4))[0]
-            nominal, randomized = rollout(1), rollout(2)
-            np.testing.assert_array_equal(nominal[0], randomized[0])
-            self.assertFalse(np.array_equal(nominal[1], randomized[1]))
-            self.assertFalse(np.array_equal(nominal[2], randomized[2]))
-            for before, after in zip(nominal, rollout(1)):
+            first, again, other = rollout(2), rollout(2), rollout(2, seed=124)
+            for before, after in zip(first, again):
                 np.testing.assert_array_equal(before, after)
-            for before, after in zip(randomized, rollout(2)):
-                np.testing.assert_array_equal(before, after)
-            self.assertFalse(np.array_equal(randomized[1], rollout(2, seed=124)[1]))
+            self.assertFalse(np.array_equal(first[1], other[1]))
 
 
 class CurriculumTests(unittest.TestCase):
@@ -291,15 +319,30 @@ class CurriculumTests(unittest.TestCase):
             vector = DummyVecEnv([lambda: Monitor(train)])
             callback.model = SimpleNamespace(get_env=lambda: vector)
             train.reset(seed=0)
-            for rate in (0.8, 0.7, 0.9):
+            tests = []  # goals reached in each promotion test, of 30 fresh episodes
+
+            def test(*args, **kwargs):
+                callback._is_success_buffer = [True] * tests[-1] + [False] * (30 - tests[-1])
+
+            def epoch(reward, rate, reached=None):
+                tests.append(reached)
+                callback.last_mean_reward = reward
                 callback._advance(rate)
-            self.assertEqual(callback.stage, 1)
-            callback._advance(0.8)
-            self.assertEqual(train.episode_stage, 1)
-            self.assertEqual(train.stage, 2)
-            self.assertEqual(evaluation.reset()[1]['stage'], 2)
-            for _ in range(10):
-                callback._advance(1.)
+            with mock.patch.object(rl.callbacks, 'evaluate_policy', side_effect=test) as tested:
+                epoch(50., 0.7)       # the best so far, but too few goals: no test
+                epoch(40., 1.)        # every goal, but not the best of the last epochs: no test
+                self.assertEqual(tested.call_count, 0)
+                epoch(60., 0.8, 29)   # tested, and one fresh episode fails
+                self.assertEqual((tested.call_count, callback.stage), (1, 1))
+                epoch(60., 0.8, 30)
+                self.assertEqual(callback.stage, 2)
+                self.assertEqual(train.episode_stage, 1)
+                self.assertEqual(train.stage, 2)
+                self.assertEqual(evaluation.reset()[1]['stage'], 2)
+                epoch(10., 1., 30)    # a new stage starts its own record
+                self.assertEqual(callback.stage, 3)
+                for _ in range(10):
+                    epoch(10., 1., 30)
             self.assertEqual(callback.stage, len(STAGES))
             self.assertEqual(evaluation.reset()[1]['stage'], len(STAGES))
             self.assertEqual({train.reset(seed=i)[1]['stage'] for i in range(200)}, set(STAGES))

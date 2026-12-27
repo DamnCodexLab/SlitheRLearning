@@ -7,9 +7,11 @@ import numpy as np
 from gait import CONTROL_DT, CPG
 from sim import Simulation, Tracker
 from .arena import Arena
-from .config import (ACTION_RANGES, ACTION_SECONDS, CENTRE_ONLY, EPISODE_SECONDS, REVIEW_RATE, STAGES,
-                     START_MARGIN, WAYPOINT_RADIUS, WAYPOINTS)
-from .policy_io import HISTORY, action_to_params, get_observation
+from .config import (ACTION_RANGES, ACTION_SECONDS, ARENA_SIZE, CENTRE_ONLY, GOAL_SLIDE, MAPS, OPEN_FLOOR,
+                     REAL_MAP, REAL_RATE, REVIEW_RATE, STAGES, START_MARGIN, START_SIDE, START_TAIL,
+                     START_YAW, WAYPOINT_RADIUS)
+from .policy_io import (ACTIONS, SAMPLE_SECONDS, SAMPLES, WINDOW, action_to_params, body_direction,
+                        get_observation, heading, turned)
 from .reward import step_reward
 
 
@@ -21,19 +23,23 @@ class SnakeEnv(gym.Env):
         self.render_mode = render_mode
         self.review = review
         self.set_stage(stage)
-        self.arena = Arena()
+        self.arenas = {}
+        self.arena = self._arena(None)
         self.sim = Simulation(randomize=randomize, show=render_mode == 'human')
-        self.sim.map = self.arena
         self.sim.on_physics = self._after_physics
         self.on_running = None  # called after each physics step of a running episode
         self.cpg = CPG(self.sim)
         self.tracker = Tracker(self.sim, CONTROL_DT)
+        xy = self.sim.get_positions()
+        self.length = float(np.linalg.norm(xy[0] - xy[-1]))  # tail axis to head axis, straight
 
-        # What the policy knows besides the CPG and the map.
-        self.points = np.zeros((HISTORY + 1, self.sim.n_joints, 2))
-        self.head = np.zeros(2)
-        self.action = np.zeros(len(ACTION_RANGES))
-        self.action_space = gym.spaces.Box(-1., 1., self.action.shape, np.float32)
+        # What the policy knows, see policy_io.observation_parts.
+        self.headings = np.zeros(SAMPLES)
+        self.lines = np.zeros((SAMPLES, 3))
+        self.actions = np.zeros((ACTIONS, len(ACTION_RANGES)))
+        self.centre = np.zeros(2)
+        self.route = [np.zeros(2)]
+        self.action_space = gym.spaces.Box(-1., 1., self.actions[0].shape, np.float32)
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, self._get_obs().shape, np.float32)
 
     def set_stage(self, stage):
@@ -48,53 +54,133 @@ class SnakeEnv(gym.Env):
         self.episode_stage = self.stage
         if self.review and self.stage > 1 and rng.random() < REVIEW_RATE:
             self.episode_stage = int(rng.integers(1, self.stage))
+        self.limit = STAGES[self.episode_stage].seconds
         # A generator of its own keeps scene sampling apart from the physics drawn for the episode.
         physics_rng = np.random.default_rng(rng.integers(2**32))
         self.sim.reset(physics_rng)
         self.cpg.reset()
         self._place_snake_and_goal()
+        self.sim.map = self.arena
         self.tracker.reset(physics_rng if self.sim.random else None)
-        points, self.head = self.tracker.observe()
-        self.points = deque([points] * (HISTORY + 1), maxlen=HISTORY + 1)
-        self.action = np.zeros(len(ACTION_RANGES))
+        self.actions = deque(np.zeros((ACTIONS, len(ACTION_RANGES))), maxlen=ACTIONS)
+        self.fit = deque(maxlen=round(WINDOW / SAMPLE_SECONDS))
+        self.headings = deque(maxlen=SAMPLES)
+        self.lines = deque(maxlen=SAMPLES)
+        self._sample()
+        self.headings.extend([self.headings[0]] * (SAMPLES - 1))
+        self.lines.extend([self.lines[0]] * (SAMPLES - 1))
         self.remaining = self._remaining()
         return self._get_obs(), self._info()
 
+    def _arena(self, name, flip_x=False, flip_y=False):
+        """The tape of a map, mirrored if asked; no name is the open floor. Kept, as each builds its routes once."""
+        key = name, flip_x, flip_y
+        if key not in self.arenas:
+            self.arenas[key] = Arena(self._flip(MAPS[name][0], flip_x, flip_y) if name else ())
+        return self.arenas[key]
+
+    @staticmethod
+    def _flip(points, flip_x, flip_y):
+        points = np.array(points, float)
+        if flip_x:
+            points[..., 0] = ARENA_SIZE[0] - points[..., 0]
+        if flip_y:
+            points[..., 1] = ARENA_SIZE[1] - points[..., 1]
+        return points
+
+    def _open_floor(self, rng):
+        """Tail, yaw and route on the floor without tape."""
+        self.scene = 'open floor'
+        self.arena = self._arena(None)
+        low, high = self.arena.low, self.arena.high
+        yaw = rng.uniform(-np.pi, np.pi)
+        ahead = np.array([np.cos(yaw), np.sin(yaw)])
+        centre = rng.uniform(low + OPEN_FLOOR['border'], high - OPEN_FLOOR['border'])
+        towards = yaw + np.deg2rad(rng.uniform(-1., 1.) * OPEN_FLOOR['goal_angle'])
+        goal = (centre + self.length / 2 * ahead
+                + rng.uniform(*OPEN_FLOOR['goal']) * np.array([np.cos(towards), np.sin(towards)]))
+        if np.any(goal < low + OPEN_FLOOR['goal_border']) or np.any(goal > high - OPEN_FLOOR['goal_border']):
+            return None
+        return centre - self.length / 2 * ahead, yaw, [goal]
+
+    def _on_route(self, rng, metres):
+        """Tail, yaw and route on a map: the head lies `metres` before the goal, or without it at the start."""
+        if rng.random() < REAL_RATE:
+            name, flip_x, flip_y, backward, slide = REAL_MAP, False, False, False, 0.
+        else:
+            name = str(rng.choice(list(MAPS)))
+            flip_x, flip_y, backward = (bool(flag) for flag in rng.random(3) < 0.5)
+            slide = rng.uniform(0., GOAL_SLIDE)
+        self.scene = name + ' flipped' * (flip_x or flip_y) + ' backward' * backward
+        self.arena = self._arena(name, flip_x, flip_y)
+        points = self._flip(MAPS[name][1], flip_x, flip_y)[::-1 if backward else 1].copy()
+        last = points[-1] - points[-2]
+        points[-1] -= slide * last / np.linalg.norm(last)
+        legs = np.linalg.norm(np.diff(points, axis=0), axis=1)
+        along = np.append(0., np.cumsum(legs))  # metres from the route's start to each of its points
+        if metres is None:
+            head = rng.uniform(0., START_TAIL) + self.length
+        else:
+            head = along[-1] - rng.uniform(*metres)
+            if head < 0.:
+                return None  # this route is shorter
+        leg = min(int(np.searchsorted(along, head, side='right')) - 1, len(legs) - 1)
+        ahead = (points[leg + 1] - points[leg]) / legs[leg]
+        yaw = math.atan2(ahead[1], ahead[0]) + np.deg2rad(rng.uniform(-START_YAW, START_YAW))
+        at = (points[leg] + (head - along[leg]) * ahead
+              + rng.uniform(-START_SIDE, START_SIDE) * np.array([-ahead[1], ahead[0]]))
+        return at - self.length * np.array([np.cos(yaw), np.sin(yaw)]), yaw, list(points[leg + 1:])
+
     def _place_snake_and_goal(self):
-        """Start straight inside the stage's box, clear of the tape, with the first waypoint reachable."""
-        stage, arena = STAGES[self.episode_stage], self.arena
+        """Start straight, clear of the tape, with the first waypoint reachable."""
+        stage, rng = STAGES[self.episode_stage], self.np_random
         for _ in range(1000):
-            tail = self.np_random.uniform(*stage.tail_box)
-            self.sim.set_pose(tail, stage.yaw, np.zeros(self.sim.n_joints))
-            xy = self.sim.get_positions()
-            if arena.failure(xy, START_MARGIN):
+            start = self._open_floor(rng) if self.episode_stage == 1 else self._on_route(rng, stage.metres)
+            if start is None:
                 continue
-            self.route = [np.array(point) for point in WAYPOINTS[stage.waypoint:]]  # still ahead
+            tail, yaw, self.route = start
+            arena = self.arena
+            self.sim.set_pose(tail, yaw, np.zeros(self.sim.n_joints))
+            xy = self.sim.get_positions()
             arena.goal = self.route[0]
-            if arena.valid_goal(arena.goal) and not self._check_end() and arena.connected(xy[0], arena.goal):
+            if (not arena.failure(xy, START_MARGIN) and arena.valid_goal(self.route[-1])
+                    and not self._check_end() and arena.connected(xy[0], arena.goal)):
                 return
         raise ValueError(f'No valid start and goal for stage {self.episode_stage}; check envs/config.py')
 
     def step(self, action):
         start = self.sim.time
-        self.action = np.clip(action, -1., 1.)
+        self.actions.append(np.clip(action, -1., 1.))
         self.cpg.set_params(**action_to_params(action))
-        for _ in range(round(ACTION_SECONDS / CONTROL_DT)):
+        every = round(SAMPLE_SECONDS / CONTROL_DT)
+        for i in range(round(ACTION_SECONDS / CONTROL_DT)):
             self.cpg.step()
             self.tracker.record()
-            if self.reason or self.sim.time >= EPISODE_SECONDS - 1e-9:
+            if (i + 1) % every == 0:
+                self._sample()
+            if self.reason or self.sim.time >= self.limit - 1e-9:
                 break
         # The policy sees tracked points; reward and failure use the true body. The reward
         # looks at its centre, which does not swing with the gait as the head does.
-        points, self.head = self.tracker.observe()
-        self.points.append(points)
         previous, self.remaining = self.remaining, self._remaining()
         terminated = self.reason is not None
-        truncated = not terminated and self.sim.time >= EPISODE_SECONDS - 1e-9
+        truncated = not terminated and self.sim.time >= self.limit - 1e-9
         if truncated:
             self.reason = 'timeout'
         reward = step_reward(previous - self.remaining, self.sim.time - start, self.reason)
         return self._get_obs(), reward, terminated, truncated, self._info()
+
+    def _sample(self):
+        """What the camera and the CPG say now, added to what the policy sees."""
+        points, _ = self.tracker.observe()
+        direction = body_direction(points, self.cpg.get_angles())
+        if self.fit:  # on from the last sample, not jumping by a whole turn
+            direction += 2 * np.pi * round((self.fit[-1][1] - direction) / (2 * np.pi))
+        self.fit.append((self.sim.time, direction, self.cpg.phi[0]))
+        self.centre = points.mean(axis=0)
+        self.headings.append(heading(self.fit))
+        metres, towards = self.arena.nearest(self.centre)
+        self.lines.append((metres, *turned(towards, self.headings[-1])))
 
     def _remaining(self):
         """Metres left: around the tape from the snake's centre to the waypoint ahead, then along the rest."""
@@ -123,7 +209,8 @@ class SnakeEnv(gym.Env):
         return self.reason is not None
 
     def _get_obs(self):
-        return get_observation(self.points, self.head, self.cpg, self.action, self.arena)
+        return get_observation(self.headings, self.lines, self.actions, self.centre,
+                               (self.route[0], self.route[min(1, len(self.route) - 1)]))
 
     def _info(self):
         return dict(distance=self.distance, route_distance=self.remaining, time=self.sim.time,

@@ -1,3 +1,4 @@
+from collections import deque
 from math import ceil
 from pathlib import Path
 from shutil import copyfile
@@ -5,6 +6,7 @@ from time import perf_counter
 
 import numpy as np
 from stable_baselines3.common.callbacks import EvalCallback
+from stable_baselines3.common.evaluation import evaluate_policy
 
 from envs.config import STAGES
 from .checkpoint import save_checkpoint
@@ -14,13 +16,19 @@ from .trajectory import record_epoch
 class EpochReport(EvalCallback):
     """Evaluate, save, record a video, report and promote to the next stage."""
     stage = 1
-    streak = 0
+    # A success rate of 80 % in two evaluations in a row promoted policies that then reached
+    # the goal in 61 % of 120 episodes: with 30 episodes an evaluation and hundreds of epochs,
+    # luck gets there. Now an epoch must first score the best reward of the last RECENT epochs
+    # of its stage and at least 80 % (below that a clean sheet is out of reach), and then
+    # reach the goal in every one of as many fresh episodes again. Decisions, not tuned.
+    RECENT = 10
 
     def __init__(self, evaluation, eval_steps=5000, checkpoint_freq=50000, **kwargs):
         # We gate by total transitions, so SB3 evaluates on every forwarded call.
         super().__init__(evaluation, eval_freq=1, **kwargs)
         self.eval_steps = eval_steps
         self.checkpoint_freq = checkpoint_freq
+        self.recent = deque(maxlen=self.RECENT)  # mean rewards of this stage's last epochs
 
     def save(self, name):
         save_checkpoint(self.model, Path(self.best_model_save_path) / name)
@@ -28,7 +36,6 @@ class EpochReport(EvalCallback):
     def restore(self, model, env):
         """Continue the curriculum and the evaluation history of a loaded model."""
         self.stage = getattr(model, 'curriculum_stage', 1)
-        self.streak = getattr(model, 'curriculum_streak', 0)
         self.best_mean_reward = getattr(model, 'stage_best_reward', -np.inf)
         history = Path(self.best_model_save_path) / 'evaluations.npz'
         if history.exists():
@@ -50,17 +57,24 @@ class EpochReport(EvalCallback):
 
     def sync_progress(self):
         self.model.curriculum_stage = self.stage
-        self.model.curriculum_streak = self.streak
         self.model.stage_best_reward = float(self.best_mean_reward)
 
     def _advance(self, rate):
         if self.stage == len(STAGES):
             return
-        self.streak = self.streak + 1 if rate >= 0.8 else 0
-        print(f'   - Promotion: {self.streak}/2 consecutive passes')
-        if self.streak == 2:
+        self.recent.append(self.last_mean_reward)
+        if self.last_mean_reward < max(self.recent) or rate < 0.8:
+            print(f'   - Promotion: no test (best reward of the last {len(self.recent)} epochs:'
+                  f' {max(self.recent):.2f}; needs that and 80 %)')
+            return
+        self._is_success_buffer = []
+        evaluate_policy(self.model, self.eval_env, n_eval_episodes=self.n_eval_episodes,
+                        deterministic=True, callback=self._log_success_callback)
+        passed = sum(self._is_success_buffer)
+        print(f'   - Promotion test: {passed}/{len(self._is_success_buffer)} fresh episodes reached the goal')
+        if passed == len(self._is_success_buffer):
             self.stage += 1
-            self.streak = 0
+            self.recent.clear()
             self.best_mean_reward = -np.inf
             self.training_env.env_method('set_stage', self.stage)
             self.eval_env.env_method('set_stage', self.stage)

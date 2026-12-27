@@ -9,7 +9,7 @@ class Arena:
     """Tape lines, goal, collisions and the route between them."""
 
     def __init__(self, lines=LINES):
-        self.lines = np.array(lines, float)
+        self.lines = np.array(lines, float).reshape(-1, 2, 2)  # none on the open floor
         self.width = LINE_WIDTH
         self.radius = GOAL_RADIUS
         self.goal = np.zeros(2)
@@ -109,7 +109,26 @@ class Arena:
     def _cell(self, point):
         return tuple(np.argmin(abs(axis - x)) for axis, x in zip(self.axes, point))
 
+    def nearest(self, point):
+        """Metres from the point to where the snake's centre would end the episode, the border or
+        the edge of a tape, whichever is closer, and the unit vector towards it."""
+        x, y = float(point[0]), float(point[1])
+        best, bx, by = x - self._lo_x, -1., 0.
+        for gap, ux, uy in ((self._hi_x - x, 1., 0.), (y - self._lo_y, 0., -1.), (self._hi_y - y, 0., 1.)):
+            if gap < best:
+                best, bx, by = gap, ux, uy
+        for sx, sy, dx, dy, px, py, *_ in self._segments:
+            ox, oy = x - sx, y - sy
+            t = min(max(ox * px + oy * py, 0.), 1.)
+            rx, ry = t * dx - ox, t * dy - oy
+            far = (rx * rx + ry * ry) ** 0.5
+            if far - self.width / 2 < best and far > 0.:
+                best, bx, by = far - self.width / 2, rx / far, ry / far
+        return best, (bx, by)
+
     def connected(self, head, goal):
+        if not len(self.lines):
+            return True
         end = self._cell(goal)
         if self.blocked[end]:
             return False
@@ -148,6 +167,8 @@ class Arena:
 
     def route_distance(self, point):
         """Metres from the point to the goal around the tape: the field the reward reads."""
+        if not len(self.lines):
+            return float(np.hypot(*(self.goal - point)))  # nothing to go around
         distances = self._distances(self._cell(self.goal))
         # Project onto reachable cells even when the point enters the safety margin.
         offsets = np.abs(self.grid - point)

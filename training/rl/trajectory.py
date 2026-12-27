@@ -19,8 +19,9 @@ def record_epoch(model, directory, epoch, seed=48763, stage=5):
     with SnakeEnv(stage) as env, imageio.get_writer(
         str(path), fps=fps, codec='libx264', pixelformat='yuv420p'
     ) as video:
-        sim, arena = env.sim, env.arena
+        sim = env.sim
         obs, _ = env.reset(seed=seed)
+        arena = env.arena  # the map this episode drew
 
         width, height = arena.high
         right, bottom = round(LEFT + width * SCALE), round(TOP + height * SCALE)
@@ -35,7 +36,7 @@ def record_epoch(model, directory, epoch, seed=48763, stage=5):
         font = ImageFont.load_default(size=23)
         small = ImageFont.load_default(size=17)
         ink, blue, orange = '#172635', '#176391', '#e35616'
-        draw.text((LEFT, 14), f'Stage {stage}    /    Epoch {epoch:03d}    /    Seed {seed}', ink, font)
+        draw.text((LEFT, 14), f'Stage {stage}    /    Epoch {epoch:03d}    /    {env.scene}', ink, font)
         draw.rectangle((LEFT, TOP, right, bottom), 'white', ink, 2)
         for x in range(0, round(width * 100) + 1, 25):
             draw.text((LEFT + x * SCALE / 100, bottom + 16), str(x), ink, small, anchor='mt')
@@ -44,7 +45,9 @@ def record_epoch(model, directory, epoch, seed=48763, stage=5):
         draw.text((right + 20, bottom + 16), 'cm', ink, small)
         for segment in arena.lines:
             draw.line([tuple(p) for p in pixels(segment)], 'black', round(arena.width * SCALE))
-        goal = pixels(arena.goal)
+        for waypoint in env.route[:-1]:
+            draw.circle(pixels(waypoint), 6, orange)
+        goal = pixels(env.route[-1])
         draw.circle(goal, arena.radius * SCALE, '#b6efd6', '#148052', 3)
         draw.circle(goal, 4, '#148052')
         trail = []

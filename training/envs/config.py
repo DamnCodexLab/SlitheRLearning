@@ -1,10 +1,9 @@
-"""The task: map, stages, action ranges and reward.
+"""The task: maps, stages, action ranges and reward.
 
 Metres, seconds, degrees and Hz unless noted. The origin is the bottom-left
-corner of the arena. Changing the map, the history or the action ranges changes
+corner of the arena. Changing the observation or the action ranges changes
 what a policy means: retrain it, and update inference/ to match.
 """
-from math import pi
 from typing import NamedTuple
 
 # Map, as calibrated on the real floor on 2026-12-15
@@ -22,17 +21,28 @@ GOAL_RADIUS = 0.05
 # arena edge (2.13). The gait that crawls takes 22-25 cm of these 30 cm in the model, so
 # the snake starts on this line and the goal lies on it. A decision, not a measurement.
 CORRIDOR_X = 1.98
-# The route, set by hand: the middle of each corridor at its corner, then the goal. The policy
-# is shown one waypoint at a time as its goal. When the head comes within WAYPOINT_RADIUS of
-# it, the next one takes its place; the last one is the goal and needs GOAL_RADIUS.
-# Decisions, not measurements.
-WAYPOINTS = (
-    (0.13, 1.36),        # top-left corner
-    (0.13, 0.15),        # bottom-left corner
-    (CORRIDOR_X, 0.15),  # bottom-right corner
-    (CORRIDOR_X, 1.10),  # the goal; was anywhere in 1.93-2.13 x 1.00-1.20
+# Maps: tape lines and the route through them, set by hand. A route starts where the tail lies
+# at the start of the full course, passes the middle of each corridor at its corner and ends
+# at the goal. The policy is shown the waypoint ahead and the one after it. When the head comes
+# within WAYPOINT_RADIUS of the one ahead, the next takes its place; the last is the goal and
+# needs GOAL_RADIUS. The policy never sees the map itself, only what lies around the snake, so
+# one policy serves every map. Decisions, not measurements.
+MAPS = dict(
+    # The course on the real floor.
+    course=(LINES, ((2.05, 1.36), (0.13, 1.36), (0.13, 0.15), (CORRIDOR_X, 0.15), (CORRIDOR_X, 1.10))),
+    # The two below exist in simulation only: wider corridors and turns to both sides.
+    zigzag=((((0.71, 0.), (0.71, 0.95)), ((1.42, 0.55), (1.42, 1.50))),
+            ((0.35, 0.20), (0.35, 1.22), (1.065, 1.22), (1.065, 0.28), (1.775, 0.28), (1.775, 1.25))),
+    hairpin=((((0., 0.75), (1.55, 0.75)),),
+             ((0.25, 1.12), (1.84, 1.12), (1.84, 0.38), (0.25, 0.38))),
 )
-WAYPOINT_RADIUS = 0.10  # assumed; the corridors are 27-30 cm wide
+REAL_MAP = 'course'
+# Every other episode runs the real course as it lies on the floor. The rest draw a map, flip
+# it left-right or bottom-top, run its route forward or backward and end it up to GOAL_SLIDE
+# short of its last point, so the goal is not always in the same place. Assumed, not tuned.
+REAL_RATE = 0.5
+GOAL_SLIDE = 0.30
+WAYPOINT_RADIUS = 0.10  # assumed; the corridors of the real course are 27-30 cm wide
 
 # Robot footprint: a disk this large at every servo axis covers its module.
 BODY_RADIUS = 0.034
@@ -46,23 +56,41 @@ START_MARGIN = 0.04
 
 class Stage(NamedTuple):
     name: str
-    yaw: float       # rad
-    tail_box: tuple  # tail servo axis, (low, high) corners
-    waypoint: int    # the first of WAYPOINTS still ahead of this start
+    metres: tuple   # route between head and goal at the start, (low, high); None: see STAGES
+    seconds: float  # time limit
 
 
-RIGHT_CORRIDOR = ((CORRIDOR_X, 0.05), (CORRIDOR_X, 0.25))  # was 1.93-2.13 across
+# Stage 1 has no tape: the snake starts anywhere on the open floor, facing anywhere, and the
+# goal lies ahead or to a side of it (OPEN_FLOOR). From stage 2 on the snake lies straight on
+# the route of a map, its head `metres` before the goal; the last stage starts at the
+# beginning of the route. The ranges end at what the old stages measured on the real course
+# (0.85, 1.32, 2.55 and 3.63 m), so that their time limits hold on every map.
+# Time limits: twice (the median time of successful evaluation episodes + 15 s), from the
+# runs of 2026-12-26 with a 60 s limit (10, 34, 44, 44 s; 72 s estimated for the full course
+# at the 8 cm/s of the stage before it). The open floor's 120 s is assumed.
 STAGES = {
-    1: Stage('Straight', pi / 2, RIGHT_CORRIDOR, 3),
-    2: Stage('Bottom-right turn', 0., ((1.28, 0.05), (1.48, 0.25)), 2),
-    3: Stage('Across the bottom', 0., ((0., 0.), (0.25, 0.25)), 2),
-    4: Stage('Two turns', -pi / 2, ((0.05, 1.10), (0.15, 1.40)), 1),
-    5: Stage('Full course', pi, ((1.93, 1.25), (2.13, 1.50)), 0),
+    1: Stage('Open floor', None, 120.),
+    2: Stage('Straight', (0.50, 0.85), 50.),
+    3: Stage('One turn', (1.05, 1.32), 98.),
+    4: Stage('Long way to one turn', (1.60, 2.55), 118.),
+    5: Stage('Two turns', (2.90, 3.63), 118.),
+    6: Stage('Full course', None, 174.),
 }
 REVIEW_RATE = 0.1  # share of training episodes that repeat an earlier stage
+# Open floor: the snake cannot back up or stop and turns on a radius of 30-40 cm, so starts
+# and goals it cannot make are left out. Assumed.
+OPEN_FLOOR = dict(
+    border=0.35,          # the centre of the snake starts at least this far from the border
+    goal=(0.40, 1.20),    # from the head to the goal
+    goal_border=0.15,     # the goal lies at least this far from the border
+    goal_angle=120.,      # the goal lies within this of straight ahead, to either side
+)
+# How far a start on a route lies off it; assumed, a hand does not place the snake exactly.
+START_SIDE = 0.03   # m to either side
+START_YAW = 10.     # deg to either side
+START_TAIL = 0.15   # m, how far along the route the tail may lie at the start of the full course
 
 # Episode
-EPISODE_SECONDS = 60
 ACTION_SECONDS = 2.0   # a decision every two gait cycles at 1 Hz; was 0.5 s. A trial, not tuned
 
 # Policy actions in [-1, 1] span these ranges, in this order.
@@ -96,5 +124,7 @@ FORWARD_GAITS = (
 # the stage 3 policy wriggled in place at the smallest swing until the time limit (6 of 8
 # episodes on 2026-12-26), because standing still was worth 0 and a crash -50.
 PROGRESS_REWARD = 10.  # per metre gained along the route, as before; 56 over the full course
-TIME_COST = 0.50       # per second, as before; 30 over a full episode, less than a crash
+# per second, as before. Over a whole time limit that is 25-87: on the long stages more than a
+# crash costs, since the limits doubled. Crawling pays more than it costs from 5 cm/s on.
+TIME_COST = 0.50
 END_REWARD = dict(success=100., collision=-50., out_of_bounds=-50.)  # a timeout adds nothing
