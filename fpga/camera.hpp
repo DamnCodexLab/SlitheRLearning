@@ -59,12 +59,12 @@ struct Camera {
         check(ioctl(fd, VIDIOC_STREAMON, &f.type), "stream on");
     }
 
-    bool capture(unsigned char *data, int pitch) {
+    // The newest picture, still as JPEG in images[latest.index]. Queue it again after use.
+    bool next(v4l2_buffer &latest) {
         pollfd p{fd, POLLIN, 0};
         int ready = poll(&p, 1, 2000);
         check(ready, "camera poll");
         if (!ready) { fprintf(stderr, "Camera timeout\n"); exit(1); }
-        v4l2_buffer latest{};
         int count = 0;
         while (count < 4) {
             v4l2_buffer b{};
@@ -77,7 +77,12 @@ struct Camera {
             if (count++) check(ioctl(fd, VIDIOC_QBUF, &latest), "requeue");
             latest = b;
         }
-        if (!count) return false;
+        return count;
+    }
+
+    bool capture(unsigned char *data, int pitch) {
+        v4l2_buffer latest{};
+        if (!next(latest)) return false;
         int width, height, subsampling, color;
         if ((latest.flags & V4L2_BUF_FLAG_ERROR) ||
             tjDecompressHeader3(jpeg, images[latest.index], latest.bytesused,

@@ -1,4 +1,4 @@
-# Digilent Nexys A7-100T master XDC, RMII, VGA and board clock.
+# Digilent Nexys A7-100T master XDC, RMII, VGA and board clock. The memory has its pins in mig.prj.
 set_property -dict {PACKAGE_PIN E3 IOSTANDARD LVCMOS33} [get_ports clk]
 set_property -dict {PACKAGE_PIN B3 IOSTANDARD LVCMOS33} [get_ports rstn]
 set_property -dict {PACKAGE_PIN D9 IOSTANDARD LVCMOS33} [get_ports crs]
