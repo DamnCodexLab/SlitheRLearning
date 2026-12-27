@@ -69,6 +69,33 @@ Loaded LED to processing completion was 259.62 ms (median). Tracking succeeded
 on 1889/2589 frames and deteriorated late in the run. Long-run stability remains open.
 Neither run measures the full policy loop.
 
+### Through the Pi into the FPGA
+
+2026-12-28, Innomaker-U20CAM-1080p-S1 on the Pi, the light in rows 704-767 of the picture,
+read on a laptop over the board's USB cable (COM7 there).
+
+| Run | FPS | Valid events | Light to decoded picture P5 / P50 / P95 (ms) |
+| --- | ---: | ---: | ---: |
+| Pi and FPGA, 00:14:04 | 29.4 | 200/200 | 49.56 / 63.18 / 79.20 |
+
+`latency_fpga.py` answers the same question for the FPGA route. The board
+switches its own two RGB LEDs, LD16 and LD17, and times until its decoder has finished a
+picture that shows it. The number has no tracking, policy or servos in it: tracking does
+not exist on this route yet. A delay above about 0.6 s comes out as invalid events.
+
+1. In `scripts/sysid/fpga`, with JP1 on QSPI and the board on USB:
+   `vivado -mode batch -source build.tcl`, about 6 minutes, then
+   `vivado -mode batch -source program.tcl -tclargs build/latency_fpga.bin`.
+   The LEDs now switch every 0.8 to 1.7 s. The flash holds one design. Write the other one
+   back with the same `program.tcl` afterwards.
+2. Connect the Pi to the board with the network cable and the camera to the Pi. In
+   `fpga/ethernet` on the Pi: `make`, `sudo ip link set eth0 up`, `sudo ./sender camera eth0 /dev/video0`
+3. Point the camera at the board, with the LEDs in the middle of the picture on VGA. The
+   camera reads its rows one after the other, so the height in the picture matters. Then
+   keep the screen itself out of the picture, as it shows the LEDs again, later.
+4. On the computer with the USB cable, about 4 minutes:
+   `python -m scripts.sysid.latency_fpga --port COM5`
+
 For joint 4, print `markers.png` from `python -m scripts.sysid.servo --markers`
 with each black square 20 mm wide. Keep the white borders. Place 0 on the
 tail side and 1 on the head side with their tops aligned. Keep the camera
