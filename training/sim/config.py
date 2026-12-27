@@ -15,7 +15,7 @@ TETHER = True          # the cable pulls on the tail
 # The pull is fully there once the tail moves forward this fast and fades to nothing at
 # rest, so the force has no jump. Assumed; small against a crawl of 5-15 cm/s.
 TETHER_SPEED = 0.01    # m/s
-CAMERA_DELAY = False   # pictures arrive late
+CAMERA_DELAY = True    # pictures arrive late
 
 RANDOMIZATION: dict[str, Any] = dict(
     # Contact
@@ -38,10 +38,22 @@ RANDOMIZATION: dict[str, Any] = dict(
     tether_force=(0.35, 0.45),       # N
 )
 
-# Video recognition; noise and drop rates assumed
+# Video recognition. Pictures do not come at a steady beat: an episode draws how many are
+# recognized per second, and each comes up to `jitter` of that spacing early or late.
 RECOGNITION: dict[str, Any] = dict(
-    noise=0.005,                     # m, standard deviation per coordinate
-    heading_noise=np.deg2rad(3.),    # rad, standard deviation
-    delay=(0.24, 0.46),              # s
-    drop=0.05,                       # chance that a frame repeats the last report
+    noise=0.005,                     # m, standard deviation per coordinate; assumed
+    heading_noise=np.deg2rad(3.),    # rad, standard deviation; assumed
+    # s, from a light changing to the recognition of that picture being done. With an LED on
+    # 2026-12-27 (scripts/sysid/latency.py, camera -> computer): the camera alone 0.06-0.19
+    # (5-95 % of 197 switches), the recognition 0.045-0.31 a picture on top, and 0.15-0.68 in
+    # all (155 switches) with pictures waiting in the driver while another program loaded
+    # the computer. The range covers that run and one that reads the newest picture. In the
+    # real loop the delay changes from picture to picture; here it is drawn once an episode.
+    # Was 0.24-0.46.
+    delay=(0.10, 0.70),
+    # That run recognized 8.5 a second, the one of 2026-12-17 13, and the camera gives 27-30.
+    # The range is assumed around them and reaches down to 5 for a slower computer.
+    fps=(5., 30.),
+    jitter=0.3,                      # assumed
+    drop=0.05,                       # chance that the snake is not found in a picture; assumed
 )

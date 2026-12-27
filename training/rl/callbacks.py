@@ -18,10 +18,13 @@ class EpochReport(EvalCallback):
     stage = 1
     # A success rate of 80 % in two evaluations in a row promoted policies that then reached
     # the goal in 61 % of 120 episodes: with 30 episodes an evaluation and hundreds of epochs,
-    # luck gets there. Now an epoch must first score the best reward of the last RECENT epochs
-    # of its stage and at least 80 % (below that a clean sheet is out of reach), and then
-    # reach the goal in every one of as many fresh episodes again. Decisions, not tuned.
+    # luck gets there. Now an epoch must first come within NEAR of the best reward of the last
+    # RECENT epochs of its stage and score at least 80 % (below that a clean sheet is out of
+    # reach), and then reach the goal in every one of as many fresh episodes again. It had to
+    # be the best itself: on 2026-12-27 three epochs of stage 4 with 30 goals out of 30 then
+    # went untested behind one record. Decisions, not tuned.
     RECENT = 10
+    NEAR = 0.05
 
     def __init__(self, evaluation, eval_steps=5000, checkpoint_freq=50000, **kwargs):
         # We gate by total transitions, so SB3 evaluates on every forwarded call.
@@ -63,9 +66,10 @@ class EpochReport(EvalCallback):
         if self.stage == len(STAGES):
             return
         self.recent.append(self.last_mean_reward)
-        if self.last_mean_reward < max(self.recent) or rate < 0.8:
+        best = max(self.recent)
+        if self.last_mean_reward < best - self.NEAR * abs(best) or rate < 0.8:
             print(f'   - Promotion: no test (best reward of the last {len(self.recent)} epochs:'
-                  f' {max(self.recent):.2f}; needs that and 80 %)')
+                  f' {best:.2f}; needs {1 - self.NEAR:.0%} of that and 80 % success)')
             return
         self._is_success_buffer = []
         evaluate_policy(self.model, self.eval_env, n_eval_episodes=self.n_eval_episodes,

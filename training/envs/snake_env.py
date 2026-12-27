@@ -34,8 +34,7 @@ class SnakeEnv(gym.Env):
         self.length = float(np.linalg.norm(xy[0] - xy[-1]))  # tail axis to head axis, straight
 
         # What the policy knows, see policy_io.observation_parts.
-        self.headings = np.zeros(SAMPLES)
-        self.lines = np.zeros((SAMPLES, 3))
+        self.pictures = np.zeros((1, 5))
         self.actions = np.zeros((ACTIONS, len(ACTION_RANGES)))
         self.centre = np.zeros(2)
         self.route = [np.zeros(2)]
@@ -63,12 +62,9 @@ class SnakeEnv(gym.Env):
         self.sim.map = self.arena
         self.tracker.reset(physics_rng if self.sim.random else None)
         self.actions = deque(np.zeros((ACTIONS, len(ACTION_RANGES))), maxlen=ACTIONS)
-        self.fit = deque(maxlen=round(WINDOW / SAMPLE_SECONDS))
-        self.headings = deque(maxlen=SAMPLES)
-        self.lines = deque(maxlen=SAMPLES)
+        self.fit = deque()
+        self.pictures = deque()
         self._sample()
-        self.headings.extend([self.headings[0]] * (SAMPLES - 1))
-        self.lines.extend([self.lines[0]] * (SAMPLES - 1))
         self.remaining = self._remaining()
         return self._get_obs(), self._info()
 
@@ -97,8 +93,9 @@ class SnakeEnv(gym.Env):
         ahead = np.array([np.cos(yaw), np.sin(yaw)])
         centre = rng.uniform(low + OPEN_FLOOR['border'], high - OPEN_FLOOR['border'])
         towards = yaw + np.deg2rad(rng.uniform(-1., 1.) * OPEN_FLOOR['goal_angle'])
-        goal = (centre + self.length / 2 * ahead
-                + rng.uniform(*OPEN_FLOOR['goal']) * np.array([np.cos(towards), np.sin(towards)]))
+        metres = rng.uniform(*OPEN_FLOOR['goal'])
+        goal = centre + self.length / 2 * ahead + metres * np.array([np.cos(towards), np.sin(towards)])
+        self.limit = OPEN_FLOOR['seconds'][0] + OPEN_FLOOR['seconds'][1] * metres
         if np.any(goal < low + OPEN_FLOOR['goal_border']) or np.any(goal > high - OPEN_FLOOR['goal_border']):
             return None
         return centre - self.length / 2 * ahead, yaw, [goal]
@@ -152,12 +149,10 @@ class SnakeEnv(gym.Env):
         start = self.sim.time
         self.actions.append(np.clip(action, -1., 1.))
         self.cpg.set_params(**action_to_params(action))
-        every = round(SAMPLE_SECONDS / CONTROL_DT)
-        for i in range(round(ACTION_SECONDS / CONTROL_DT)):
+        for _ in range(round(ACTION_SECONDS / CONTROL_DT)):
             self.cpg.step()
             self.tracker.record()
-            if (i + 1) % every == 0:
-                self._sample()
+            self._sample()
             if self.reason or self.sim.time >= self.limit - 1e-9:
                 break
         # The policy sees tracked points; reward and failure use the true body. The reward
@@ -171,16 +166,24 @@ class SnakeEnv(gym.Env):
         return self._get_obs(), reward, terminated, truncated, self._info()
 
     def _sample(self):
-        """What the camera and the CPG say now, added to what the policy sees."""
-        points, _ = self.tracker.observe()
+        """If a picture was recognized: what it and the CPG say, added to what the policy sees."""
+        seen = self.tracker.observe()
+        if seen is None:
+            return
+        points, now = seen[0], self.sim.time
         direction = body_direction(points, self.cpg.get_angles())
-        if self.fit:  # on from the last sample, not jumping by a whole turn
+        if self.fit:  # on from the last picture, not jumping by a whole turn
             direction += 2 * np.pi * round((self.fit[-1][1] - direction) / (2 * np.pi))
-        self.fit.append((self.sim.time, direction, self.cpg.phi[0]))
+        self.fit.append((now, direction, self.cpg.phi[0]))
+        while self.fit[0][0] < now - WINDOW - 1e-9:
+            self.fit.popleft()
         self.centre = points.mean(axis=0)
-        self.headings.append(heading(self.fit))
+        ahead = heading(self.fit)
         metres, towards = self.arena.nearest(self.centre)
-        self.lines.append((metres, *turned(towards, self.headings[-1])))
+        self.pictures.append((now, ahead, metres, *turned(towards, ahead)))
+        # One picture stays that is older than the furthest look back.
+        while len(self.pictures) > 1 and self.pictures[1][0] <= now - SAMPLES * SAMPLE_SECONDS:
+            self.pictures.popleft()
 
     def _remaining(self):
         """Metres left: around the tape from the snake's centre to the waypoint ahead, then along the rest."""
@@ -209,7 +212,7 @@ class SnakeEnv(gym.Env):
         return self.reason is not None
 
     def _get_obs(self):
-        return get_observation(self.headings, self.lines, self.actions, self.centre,
+        return get_observation(self.pictures, self.sim.time, self.actions, self.centre,
                                (self.route[0], self.route[min(1, len(self.route) - 1)]))
 
     def _info(self):

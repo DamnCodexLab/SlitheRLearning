@@ -57,7 +57,7 @@ START_MARGIN = 0.04
 class Stage(NamedTuple):
     name: str
     metres: tuple   # route between head and goal at the start, (low, high); None: see STAGES
-    seconds: float  # time limit
+    seconds: float  # time limit; None: see OPEN_FLOOR
 
 
 # Stage 1 has no tape: the snake starts anywhere on the open floor, facing anywhere, and the
@@ -67,9 +67,9 @@ class Stage(NamedTuple):
 # (0.85, 1.32, 2.55 and 3.63 m), so that their time limits hold on every map.
 # Time limits: twice (the median time of successful evaluation episodes + 15 s), from the
 # runs of 2026-12-26 with a 60 s limit (10, 34, 44, 44 s; 72 s estimated for the full course
-# at the 8 cm/s of the stage before it). The open floor's 120 s is assumed.
+# at the 8 cm/s of the stage before it). On the open floor the limit follows the distance.
 STAGES = {
-    1: Stage('Open floor', None, 120.),
+    1: Stage('Open floor', None, None),
     2: Stage('Straight', (0.50, 0.85), 50.),
     3: Stage('One turn', (1.05, 1.32), 98.),
     4: Stage('Long way to one turn', (1.60, 2.55), 118.),
@@ -84,6 +84,12 @@ OPEN_FLOOR = dict(
     goal=(0.40, 1.20),    # from the head to the goal
     goal_border=0.15,     # the goal lies at least this far from the border
     goal_angle=120.,      # the goal lies within this of straight ahead, to either side
+    # Time limit: so many seconds to turn towards the goal, and so many for every metre from
+    # the head to it. Tight enough that wandering there fails, loose enough for the slowest
+    # floor the model draws: there the fastest gait crawls 4 cm/s, which is 25 s a metre
+    # (40 draws, 2026-12-27; the median is 11 cm/s). The policy of 2026-12-27 needed 12 s for
+    # 0.8 m on average. A decision.
+    seconds=(15., 30.),
 )
 # How far a start on a route lies off it; assumed, a hand does not place the snake exactly.
 START_SIDE = 0.03   # m to either side

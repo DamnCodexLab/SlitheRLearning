@@ -187,14 +187,15 @@ class TaskTests(unittest.TestCase):
             obs, _ = env.reset(seed=1)
 
             def arguments():
-                return env.headings, env.lines, env.actions, env.centre, (env.route[0], env.route[0])
+                return env.pictures, env.sim.time, env.actions, env.centre, (env.route[0], env.route[0])
             parts = observation_parts(*arguments())
-            self.assertEqual(obs.shape, (166,))
+            self.assertEqual(obs.shape, (76,))
             self.assertEqual({name: np.shape(part) for name, part in parts.items()}, dict(
-                heading=(30, 2), lines=(30, 3), actions=(3, 4), waypoints=(2, 2)))
-            # Without randomization the true pose is reported. Nothing has turned yet, and the
-            # goal lies where the open floor put it, seen from the snake.
-            np.testing.assert_allclose(parts['heading'], [[1., 0.]] * 30, atol=1e-9)
+                samples=(10, 6), actions=(3, 4), waypoints=(2, 2)))
+            # Without randomization the true pose is reported. There is one picture so far: every
+            # look back is that one, not turned and no time old. The goal lies where the open
+            # floor put it, seen from the snake.
+            np.testing.assert_allclose(parts['samples'][:, [0, 1, 5]], [[1., 0., 0.]] * 10, atol=1e-9)
             yaw = env.sim.get_head_yaw()
             ahead = env.route[0] - env.sim.get_positions().mean(axis=0)
             np.testing.assert_allclose(parts['waypoints'][0], [ahead @ [np.cos(yaw), np.sin(yaw)],
@@ -204,17 +205,23 @@ class TaskTests(unittest.TestCase):
             np.testing.assert_array_equal(env.actions[-1], action)  # the newest comes last
             np.testing.assert_array_equal(env.actions[0], 0.)
             np.testing.assert_array_equal(obs, get_observation(*arguments()))
+            # Two seconds on: looks back 0.3 s apart, each the newest picture there was by then,
+            # and beyond the start of the episode the first picture.
+            late = observation_parts(*arguments())['samples'][:, 5] * 3. - 0.3 * np.arange(10)
+            self.assertTrue(np.all(late[:7] > -1e-9) and np.all(late[:7] < env.tracker.gap + 1e-9))
+            np.testing.assert_allclose(late[7:] + 0.3 * np.arange(7, 10), 2.)
 
     def test_heading(self):
         # A held gait swings the body by several degrees; the heading stays near the way it crawls.
         with SnakeEnv(randomize=False) as env:
             env.reset(seed=1)
-            start = env.headings[-1]
+            start = env.pictures[-1][1]
             for _ in range(3):
                 env.step(np.array([0., 0., 0., 0.]))
             body = np.array([direction for _, direction, _ in env.fit]) - start
             self.assertGreater(np.ptp(body), np.deg2rad(8.))
-            self.assertLess(np.ptp(np.array(env.headings)[-10:] - start), np.deg2rad(4.))
+            time, heading = np.array(env.pictures)[:, :2].T
+            self.assertLess(np.ptp(heading[time > time[-1] - 1.]), np.deg2rad(4.))
 
 
 class EnvTests(unittest.TestCase):
@@ -331,10 +338,13 @@ class CurriculumTests(unittest.TestCase):
                 callback._advance(rate)
             with mock.patch.object(rl.callbacks, 'evaluate_policy', side_effect=test) as tested:
                 epoch(50., 0.7)       # the best so far, but too few goals: no test
-                epoch(40., 1.)        # every goal, but not the best of the last epochs: no test
+                epoch(40., 1.)        # every goal, but far from the best of the last epochs: no test
                 self.assertEqual(tested.call_count, 0)
                 epoch(60., 0.8, 29)   # tested, and one fresh episode fails
                 self.assertEqual((tested.call_count, callback.stage), (1, 1))
+                epoch(56., 1.)        # under 95 % of the best: no test
+                epoch(58., 1., 29)    # within 5 % of it: tested
+                self.assertEqual((tested.call_count, callback.stage), (2, 1))
                 epoch(60., 0.8, 30)
                 self.assertEqual(callback.stage, 2)
                 self.assertEqual(train.episode_stage, 1)

@@ -148,22 +148,24 @@ border and tape by an extra 4 cm. All stages randomize friction and motor respon
 
 | Stage | Task | Route from head to goal | Time limit |
 | --- | --- | --- | --- |
-| 1 | Open floor | 40–120 cm, no tape | 120 s |
+| 1 | Open floor | 40–120 cm, no tape | 15 s + 30 s per metre: 27–51 s |
 | 2 | Straight | 50–85 cm | 50 s |
 | 3 | One turn | 105–132 cm | 98 s |
 | 4 | Long way to one turn | 160–255 cm | 118 s |
 | 5 | Two turns | 290–363 cm | 118 s |
 | 6 | Full course | from the start of the route | 174 s |
 
-The time limits are twice the median time successful episodes took on the real course
-plus 15 s. Maps other than the real course exist in simulation only.
+From stage 2 the time limits are twice the median time successful episodes took on the
+real course plus 15 s. On the open floor the limit follows the distance, so that wandering
+to the goal fails; on the slowest floor the model draws, the fastest gait needs 25 s a metre.
+Maps other than the real course exist in simulation only.
 
 All stages share one SAC model
 and replay buffer. From stage 2, 10% of training resets sample an earlier
 stage uniformly. Evaluation and video always use the current stage.
 
-Promotion: when an evaluation scores the best mean reward of the stage's last ten epochs
-and at least 24 goals out of 30, the policy runs 30 fresh episodes and advances only if it
+Promotion: when an evaluation scores at least 95% of the best mean reward of the stage's
+last ten epochs and at least 24 goals out of 30, the policy runs 30 fresh episodes and advances only if it
 reaches the goal in all of them. Two evaluations of 80 % in a row used to be enough, and
 promoted policies that then reached 61 %.
 The default is 4,000,000 steps (800 epochs). It may end before stage 6; continue with `--resume`.
@@ -192,28 +194,34 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
 
 ## Change the task
 
-- [Observation](envs/policy_io.py) is a flat float32 vector of 166 values. It holds
+- [Observation](envs/policy_io.py) is a flat float32 vector of 76 values. It holds
   only what the real robot has, the video recognition's eight servo axis points, the
   controller's own CPG and the map, and tells all of it from the snake's own place and
   heading. Nothing is in arena coordinates, so one policy serves every map.
 
   | Slice | Values |
   | --- | --- |
-  | 0:60 | The heading at the last 30 samples, 0.1 s apart, against the heading now: cos, sin |
-  | 60:150 | Per sample: metres from the snake's centre to the nearest tape or border / 0.3, and the unit vector towards it as the snake saw it then |
-  | 150:162 | The last three actions, the newest still running; zero after reset |
-  | 162:166 | The waypoint ahead and the one after it, in metres ahead and to the left; twice the goal at the end |
+  | 0:60 | Ten looks back, 0.3 s apart, newest first, six values each: the heading then against the heading in the newest picture (cos, sin); metres from the snake's centre to the nearest tape or border / 0.3; the unit vector towards it as the snake saw it then; the age of the picture / 3 s |
+  | 60:72 | The last three actions, the newest still running; zero after reset |
+  | 72:76 | The waypoint ahead and the one after it, in metres ahead and to the left; twice the goal at the end |
+
+  The camera's pictures come unevenly, so a look back is the newest picture that was there
+  by then, and its age says how old it really is. The same ten looks come out of 5 or of 30
+  pictures a second. Until the episode is 2.7 s old, the furthest looks are the first picture.
 
   The heading: the commanded joint angles give the body's shape, which is turned until it
   lies on the eight points. That direction swings with every gait cycle, so the last 2 s
   of it are split into a steady part and a part that follows the CPG phase; the steady
-  part is the heading. In the model it is 1.4° (rms) off while a gait is held, where the
-  body's own direction is 9° off. Reset fills the samples with the first one. Retrain
-  policies after changing the observation.
+  part is the heading. Every recognized picture goes into this fit. In the model it is
+  2° (rms) off while a gait is held, where the body's own direction is 7° off, from 5 to 30
+  pictures a second and for pictures up to 0.6 s late. Retrain policies after changing the
+  observation.
 
-  [Tracking](sim/tracking.py) stands in for the video recognition. Points carry 5 mm
-  noise and 5% of samples repeat the last report; the delay of the pictures is switched
-  off (`CAMERA_DELAY`). The noise is assumed. Rewards and failures use the true body.
+  [Tracking](sim/tracking.py) stands in for the video recognition. An episode draws 5 to 30
+  recognized pictures a second, each up to 30% of that spacing early or late, 0.10-0.70 s
+  old (`CAMERA_DELAY`, from LED runs), with 5 mm noise on the points; in 5% of the
+  pictures the snake is not found. Rate, jitter, noise and misses are assumed. Rewards and
+  failures use the true body.
 - [Reward](envs/reward.py) is one field over the arena: the shortest route around the tape, on a 2 cm grid with diagonal steps, from
   the centre of the snake (the mean of its eight servo axes) to the waypoint ahead, plus the
   straight legs between the waypoints after it. The step

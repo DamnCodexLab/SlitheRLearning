@@ -14,16 +14,21 @@ import numpy as np
 from sim.config import RANDOMIZATION
 from .config import ACTION_RANGES
 
-SAMPLE_SECONDS = 0.1  # between two samples of the heading and of the nearest tape
-SAMPLES = 30          # samples the policy sees: the last three seconds
+# The camera's pictures come unevenly, 5 to 30 a second, so the policy does not get them one
+# by one. It gets SAMPLES looks back, SAMPLE_SECONDS apart, each the newest picture that was
+# there by then, together with how old that picture is: the last 2.7 s on any camera.
+SAMPLES = 10
+SAMPLE_SECONDS = 0.3
 ACTIONS = 3           # actions the policy sees; the newest is the one the CPG is running
-# Seconds of samples the heading is fitted on: one gait cycle at 0.5 Hz. In the model the
-# heading is then 1.4 deg (rms) off the true one while a gait is held, where the body's own
-# direction is 9 deg off, and 4 deg off when a random action replaces the gait every 2 s;
-# with 2.5 s that is 5 deg and with 3 s 6 deg (15 episodes each, 2026-12-27).
+# Seconds of pictures the heading is fitted on: one gait cycle at 0.5 Hz. In the model the
+# heading is then 2 deg (rms) off the true one while a gait is held, where the body's own
+# direction is 7 deg off, and 3 deg off when a random action replaces the gait every 2 s. That
+# holds from 5 to 30 pictures a second and for pictures up to 0.6 s late, although a late
+# picture is fitted with the CPG's commands of now (10 episodes of 60 s, 2026-12-27). Longer
+# windows were worse when they were tried at 10 pictures a second: 5 deg with 2.5 s, 6 with 3 s.
 WINDOW = 2.0
-# Keeps the fit from inventing a swing or a turn out of a handful of samples, as at the start
-# of an episode. Small against the 20 samples of a full window. Assumed.
+# Keeps the fit from inventing a swing or a turn out of a handful of pictures, as at the start
+# of an episode. Small against the 10 to 60 pictures of a full window. Assumed.
 SMOOTH = 0.5
 # Share of a commanded angle that a joint reaches: the middle of what the model draws from.
 GAIN = float(np.mean(RANDOMIZATION['motor_gain']))
@@ -60,7 +65,8 @@ def heading(samples):
     The body swings left and right with every gait cycle. Over the last WINDOW seconds its
     direction is split into a steady part that may drift and a part that follows the CPG's
     phase; the steady part at the newest sample is the heading.
-    samples: rows of time in s, body_direction and the CPG phase of one joint, newest last
+    samples: per picture of the last WINDOW seconds the time in s, body_direction and the
+        CPG phase of one joint, newest last
     """
     time, direction, phase = np.asarray(samples).T
     X = np.column_stack((np.ones_like(time), time - time[-1], np.sin(phase), np.cos(phase)))
@@ -75,24 +81,28 @@ def turned(vector, angle):
     return np.asarray(vector) @ np.array([[c, -s], [s, c]])
 
 
-def observation_parts(headings, lines, actions, centre, waypoints):
+def observation_parts(pictures, now, actions, centre, waypoints):
     """Everything the policy sees, in order, about [-1, 1] except distances in metres.
 
     Use only what the real robot also knows: these arguments, never the simulation.
-    headings: heading() at the last SAMPLES samples, oldest first
-    lines: per sample the metres from the snake's centre to the nearest tape or border and the
-        unit vector towards it as the snake saw it then
+    pictures: one row per recognized picture, oldest first, reaching back SAMPLES * SAMPLE_SECONDS
+        or as far as there are any: the time in s, heading() then, the metres from the snake's
+        centre to the nearest tape or border and the unit vector towards it as the snake saw it then
+    now: the time in s
     actions: the last ACTIONS actions, oldest first
-    centre: mean of the recognized servo axes now, in arena metres
+    centre: mean of the recognized servo axes in the newest picture, in arena metres
     waypoints: the one ahead and the one after it, in arena metres; twice the goal at the end
     """
-    headings = np.asarray(headings)
-    back = headings - headings[-1]
+    pictures = np.asarray(pictures)
+    # Newest look first. While no picture is as old as a look back asks for, it gets the oldest.
+    at = np.searchsorted(pictures[:, 0], now - SAMPLE_SECONDS * np.arange(SAMPLES) + 1e-9) - 1
+    time, ahead, metres, *towards = pictures[np.maximum(at, 0)].T
+    back = ahead - pictures[-1, 1]
     return dict(
-        heading=np.column_stack((np.cos(back), np.sin(back))),
-        lines=np.asarray(lines) * [1 / LINE_SCALE, 1., 1.],
+        samples=np.column_stack((np.cos(back), np.sin(back), metres / LINE_SCALE, *towards,
+                                 (now - time) / (SAMPLES * SAMPLE_SECONDS))),
         actions=actions,
-        waypoints=turned(np.asarray(waypoints) - centre, headings[-1]),
+        waypoints=turned(np.asarray(waypoints) - centre, pictures[-1, 1]),
     )
 
 
