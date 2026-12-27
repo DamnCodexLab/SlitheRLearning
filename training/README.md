@@ -248,6 +248,126 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
   in MuJoCo. See [the replay comparison](../scripts/sysid/README.md)
   for calibration limits. The nominal XML and the Arduino commands are unchanged.
 
+## Why it is this way
+
+What was tried and dropped from 2026-12-26 to 12-28, so that nobody tries it again without
+a new reason. "Model" means the simulation; nothing here was measured on the real robot
+unless it says so.
+
+### Reward
+
+Until 2026-12-26 the reward had three terms on the route distance `d` of the head: progress,
+a cost that grew with `d` and a cost per second. They say one thing three ways.
+
+| Tried | What happened |
+| --- | --- |
+| `-0.13 * d * seconds` | Dropped before training. Its size depends on where the snake is, and 10 cm of progress changed it by 0.013 a second, next to 100 for the goal |
+| `10 * (d_before - d_after)` alone | The same size anywhere on the route. But standing still scored 0 and a collision -50: the policy wriggled in place, and 6 of 8 episodes of stage 3 as it was then ran out of time |
+| The same, less 0.5 a second | Used now. Standing still is now worse than trying |
+| A penalty at the time limit instead | Not built. The policy does not see the clock, so it can only learn the mean of that penalty, which is the same cost per second with more noise |
+
+`d` is taken at the centre of the snake, as the head swings with the gait. The grid steps
+diagonally as well: with four neighbours a diagonal metre counted as 1.41 m.
+
+### Observation from the snake's own view
+
+Until 2026-12-27 the observation had 224 values: the joint points of eleven moments in
+arena coordinates (176), the head's direction (2), the CPG's state (24), the last action
+(4), the goal (2) and the four tape lines (16). A policy could learn "turn left at
+x = 13 cm", and the tape lines were the same numbers at every step. It served one map.
+
+| Tried | What happened |
+| --- | --- |
+| Distances to the tape in eight fixed directions around the body | Proposed, not built |
+| The nearest tape or border: how far, and in which direction from the snake | Used now. That direction against the body is the angle between the snake and its corridor. In the middle of a corridor the nearest wall jumps from left to right, and crawling along a wall does not show the speed |
+| The CPG's state of now (24 values) | Dropped. The last three actions stay |
+
+### Heading
+
+One picture cannot say which way the snake is going: the body holds less than one wave, 0.29
+of it at 15° phase lag, 0.58 at 30° and 0.88 at 45°. How much each direction swings within
+a gait cycle while a gait is held (standard deviation, degrees):
+
+| Data | Phase lag | Tail to head | Line plus sine through the points | Shape from the CPG, phase part removed |
+| --- | --- | --- | --- | --- |
+| Real recordings | 30° | 17–21 | 10–12 | 0.6–1.2 |
+| Real recordings | 39° | 5–8 | 5–7 | 0.4–0.6 |
+| Model | 15° | 13 | 81 | 0.3–0.5 |
+| Model | 30° | 11 | 19 | 0.3–0.4 |
+| Model | 39–45° | 7–9 | 7–11 | 0.2–0.3 |
+
+The sine column comes from the nominal model with 3 mm noise, the other model columns from
+the randomized one with 5 mm. There are real recordings at 30° and 39° phase lag only.
+
+- **Tail to head** swings with the body. Averaging it over a gait cycle was proposed and
+  not built: it answers half a cycle late in a turn.
+- **A line plus a sine**, its wavelength from the phase lag: it lies 2–3 mm from the
+  points of 12 real recordings and explains 97–99% of the sideways shape, and still the
+  direction is useless below 25°. A wave that short looks like a line, so 1 mm of error in
+  the points turns the line by 4.3° at 15°, against 0.26° for tail to head.
+- **The shape from the commanded joint angles and the 4.9 cm between axes**, laid on the
+  points, then turned into the wave's middle line by a formula that assumes no side slip:
+  68° of swing at 15°. The formula was wrong. The snake slips sideways.
+- **Used now:** the same shape laid on the points, and its direction taken as it is. It
+  still swings with the cycle, by an amount that friction sets: 18–20° on the real robot
+  at 30°, 7° in the nominal model. A pattern recorded from the model therefore left
+  10–14° on the real robot. So the part that follows the CPG phase is fitted over the last
+  seconds and taken away, whatever its size.
+
+The phase lag range went from 15–45° to 25–35° with it. At 15° the body is a C that flips
+from side to side, not a wave, and no real recording exists below 30°. In the randomized
+model at 1 Hz and 50° the snake crawls 6.4, 10.7, 11.0, 10.5 and 8.1 cm/s at 15, 25, 30,
+35 and 45°, so the new range is the fast part.
+
+### Ten looks back
+
+The first observation of this kind had 166 values: thirty looks at an even 0.1 s. It was
+trained on 2026-12-27 and reached stage 5 in 70 minutes. The real pictures do not come
+evenly, and the two routes to the robot, through the computer and through the FPGA, run at
+different rates.
+
+| Tried | What happened |
+| --- | --- |
+| Thirty looks at 0.1 s | Needs ten recognized pictures a second, steadily. The computer gave 8.5 on 2026-12-27 and 13 on 12-17 |
+| The last N pictures, counted | Dropped: the same count covers a different time on each route |
+| Keep a picture when 0.3 s have passed since the last kept one | Dropped: the newest look could be 0.3 s old, and how near the tape is now matters most |
+| Twenty or thirty looks | Dropped: the heading is smoothed over 2 s already, and the centre moves 1–2 cm in 0.1 s |
+| Ten moments 0.3 s apart, each the newest picture there by then, with its age | Used now. It holds from 3.3 pictures a second up |
+
+How far the heading is off in the model under the camera's conditions (rms, degrees,
+10 episodes of 60 s):
+
+| Pictures a second, delay | Gait held | A random action every 2 s |
+| --- | --- | --- |
+| 10, none | 1.8 | 2.7 |
+| 5–30, none | 1.7–1.9 | 2.6–3.0 |
+| 0.35 s late | 1.7 | 3.3 |
+| 0.35 s late, compensated | 1.7 | 2.8 |
+| 5, 0.6 s late | 1.7 | 2.7 |
+| Every picture late by its own 0.15–0.84 s | 3.5 | 3.8 |
+
+Compensating the delay gains 0.5°, so a late picture is fitted with the CPG's commands of
+now. The last row is why the robot must read the newest picture and ask the board for its
+state at that moment; see [inference](../inference/README.md#where-it-stands).
+
+The camera's delay: one value an episode at first. Drawing one for every picture, with
+no picture older than the one before, gave a median of 0.26 s where the LED run measured
+0.44 s, and jumps the run did not show. It drifts now; see [sim/config.py](sim/config.py).
+
+### Known and not in the model
+
+- **The snake is lost more often near the border.** In 49 tracked recordings of 2026-12-26
+  (31,508 pictures) it was not found in 14%: in 12% with every axis 20 cm or more from the
+  border and in 41% nearer than that (1,859 pictures). There were 71 runs of ten or more
+  misses. Hands are in these recordings, and the snake being picked up. The model misses 5%
+  anywhere. Decided on 2026-12-28: the recognition is to be made robust instead.
+- **Some pictures take three times as long to recognize.** In the LED run of 2026-12-27 a
+  picture took 113 ms (median) and one in eleven 313 ms: for long stretches every sixth
+  to eighth picture, then none for a while. The cause is not known.
+- **The delay starts at 0.10 s.** Through the Pi into the FPGA a picture is decoded after
+  0.05–0.08 s, before the snake is found in it. Finding it is to be built on the FPGA.
+  Measure again then and lower the range if needed.
+
 ## Calibrate wheel friction
 
 Measurements on the straight real snake (212 g with its on-board wires,
