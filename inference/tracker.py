@@ -140,6 +140,10 @@ class SnakeTracker:
     green_back: float = 0.5
     cm_per_px: float | None = None   # set by the caller (arena scale): joints then sit
                                      # exactly joint_pitch apart along the body
+    # Pixels of the arena's long side, set by the caller when the picture also shows floor
+    # around the arena. The sizes below were tuned on a picture that was the arena, 800 px
+    # wide, and must not grow with a wider picture. None = the picture is the arena.
+    arena_px: float | None = None
     # Camera position (x, y in pixels of the flat image, height in cm), set by
     # vision.py. The flat image is only true to scale on the floor: what is higher
     # appears farther from the camera. None = ignore that.
@@ -271,7 +275,7 @@ class SnakeTracker:
     # ------------------------------------------------------------ segmentation
     def segment(self, warped: np.ndarray) -> np.ndarray:
         h, w = warped.shape[:2]
-        scale = max(h, w) / 800.0          # tuned on an 800 px wide arena image
+        scale = (self.arena_px or max(h, w)) / 800.0   # tuned on an 800 px wide arena image
         hsv = cv2.cvtColor(cv2.GaussianBlur(warped, (3, 3), 0), cv2.COLOR_BGR2HSV)
         self._hsv = hsv
         green = cv2.inRange(hsv, np.array(self.hsv_lo, np.uint8), np.array(self.hsv_hi, np.uint8))
@@ -333,7 +337,7 @@ class SnakeTracker:
     # ------------------------------------------------------------ candidates
     def _candidates(self, mask: np.ndarray) -> list[_Cand]:
         h, w = mask.shape[:2]
-        D = max(h, w)
+        D = self.arena_px or max(h, w)
         mk = self._marker_mask()
         mk_min = 6 * (D / 800) ** 2
         # Pieces whose GREEN reaches the very edge of the picture come in from
@@ -839,7 +843,7 @@ class SnakeTracker:
     def update(self, warped: np.ndarray, t: float | None = None) -> SnakeState | None:
         t = time.perf_counter() if t is None else t
         h, w = warped.shape[:2]
-        D = max(h, w)
+        D = self.arena_px or max(h, w)
         mask = self.segment(warped)
         c = self._select(self._candidates(mask), t, D)
         if c is None:
@@ -1022,28 +1026,30 @@ class PxToReal:
 
     Arena frame: origin (0, 0) at the BOTTOM-LEFT corner of the outer tape,
     +x to the right, +y UP, top-right corner = (real_w, real_h).
-    Without a real size the arena is measured in output pixels (still y up)."""
+    Without a real size the arena is measured in output pixels (still y up).
+    margin: the image shows this much floor around the arena, in arena units."""
 
-    def __init__(self, size_px: tuple[int, int], real: tuple[float, float] | None):
+    def __init__(self, size_px: tuple[int, int], real: tuple[float, float] | None, margin: float = 0.):
         W, H = size_px
         self.W, self.H = W, H
+        self.margin = margin
         rw, rh = real if real else (W - 1, H - 1)
-        self.sx = rw / max(W - 1, 1)
-        self.sy = rh / max(H - 1, 1)
+        self.sx = (rw + 2 * margin) / max(W - 1, 1)
+        self.sy = (rh + 2 * margin) / max(H - 1, 1)
         self.scale = (self.sx + self.sy) / 2
 
     def __call__(self, p: np.ndarray) -> np.ndarray:
         p = np.asarray(p, dtype=np.float64)
         out = np.empty_like(p)
-        out[..., 0] = p[..., 0] * self.sx
-        out[..., 1] = (self.H - 1 - p[..., 1]) * self.sy
+        out[..., 0] = p[..., 0] * self.sx - self.margin
+        out[..., 1] = (self.H - 1 - p[..., 1]) * self.sy - self.margin
         return out
 
     def to_px(self, q) -> np.ndarray:
         q = np.asarray(q, dtype=np.float64)
         out = np.empty_like(q)
-        out[..., 0] = q[..., 0] / self.sx
-        out[..., 1] = self.H - 1 - q[..., 1] / self.sy
+        out[..., 0] = (q[..., 0] + self.margin) / self.sx
+        out[..., 1] = self.H - 1 - (q[..., 1] + self.margin) / self.sy
         return out
 
     @staticmethod

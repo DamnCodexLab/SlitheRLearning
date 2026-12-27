@@ -15,8 +15,10 @@ Keys in the window:
     g      go / stop. Nothing stops the snake at the tape or the border: watch it
     1-4    while stopped: which waypoint of the course comes first; 1 is the full course
     click  while stopped: go to that point only, as on the open floor of training
-    h      swap head and tail, if the tracker has them the wrong way round
-The arrow is the heading the policy is told. Check it by eye before going.
+    h      while stopped: swap head and tail, if the tracker has them the wrong way round
+The arrow is the heading the policy is told. Check it by eye before going: after that,
+head and tail stay the way they were. The thin green frame is where the border is taken
+to be; it follows the tape until go and must lie on it.
     q      quit
 
 The wave fades out within a second after stopping, and also when the computer or
@@ -36,11 +38,15 @@ import cv2
 import numpy as np
 
 from .policy import ACTION_SECONDS, GOAL_RADIUS, ROUTE, WAYPOINT_RADIUS, CPGState, Policy
-from .vision import Vision, open_camera
+from .vision import Snake, Vision, open_camera
 
 # Stop when the snake is hidden this long. The policy is told how old each picture is, as a
 # share of 3 s, and training never left it without a picture for longer. A decision; was 1 s.
 LOST_SECONDS = 3.
+# A picture is not used when its points lie further from those of the last picture used than
+# half the body, 17 cm, plus what the snake can crawl in between. 0.2 m/s is assumed: twice
+# the fastest gait measured, 11 cm/s.
+JUMP, SPEED = 0.17, 0.2
 STILL = CPGState(np.zeros(8), 0., 0.)  # the gait when no board is connected: straight
 HERE = Path(__file__).parent
 
@@ -122,6 +128,22 @@ class Run:
         self.next = self.seen = time.perf_counter()
         self.snake = None
 
+    def steady(self, snake, now):
+        """This picture's snake with head and tail as in the last picture used; None if it jumped.
+
+        The tracker swaps the two now and then and keeps them swapped for up to 4 s: 10 times
+        in 18 minutes of recordings without a hand (2026-12-28). The snake cannot turn round
+        between two pictures, and which end is the head was checked by eye before going."""
+        if snake is None or self.snake is None:
+            return snake
+        last = self.snake.points
+        if np.abs(snake.points[::-1] - last).sum() < np.abs(snake.points - last).sum():
+            points = snake.points[::-1]
+            ahead = points[0] - points[1]
+            snake = Snake(points, ahead / np.linalg.norm(ahead))
+        far = np.linalg.norm(snake.points - last, axis=1).mean()
+        return snake if far <= JUMP + SPEED * (now - self.seen) else None
+
     def update(self, snake, now):
         """After the policy has seen this picture. snake: None if it was not found in it.
 
@@ -182,7 +204,7 @@ def main(camera, policy, board, title):
     def stop(why):
         nonlocal run
         board.stop()
-        run = None
+        run, vision.hold = None, False
         say(f'STOP: {why}')
 
     cv2.namedWindow('snake')
@@ -201,6 +223,8 @@ def main(camera, policy, board, title):
                         stop(str(error))
             snake = vision.look(frame, taken)
             now = time.perf_counter()
+            if run:
+                snake = run.steady(snake, now)
             ahead = policy.see(snake.points, state, taken, now) if snake else None
             if run:
                 why, decision = run.update(snake, now)
@@ -228,7 +252,7 @@ def main(camera, policy, board, title):
             key = cv2.waitKey(1) & 0xFF
             if key == ord('q'):
                 break
-            if key == ord('h'):
+            if key == ord('h') and run is None:
                 vision.tracker.flip_head()
             if ord('1') <= key < ord('1') + len(ROUTE) - 1 and run is None:
                 route = ROUTE[key - ord('0'):]
@@ -237,7 +261,7 @@ def main(camera, policy, board, title):
                 if run:
                     stop('key')
                 else:
-                    run = Run(policy, board, route)
+                    run, vision.hold = Run(policy, board, route), True
                     say(f'GO to {route.round(2).tolist()}')
     finally:
         camera.close()

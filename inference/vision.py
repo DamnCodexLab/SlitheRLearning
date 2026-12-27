@@ -15,7 +15,14 @@ import numpy as np
 from .tracker import PxToReal, SnakeTracker
 
 CALIBRATION = Path(__file__).with_name('calibration')
-FLAT_WIDTH = 800     # pixels of the top view; the tracker is tuned for this
+FLAT_WIDTH = 800     # pixels of the arena's long side in the top view; the tracker is tuned for this
+# cm of floor the top view shows around the border. The body stands some cm high and so shows
+# 3-5 cm further out than it is at the far border, and the tracker drops what touches the
+# picture's edge: with the edge 6 cm beyond the snake it was found in 84 % of the pictures,
+# at 10 cm in 99 % (61 recordings, 2026-12-28). 20 is assumed: the snake may also reach over
+# the border as long as its centre is inside.
+MARGIN = 20.
+FLOOR = (170, 170, 170)  # painted where the camera sees no floor. Assumed; the floor is 154-221.
 FOLLOW_SECONDS = 1.  # how often to correct a slowly drifting camera
 MAX_DRIFT = 30.      # pixels; a larger jump is a mistake
 
@@ -260,17 +267,22 @@ def refine_quad(frame: np.ndarray, quad: np.ndarray, reach: float = 20.0, min_pt
     return np.array(out, np.float32), ""
 
 
-def flat_size(real):
-    """Pixels of the top view of an arena of this size."""
+def flat_size(real, margin=0.):
+    """Pixels of the top view of an arena of this size, with this much floor around it."""
     scale = FLAT_WIDTH / max(real)
-    return round(real[0] * scale), round(real[1] * scale)
+    return round((real[0] + 2 * margin) * scale), round((real[1] + 2 * margin) * scale)
 
 
-def flatten(frame, corners, size):
-    """The arena seen from straight above. corners: top-left, top-right, bottom-right, bottom-left."""
+def flatten(frame, corners, size, target=None, flags=cv2.INTER_LINEAR, fill=0):
+    """The arena seen from straight above. corners: top-left, top-right, bottom-right, bottom-left.
+
+    target: where they go in the top view; its own corners if not given. fill: the colour
+    where the camera saw nothing."""
     width, height = size
-    target = np.float32([[0, 0], [width - 1, 0], [width - 1, height - 1], [0, height - 1]])
-    return cv2.warpPerspective(frame, cv2.getPerspectiveTransform(corners, target), size, flags=cv2.INTER_LINEAR)
+    if target is None:
+        target = np.float32([[0, 0], [width - 1, 0], [width - 1, height - 1], [0, height - 1]])
+    return cv2.warpPerspective(frame, cv2.getPerspectiveTransform(corners, target), size, flags=flags,
+                               borderMode=cv2.BORDER_CONSTANT, borderValue=fill)
 
 
 def camera_position(corners, real, lens):
@@ -283,33 +295,50 @@ def camera_position(corners, real, lens):
 
 
 class Vision:
-    """Finds the snake. smooth=False gives the raw positions, for measurements."""
+    """Finds the snake. smooth=True lets the tracker filter the points over time: steadier
+    when the snake lies still, 50-240 ms late when it crawls. Training has no such filter."""
 
-    def __init__(self, camera_name, smooth=True):
+    def __init__(self, camera_name, smooth=False):
         arena = json.loads((CALIBRATION / 'arena.json').read_text(encoding='utf-8'))
         self.lens = find_lens(camera_name)
         if arena['lens'] != (self.lens.tag() if self.lens else ''):
             sys.exit(f"The arena was calibrated with lens '{arena['lens'] or 'none'}', but camera "
                      f"'{camera_name}' uses another one. Run: python -m scripts.camera.arena")
         self.corners = np.array(arena['corners'], np.float32)  # in the straightened picture
-        self.size = flat_size(arena['real'])
-        self.to_cm = PxToReal(self.size, arena['real'])
+        width, height = arena['real']
+        self.size = flat_size(arena['real'], MARGIN)
+        self.to_cm = PxToReal(self.size, arena['real'], MARGIN)
+        self.border = np.float32(self.to_cm.to_px([[0, height], [width, height], [width, 0], [0, 0]]))
         self.tracker = SnakeTracker(smooth=smooth, **arena.get('colours', {}))
         self.tracker.cm_per_px = self.to_cm.scale
+        self.tracker.arena_px = FLAT_WIDTH
         self.tracker.tape_segments = [self.to_cm.to_px([line['p1'], line['p2']]) for line in arena['segments']]
         if self.lens:  # the lens file belongs to the resolution the corners were measured at
             *foot, height = camera_position(self.corners, arena['real'], self.lens)
             self.tracker.camera = (*self.to_cm.to_px(foot), height)
         self.checked = -np.inf  # when the corners were last compared with the tape
         self.followed = False   # were they ever corrected?
+        # run.py sets this while the snake runs: the corners stay. Fitting them takes as long
+        # as a picture, and with a snake and hands at the tape it pulled a corner up to
+        # 46 pixels away in the recordings of 2026-12-26.
+        self.hold = False
+        self.seen = self.unseen = None  # where the lens gives a picture; where the top view has none
         self.flat = self.state = None
 
     def look(self, frame, t):
         """The snake in a camera picture taken at time t, or None if it is hidden."""
+        if self.seen is None:
+            self.seen = np.full(frame.shape[:2], 255, np.uint8)
+            if self.lens:
+                self.seen = self.lens.undistort(self.seen)
         if self.lens:
             frame = self.lens.undistort(frame)
+        corners = self.corners
         self._follow(frame, t)
-        self.flat = flatten(frame, self.corners, self.size)
+        if self.unseen is None or self.corners is not corners:
+            self.unseen = flatten(self.seen, self.corners, self.size, self.border, cv2.INTER_NEAREST) == 0
+        self.flat = flatten(frame, self.corners, self.size, self.border, fill=FLOOR)
+        self.flat[self.unseen] = FLOOR  # black there would count as the snake's dark servos
         self.state = self.tracker.update(self.flat, t)
         if self.state is None or self.state.held:
             return None
@@ -318,7 +347,7 @@ class Vision:
 
     def _follow(self, frame, t):
         """Move the corners with the tape when the camera drifts."""
-        if t - self.checked <= FOLLOW_SECONDS:
+        if self.hold or t - self.checked <= FOLLOW_SECONDS:
             return
         self.checked = t
         # The first time it may have drifted far since the calibration.
@@ -331,7 +360,8 @@ class Vision:
                 self.followed = True
 
     def picture(self):
-        """The top view with what the tracker found drawn on it."""
+        """The top view with what the tracker found drawn on it, and the border where it is taken to be."""
         view = self.flat.copy()
+        cv2.polylines(view, [np.int32(self.border)], True, (0, 200, 0), 1, cv2.LINE_AA)
         self.tracker.draw(view, self.state, self.to_cm, 'cm')
         return view

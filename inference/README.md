@@ -29,7 +29,8 @@ The same without an Arduino, on an FPGA: [fpga/dwc](../fpga/dwc/README.md#drive-
 3. If the camera moved: `python -m scripts.camera.arena --camera Innomaker`
 4. `python -m inference.run --camera Innomaker --port COM3`
 5. Lay the snake on the course. The arrow must point the way it would crawl; if it points
-   backward, press `h`. Press `1` to `4` for the waypoint that comes first (`1` is the full
+   backward, press `h`. The thin green frame must lie on the border's tape; it follows the
+   tape until you go. Press `1` to `4` for the waypoint that comes first (`1` is the full
    course from the top right), or click a point on an open floor. Then press `g`.
 
 Without `--port` it only shows what the camera finds.
@@ -82,7 +83,7 @@ Decided, not built:
 ## Recognition
 
 Training assumes the snake is found wherever it is: 5 mm noise, 5 % of the pictures
-missing. Measured on 2026-12-28, with `vision.py` and `tracker.py` as they are, on 61
+missing. Measured on 2026-12-28, with `vision.py` and `tracker.py` as they were before the changes below, on 61
 recordings (40,719 pictures, 30 a second) and on still scenes checked with a ruler. The
 recordings and the scripts of that day are not in the repository.
 
@@ -98,15 +99,35 @@ recordings and the scripts of that day are not in the repository.
   pictures were picked for that count, not from the tracker.)
 - **Slanted tape is found** by `scripts/camera/tape.py`: a piece of 51.6 cm at 53°.
 
-**To be changed** (decided on 2026-12-28, not built)
+**Changed on 2026-12-28**
 
-| What was measured | What will be done |
+| What was measured | What was done |
 | --- | --- |
-| The snake is lost when it comes near the edge of the top view: found in 99 % of the pictures with the edge 10 cm beyond its outermost axis, 84 % at 6 cm, 53 % at 4 cm, 26 % at 0 cm. A track that was already running does not help. On the floor, 6 cm from the far border: not found in the first 10 pictures, head and tail swapped in the next 4. The body stands some cm high, so it shows 3–5 cm further out than it is, and the tracker drops green that touches the picture's edge. | The top view shows 20 cm around the border. With that, 100 % in the same test. 20 cm is assumed: 10 cm were enough in the recordings, and the snake may reach over the border as long as its centre is inside. Coordinates do not change. |
-| `tracker.py` scales its pixel sizes by the picture's width, 800 pixels. A wider picture would change them by 1.19 although the snake is as large as before. | The tracker takes them from the centimetres per pixel. Without the margin its answers must stay the same on the recordings. |
+| The snake is lost when it comes near the edge of the top view: found in 99 % of the pictures with the edge 10 cm beyond its outermost axis, 84 % at 6 cm, 53 % at 4 cm, 26 % at 0 cm. A track that was already running does not help. On the floor, 6 cm from the far border: not found in the first 10 pictures, head and tail swapped in the next 4. The body stands some cm high, so it shows 3–5 cm further out than it is, and the tracker drops green that touches the picture's edge. | The top view shows 20 cm around the border (`MARGIN`). With that, 100 % in the same test. 20 cm is assumed: 10 cm were enough in the recordings, and the snake may reach over the border as long as its centre is inside. Coordinates do not change. Where the camera sees no floor, below the near border, the view is painted grey. |
+| `tracker.py` scales its pixel sizes by the picture's width, 800 pixels. A wider picture would change them by 1.19 although the snake is as large as before. | The tracker is told how many pixels the arena is wide (`arena_px`) and scales by that. |
 | Smoothing takes the jitter of a still snake from 1.08 mm to 0.49 mm. While crawling it lags 50, 125 and 242 ms at 30, 10 and 5 pictures a second, and the CPG's shape then fits the points to 8.1, 15.8 and 24.3 mm where it fits the unsmoothed ones to 6.1 mm. | Smoothing off, as in training. |
-| The corners of the border are fitted again once a second. That picture takes 84 ms where the others take 44 ms (computer otherwise idle; 271 and 128 ms with other work running, which matches the LED run). In 9 of 59 recordings the fit pulled a corner more than 5 pixels away, 46 at most, which is 12 cm. Why was not looked for. | Fitted once when the program starts, then held while the snake runs. The camera does not move during a run. |
-| Head and tail are swapped 10 times in 32,030 pictures without a hand, once in 107 s of recording, and stay swapped for 5 to 115 pictures. The full course allows 174 s. The tail's red and orange wires fall into the colour range of the head's tape (checked on the colours, not case by case). | A picture whose head is more than half a body length from the head in the picture before is not used. Not yet tried on the recordings. |
+| The corners of the border are fitted again once a second. That picture takes 84 ms where the others take 44 ms (computer otherwise idle; 271 and 128 ms with other work running, which matches the LED run). In 9 of 59 recordings the fit pulled a corner more than 5 pixels away, 46 at most, which is 12 cm. Why was not looked for. | The corners follow the tape until `g` is pressed and are held while the snake runs. The camera does not move during a run. The top view shows the border as a thin green frame, to check before going. |
+| Head and tail are swapped 10 times in 32,030 pictures without a hand, once in 107 s of recording, and stay swapped for 5 to 115 pictures. The full course allows 174 s. The tail's red and orange wires fall into the colour range of the head's tape (checked on the colours, not case by case). | While the snake runs, `run.py` keeps head and tail the way they were at go: a picture that fits the last one better turned round is turned round. A picture whose points are then still further than 17 cm, plus 0.2 m/s since the last one, from those of the last picture used is not used. |
+
+What the changes do was checked on recorded pictures only, not yet with the camera and the
+robot running:
+
+- **Without the margin the changed code answers as the old one:** 61 recordings, 41,329
+  pictures, the same pictures found, the same points.
+- **With the margin, at the border:** the snake lying still 6 cm from the far border is
+  found in 166 of 166 pictures (156 before); lying half outside the top left corner, in 222
+  of 237 (108 before). Its position 13 to 25 cm from the far border and at the right border
+  stays the same to 0.2 cm.
+- **With the margin, in the 61 recordings,** where the snake was seldom near the border,
+  nothing is gained: 735 pictures lost against 739. The centres are 0.12 cm apart in the
+  median; in 175 pictures, 61 of them without a hand, more than 5 cm.
+- **Head and tail:** in the recordings `run.py`'s rule turns 719 pictures round and leaves
+  out 153, of which 123 are one recording where the snake was carried a metre by hand.
+  Elsewhere it leaves out no picture without a hand at the snake.
+- **Still open:** without the head's tape the eight points can sit one joint, 4.9 cm, too
+  far toward the tail when green wires leave it. Seen in the scene 6 cm from the far border,
+  recorded before the tail's wires were wrapped: there the margin moved all eight points by
+  one joint. The head's tape was found in 6 of 633 pictures of four still scenes.
 
 **The goal marker** is a disc cut from an orange-brown envelope, lying flat. Its centre is
 found once before the run and held: the snake crawls over it at the end.
