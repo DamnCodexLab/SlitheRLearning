@@ -218,8 +218,8 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
   observation.
 
   [Tracking](sim/tracking.py) stands in for the video recognition. An episode draws 5 to 30
-  recognized pictures a second, each up to 30% of that spacing early or late, 0.10-0.70 s
-  old (`CAMERA_DELAY`, from LED runs), with 5 mm noise on the points; in 5% of the
+  recognized pictures a second, each up to 30% of that spacing early or late. A picture is
+  0.10-0.70 s old, and that delay drifts to a new value every 5 s (`CAMERA_DELAY`, from LED runs), with 5 mm noise on the points; in 5% of the
   pictures the snake is not found. Rate, jitter, noise and misses are assumed. Rewards and
   failures use the true body.
 - [Reward](envs/reward.py) is one field over the arena: the shortest route around the tape, on a 2 cm grid with diagonal steps, from

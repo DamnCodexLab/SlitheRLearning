@@ -47,10 +47,14 @@ RECOGNITION: dict[str, Any] = dict(
     # 2026-12-27 (scripts/sysid/latency.py, camera -> computer): the camera alone 0.06-0.19
     # (5-95 % of 197 switches), the recognition 0.045-0.31 a picture on top, and 0.15-0.68 in
     # all (155 switches) with pictures waiting in the driver while another program loaded
-    # the computer. The range covers that run and one that reads the newest picture. In the
-    # real loop the delay changes from picture to picture; here it is drawn once an episode.
+    # the computer. The range covers that run and one that reads the newest picture.
     # Was 0.24-0.46.
     delay=(0.10, 0.70),
+    # s. The delay is not fixed: in that run it wandered over nearly the whole range, slowly.
+    # Two switches 1 s apart differed by 0.06 s (median) and their delays correlated 0.66,
+    # 5 s apart 0.36, 10 s apart 0.17. So it drifts in a straight line from one value drawn
+    # from the range to the next, each taking this long. Was one value for an episode.
+    drift=5.,
     # That run recognized 8.5 a second, the one of 2026-12-17 13, and the camera gives 27-30.
     # The range is assumed around them and reaches down to 5 for a slower computer.
     fps=(5., 30.),

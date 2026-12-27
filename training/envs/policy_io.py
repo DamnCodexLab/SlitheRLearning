@@ -24,7 +24,8 @@ ACTIONS = 3           # actions the policy sees; the newest is the one the CPG i
 # heading is then 2 deg (rms) off the true one while a gait is held, where the body's own
 # direction is 7 deg off, and 3 deg off when a random action replaces the gait every 2 s. That
 # holds from 5 to 30 pictures a second and for pictures up to 0.6 s late, although a late
-# picture is fitted with the CPG's commands of now (10 episodes of 60 s, 2026-12-27). Longer
+# picture is fitted with the CPG's commands of now. If every picture were late by a time of
+# its own, 0.15-0.84 s, it would be 3.5 and 4 deg (10 episodes of 60 s each, 2026-12-27). Longer
 # windows were worse when they were tried at 10 pictures a second: 5 deg with 2.5 s, 6 with 3 s.
 WINDOW = 2.0
 # Keeps the fit from inventing a swing or a turn out of a handful of pictures, as at the start
