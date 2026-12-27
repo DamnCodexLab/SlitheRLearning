@@ -1,4 +1,5 @@
 import unittest
+from importlib.util import find_spec
 from contextlib import redirect_stdout
 from io import StringIO
 from types import SimpleNamespace
@@ -15,7 +16,87 @@ from envs.policy_io import action_to_params, get_observation, observation_parts
 from envs.reward import step_reward
 from gait import CPG
 from rl.callbacks import EpochReport
+from rl.sac import GaitSAC
 from sim import Simulation
+
+
+@unittest.skipUnless(find_spec('mujoco_warp'), 'Optional MuJoCo Warp backend')
+class WarpTests(unittest.TestCase):
+    def test_sac_checkpoint(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        import torch
+        from stable_baselines3 import SAC
+        from rl.checkpoint import load_checkpoint, save_checkpoint
+        from rl.warp_env import WarpEnv, WarpSAC
+
+        batch = WarpEnv(2)
+        self.addCleanup(batch.close)
+        device = batch.snakes.device
+        model = WarpSAC('MlpPolicy', batch, buffer_size=8, device=device, seed=42,
+                        train_freq=1, learning_starts=0, gradient_steps=1, batch_size=8)
+        before = next(model.actor.parameters()).detach().clone()
+        model.learn(2)
+        self.assertFalse(torch.equal(before, next(model.actor.parameters())))
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'test.zip'
+            save_checkpoint(model, path)
+            restored = load_checkpoint(path, batch, device, WarpSAC)
+            self.assertEqual(restored.replay_buffer.pos, 1)
+            for key in model.replay_buffer.fields:
+                self.assertTrue(torch.equal(getattr(model.replay_buffer, key),
+                                            getattr(restored.replay_buffer, key)))
+            cpu = SAC.load(path, device='cpu')
+            obs = model._last_obs.cpu().numpy()
+            np.testing.assert_allclose(model.predict(obs, deterministic=True)[0],
+                                       cpu.predict(obs, deterministic=True)[0], atol=1e-5)
+
+    def test_independent_worlds(self):
+        import torch
+        from envs.config import ACTION_SECONDS, EPISODE_SECONDS, BODY_RADIUS
+        from rl.warp_env import WarpEnv, TensorReplay
+
+        batch = WarpEnv(3, review=False)
+        self.addCleanup(batch.close)
+        snakes = batch.snakes
+        arena = batch.template.arena
+        for stage in reversed(STAGES):
+            batch.env_method('set_stage', stage)
+            obs = batch.reset()
+            xy = snakes.frames[:, -1, :-1]
+            for i in range(batch.num_envs):
+                arena.goal = snakes.goal[i].cpu().numpy()
+                pos = xy[i].cpu().numpy()
+                self.assertFalse(arena.failure(pos, START_MARGIN))
+                self.assertTrue(arena.valid_goal(arena.goal))
+                self.assertAlmostEqual(arena.route_distance(pos.mean(axis=0)), snakes.remaining[i].item(), places=5)
+        points = np.random.default_rng(5).uniform(0., arena.high, (20, 3, snakes.j, 2))
+        masks = snakes.failure(torch.as_tensor(points, device=snakes.device), BODY_RADIUS)
+        for mask, expected in zip(masks, arena.failure_masks(points)):
+            np.testing.assert_array_equal(mask.cpu(), expected)
+
+        # Exercise first-tick success, timeout and a continuing rollout in one batch.
+        snakes.goal[0] = snakes.history[0, -1, 0]
+        snakes.ticks[1] = round((EPISODE_SECONDS-ACTION_SECONDS)/snakes.dt)
+        actions = torch.zeros_like(snakes.action)
+        new, terminal, reward, ended, timeout, success = snakes.step(actions)
+        self.assertEqual(success.tolist(), [True, False, False])
+        self.assertEqual(timeout.tolist(), [False, True, False])
+        self.assertEqual(snakes.ticks.tolist(), [0, 0, round(ACTION_SECONDS/snakes.dt)])
+        self.assertTrue(torch.isfinite(new).all())
+        self.assertFalse(torch.equal(new[1], terminal[1]))
+        self.assertTrue(torch.equal(new[2], terminal[2]))
+        cpg = batch.template.cpg
+        cpg.set_params(**action_to_params(np.zeros(actions.shape[1])))
+        cpg.advance(ACTION_SECONDS)
+        np.testing.assert_allclose(snakes.wave[2, :snakes.j].cpu(), cpg.phi, atol=1e-10)
+        np.testing.assert_allclose(snakes.wave[2, -4:].cpu(),
+                                   [cpg.r[0], cpg.r_dot[0], cpg.offset, cpg.offset_dot], atol=1e-10)
+        buffer = TensorReplay(6, batch.observation_space, batch.action_space, device=snakes.device, n_envs=3)
+        buffer.add_batch(obs, terminal, actions, reward, ended, timeout)
+        self.assertEqual((buffer.dones[0]*(1-buffer.timeouts[0])).tolist(), [1., 0., 0.])
+        self.assertTrue(torch.equal(buffer.next_observations[0], terminal))
+        self.assertEqual(buffer.sample(4).observations.device, obs.device)
 
 
 class RobotTests(unittest.TestCase):
@@ -155,6 +236,17 @@ class EnvTests(unittest.TestCase):
             self.assertEqual(info['reason'], 'timeout')
             self.assertAlmostEqual(reward, step_reward(start - info['route_distance'], 0.02, 'timeout'))
 
+    def test_independent_servo_targets(self):
+        sim = Simulation(randomize=True)
+        sim.reset(np.random.default_rng(42))
+        motor = sim.random
+        motor.settings['motor_noise'] = 0.
+        angles = np.zeros(sim.n_joints)
+        angles[3] = 30.
+        expected = motor.offset.copy()
+        expected[3] += 30. * motor.gain[3]
+        np.testing.assert_allclose(motor.command(angles), expected)
+
     def test_randomization(self):
         with SnakeEnv() as env:
             m = env.sim.m
@@ -178,6 +270,21 @@ class EnvTests(unittest.TestCase):
 
 
 class CurriculumTests(unittest.TestCase):
+    def test_gait_warmup(self):
+        with SnakeEnv() as env:
+            model = GaitSAC('MlpPolicy', env, seed=42, buffer_size=32, device='cpu')
+            # Simulate four vector steps with 16 parallel workers.
+            samples = []
+            for step in range(4):
+                model.num_timesteps = step * 16
+                actions, stored = model._sample_action(64, n_envs=16)
+                np.testing.assert_array_equal(actions, stored)
+                self.assertTrue(all(env.action_space.contains(a) for a in actions))
+                samples.append(actions)
+            held = np.all(np.array(samples) == samples[0], axis=(0, 2))
+            self.assertTrue(held.any() and not held.all())
+            self.assertTrue(np.all(np.abs(samples[0][held, 2]) < 0.5))
+
     def test_promotion(self):
         with SnakeEnv(review=True) as train, SnakeEnv() as evaluation, redirect_stdout(StringIO()):
             callback = EpochReport(Monitor(evaluation))

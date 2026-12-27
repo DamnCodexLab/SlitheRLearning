@@ -82,6 +82,15 @@ ACTION_RANGES = dict(
     bias=(-15., 15.),
 )
 
+# Forward motion on the floor within ACTION_RANGES, not demonstrations of reaching a goal.
+# Serpentine (video frequency), then fixed gaits 1 and 2 from 2026-12-26.
+# Same order and units as ACTION_RANGES.
+FORWARD_GAITS = (
+    (0.56, 30., 32.73, 0.),
+    (0.8, 45., 30., 0.),
+    (1., 45., 30., 0.),
+)
+
 # Reward
 # Getting closer pays the same anywhere on the route. Time costs every second: without it
 # the stage 3 policy wriggled in place at the smallest swing until the time limit (6 of 8

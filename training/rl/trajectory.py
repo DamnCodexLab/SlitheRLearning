@@ -19,8 +19,8 @@ def record_epoch(model, directory, epoch, seed=48763, stage=5):
     with SnakeEnv(stage) as env, imageio.get_writer(
         str(path), fps=fps, codec='libx264', pixelformat='yuv420p'
     ) as video:
-        obs, _ = env.reset(seed=seed)
         sim, arena = env.sim, env.arena
+        obs, _ = env.reset(seed=seed)
 
         width, height = arena.high
         right, bottom = round(LEFT + width * SCALE), round(TOP + height * SCALE)
@@ -49,10 +49,10 @@ def record_epoch(model, directory, epoch, seed=48763, stage=5):
         draw.circle(goal, 4, '#148052')
         trail = []
 
-        def frame(status):
+        def frame(status, xy, time):
             image = base.copy()
             draw = ImageDraw.Draw(image)
-            body = [tuple(p) for p in pixels(sim.get_positions())]
+            body = [tuple(p) for p in pixels(xy)]
             trail.append(body[0])
             if len(trail) > 1:
                 draw.line(trail, orange, 4)
@@ -60,7 +60,7 @@ def record_epoch(model, directory, epoch, seed=48763, stage=5):
             for point in body[1:]:
                 draw.circle(point, 10, blue, 'white', 2)
             draw.circle(body[0], 11, orange, 'white', 2)
-            draw.text((right, 14), f'{sim.time:.2f} s    /    {status}', ink, font, anchor='rt')
+            draw.text((right, 14), f'{time:.2f} s    /    {status}', ink, font, anchor='rt')
             draw.text((60, 48), 'Head path', orange, small)
             draw.text((175, 48), 'Body', blue, small)
             draw.text((245, 48), 'Goal', '#148052', small)
@@ -68,15 +68,15 @@ def record_epoch(model, directory, epoch, seed=48763, stage=5):
 
         def capture():
             if sim.time + 1e-9 >= len(trail) / fps:
-                video.append_data(frame('Running'))
+                video.append_data(frame('Running', sim.get_positions(), sim.time))
 
         env.on_running = capture
-        video.append_data(frame('Running'))
+        video.append_data(frame('Running', sim.get_positions(), sim.time))
         while True:
             action, _ = model.predict(obs, deterministic=True)
             obs, _, done, timeout, info = env.step(action)
             if done or timeout:
-                last = frame(info['reason'] or 'timeout')
+                last = frame(info['reason'] or 'timeout', sim.get_positions(), sim.time)
                 for _ in range(fps):
                     video.append_data(last)
                 break

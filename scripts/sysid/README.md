@@ -37,10 +37,20 @@ tether. Pull slowly and low, near the wheels, and read the scale when it starts 
 | Pull forward | 40 gw, another reading 40–45 gw | `WHEEL_FRICTION` = 0.392 N × 7.5 mm / 16 wheels = 1.84e-4 N m |
 | Pull sideways | 210 gw | Wheel–floor friction 210 / 212 ≈ 1.0 |
 
-Still missing: how hard the hand-held cable pulls on the tail. `tether_force` in
-`training/sim/config.py` uses 0.35–0.45 N (35–45 gw), the pull that makes the model
-crawl as fast as two recordings of 2026-12-24/25. Hook a scale to the cable where it
-leaves the snake to replace that fit with a measurement.
+## Replay comparison
+
+Run `python -m scripts.sysid.replay /path/to/gaits.h` with the nine six-second
+gaits from December 26. The older six ten-second recordings use a different
+header. For each gait the script averages 20 randomized trials, seeds 100–119,
+then compares the mean to the video estimates. Gait 1 had inconsistent cable
+handling. The other eight each have only one recording.
+
+The original ranges at 1d2a42b gave mean absolute errors of 6.71 cm/s and
+80.5°. With `motor_gain` updated to 0.55–0.70 (and `real2sim` servo/cable
+ranges) the errors across all eight pre-trim recordings are 6.70 cm/s and
+79.39°: these recordings predate the hardware `TRIM_DEG` correction and include
+1.25–2 Hz gaits above the 1 Hz action cap. Several physical effects can produce
+similar motion. The fitted values do not identify their individual causes.
 
 ## Camera timing before servo tests
 
@@ -71,8 +81,10 @@ directly above the joint. Run `python -m scripts.sysid.servo --joint 4 --camera 
   0.1 % change in friction.
 - **Speeds alone cannot tell the frictions apart.** More grip and easier wheels
   change the speed alike. That is why the hand measurements come first.
-- **Recognized positions shift outward near the edges**, up to a few centimetres.
-  The camera calibration is for the floor, and the ribs sit 4–6 cm above it.
+- **Recognized positions no longer shift outward near the edges.** The camera
+  calibration is for the floor and the ribs reach 6 cm above it, so until
+  2026-12-26 positions were up to about 3 cm off. `inference/vision.py` now
+  corrects this. Older `track.csv` files still have the shift.
 - **Servo delay includes camera latency.** The script records video and detects markers
   offline. Keep the fitted delay as an upper bound. Neither LED run reproduces
   this recording workload or the angle fitting method, so avoid subtracting a fixed median.

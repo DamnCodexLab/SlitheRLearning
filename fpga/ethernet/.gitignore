@@ -1,0 +1,9 @@
+/sender
+/build/
+*.jou
+*.log
+.Xil/
+xsim.dir/
+*.pb
+*.wdb
+clockInfo.txt

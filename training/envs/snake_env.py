@@ -1,4 +1,5 @@
 from collections import deque
+import math
 
 import gymnasium as gym
 import numpy as np
@@ -107,12 +108,12 @@ class SnakeEnv(gym.Env):
         return ended
 
     def _check_end(self):
-        xy = self.sim.get_positions()
-        self.distance = float(np.linalg.norm(xy[0] - self.arena.goal))
+        xy = self.sim.positions()
+        self.distance = math.hypot(*(xy[0] - self.arena.goal))
         if len(self.route) > 1 and self.distance <= WAYPOINT_RADIUS:
             self.route.pop(0)  # reached: the next waypoint is the goal now
             self.arena.goal = self.route[0]
-            self.distance = float(np.linalg.norm(xy[0] - self.arena.goal))
+            self.distance = math.hypot(*(xy[0] - self.arena.goal))
         if CENTRE_ONLY:
             self.reason = self.arena.failure(xy.mean(axis=0, keepdims=True), -self.arena.body_radius)
         else:

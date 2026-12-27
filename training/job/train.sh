@@ -26,4 +26,6 @@ export OMP_NUM_THREADS=1
 export MKL_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1
 
+# One MuJoCo environment per CPU; SAC itself runs on the GPU. Not --warp: the GPU copy of the
+# environment does not follow envs/snake_env.py at present, see training/README.md.
 exec python -u train.py --n-envs "$SLURM_CPUS_PER_TASK" --device cuda "$@"

@@ -33,6 +33,53 @@ SAC uses batches of 2048 and one gradient update per four collected transitions
 after a warm-up of 10,000 transitions (`train_freq=4`, `gradient_steps=n_envs`),
 with a learning rate of 6e-4, twice the SB3 default.
 
+During warm-up each worker chooses every two seconds between uniform random
+actions and holding one perturbed [forward gait](envs/config.py), with equal
+probability. These three gaits moved the real snake forward within the configured
+action ranges. The simulator supplies the actual transitions and rewards,
+including any collisions. After warm-up SAC controls all four parameters without
+guidance.
+
+Start a fresh run after the December 26 physics change. Earlier checkpoints
+still load, but their buffers and curriculum scores describe different dynamics.
+
+### GPU training (experimental)
+
+**Does not run at present.** The GPU copy of the environment,
+[envs/tensor_snake.py](envs/tensor_snake.py), still has the rules from before the
+waypoints: every module ends an episode, one goal is drawn from a box, the cable always
+pulls and time costs nothing. It stops at start-up because `GOAL_BOX` no longer exists.
+Train without `--warp` until it follows [envs/snake_env.py](envs/snake_env.py) again.
+
+With CUDA-enabled PyTorch, install the optional backend in the training environment:
+
+```sh
+python -m pip install "mujoco==4.1.0" "mujoco-warp==4.1.0" "warp-lang==1.20.1"
+python -m unittest test_snake.WarpTests
+python train.py --device cuda --warp --n-envs 32
+```
+
+On Slurm, submit from the repository root with
+`sbatch training/job/train.sh`. For now this starts one CPU environment per
+requested CPU, without `--warp`. With `--warp` the first run compiles Warp kernels,
+and the world count is set with e.g. `--n-envs 128`; the requested CPUs then run
+30-episode CPU evaluation in parallel alongside host tasks and video encoding.
+Keep the same count when resuming a replay buffer.
+
+With `--warp`, training physics, episode resets, randomization, CPG,
+observations, route rewards, replay sampling and SAC run on CUDA. Evaluation
+and video trajectories run on CPU workers using standard MuJoCo (up to the
+available CPU cores), since single-episode latency is much lower on CPU.
+Other CPU work includes startup tables, warm-up action sampling, logging,
+checkpoint I/O and video encoding.
+The default million-transition replay uses about 1.8 GB of device memory.
+Checkpoints include a CPU-readable buffer. The action and observation formats
+are unchanged. The GPU random stream and solver produce different rollouts.
+Compare evaluation success and transitions per second before scaling up.
+The unit test can also run Warp on CPU, which does not exercise CUDA graphs.
+
+### Checkpoints
+
 Use `--fine-tune models/<run>/best_model_stage_6.zip` to start a new run at
 stage 1 with a compatible model's actor, critics, target critics and entropy
 coefficient. The optimizers, replay buffer and curriculum start fresh.
@@ -188,7 +235,10 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
   This range was fitted to two recordings, not measured with a scale. Servo joint damping models back-EMF, so a servo
   turns at most about 600°/s (`SERVO_VELOCITY` in
   [make_description.py](../hardware/description/make_description.py)). Stages 2–6
-  scale each servo's torque, and with it its top speed, by 0.8–1.0.
+  scale each servo's torque, and with it its top speed, by 0.8–1.0. Each servo receives its own CPG target
+  with per-servo gain, offset, noise and delay. Mechanical interactions occur
+  in MuJoCo. See [the replay comparison](../scripts/sysid/README.md)
+  for calibration limits. The nominal XML and the Arduino commands are unchanged.
 
 ## Calibrate wheel friction
 

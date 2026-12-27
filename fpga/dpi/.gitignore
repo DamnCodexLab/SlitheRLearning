@@ -1,0 +1,5 @@
+/pi/dpi
+/build/
+*.jou
+*.log
+.Xil/
