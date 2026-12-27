@@ -69,12 +69,16 @@ ACTION_SECONDS = 2.0   # a decision every two gait cycles at 1 Hz; was 0.5 s. A 
 # No faster than 1 Hz: from 1.25 Hz the wheels of the real snake slid sideways and it crawled
 # slower with every step up to 2 Hz, while the model got faster. At 0.8 Hz the two agreed
 # (videos of 2026-12-26, one run per gait). Was 3 Hz.
-# Phase lag around 30 deg: there the real snake crawled 12-14 cm/s, at 60 deg only 3-4.
-# Below 30 deg it was never tried on the floor. Was 30-75 deg.
+# Phase lag close to 30 deg, the only lag at which the real snake is known to crawl well:
+# 12-14 cm/s there, at 39 deg two thirds of that (44 against 69 cm in 6 s, cable carried,
+# 2026-12-26) and at 60 deg only 3-4 cm/s. Below 30 deg it was never tried on the floor, and
+# at 15 deg the body no longer carries a wave: it flips from side to side as a C. The model
+# crawls fastest at 25-35 deg too (11 cm/s at 1 Hz and 50 deg, 6 at 15 deg, 8 at 45 deg).
+# A decision until other lags are recorded. Was 15-45 deg.
 ACTION_RANGES = dict(
     freq=(0.5, 1.),
     amp=(30., 50.),
-    phase=(15., 45.),
+    phase=(25., 35.),
     bias=(-15., 15.),
 )
 
