@@ -356,14 +356,16 @@ no picture older than the one before, gave a median of 0.26 s where the LED run 
 
 ### Known and not in the model
 
-- **The snake is lost more often near the border.** In 49 tracked recordings of 2026-12-26
-  (31,508 pictures) it was not found in 14%: in 12% with every axis 20 cm or more from the
-  border and in 41% nearer than that (1,859 pictures). There were 71 runs of ten or more
-  misses. Hands are in these recordings, and the snake being picked up. The model misses 5%
-  anywhere. Decided on 2026-12-28: the recognition is to be made robust instead.
-- **Some pictures take three times as long to recognize.** In the LED run of 2026-12-27 a
-  picture took 113 ms (median) and one in eleven 313 ms: for long stretches every sixth
-  to eighth picture, then none for a while. The cause is not known.
+- **The snake is lost near the edge of the camera's top view.** On 2026-12-28, in 61
+  recordings (40,719 pictures), it was not found in 1.80 %: 0.17 % with no hand near it,
+  7.5 % with one. With the edge of the picture 6 cm beyond the snake it is found in 84 %,
+  at 4 cm in 53 %. The model misses 5 % anywhere. The top view is to show 20 cm around the
+  border instead: see [inference](../inference/README.md#recognition). (14 % and 41 % near
+  the border stood here before; they came from how the pictures were picked.)
+- **Some pictures take longer to recognize.** In the LED run of 2026-12-27 a picture took
+  113 ms (median) and one in eleven 313 ms. The slow one is the picture in which the
+  border's corners are fitted again, once a second. That fit is to run once before the
+  snake starts.
 - **The delay starts at 0.10 s.** Through the Pi into the FPGA a picture is decoded after
   0.05–0.08 s, before the snake is found in it. Finding it is to be built on the FPGA.
   Measure again then and lower the range if needed.

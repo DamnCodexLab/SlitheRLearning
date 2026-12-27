@@ -67,9 +67,6 @@ How the loop differs from training:
 
 Open:
 
-- **The tracker smooths the points over time** (`smooth=True`, a one-euro filter). Training
-  lays the CPG's shape on unsmoothed points with 5 mm noise. What the filter does to the
-  heading is not measured.
 - **Nothing stops the snake at the tape or the border.** A person watches and presses `g`.
   The run still ends by itself at the goal and when the snake is hidden for 3 s.
 - **The delay of this loop is not measured.** `scripts/sysid/latency.py` measured the old
@@ -82,10 +79,67 @@ Decided, not built:
   seconds and not pictures.
 - **Finding the snake moves to the FPGA** once it works here.
 
-Measured on the recognition, which training assumes to be robust:
+## Recognition
 
-- 49 tracked recordings of 2026-12-26, 31,508 pictures: the snake was not found in 14%, in
-  12% with every axis 20 cm or more from the border and in 41% nearer than that. 71 times
-  it was lost for ten pictures or more in a row. Hands are in these recordings.
-- LED run of 2026-12-27 with the snake lying still: found in all 1,701 pictures, 8.5 a
-  second. A picture took 113 ms (median), and one in eleven took 313 ms.
+Training assumes the snake is found wherever it is: 5 mm noise, 5 % of the pictures
+missing. Measured on 2026-12-28, with `vision.py` and `tracker.py` as they are, on 61
+recordings (40,719 pictures, 30 a second) and on still scenes checked with a ruler. The
+recordings and the scripts of that day are not in the repository.
+
+**Good as it is**
+
+- **Positions on the floor:** three tape crosses, six distances to the border: the top view
+  and the ruler differ by 0.7 cm at most.
+- **The snake's position:** lying still 6 cm from the far border and 11 cm from the right
+  one, the head end is 0.4–0.7 cm from where the ruler has it (ruler read to 0.5 cm).
+- **Lost pictures away from the edge:** 1.80 % of all, 0.17 % with no hand within 20 cm of
+  the snake and 7.5 % with one. The longest gap was 2.3 s, with a hand; none passed the 3 s
+  at which the run stops. (14 % and 41 % stood here before. They came from how the
+  pictures were picked for that count, not from the tracker.)
+- **Slanted tape is found** by `scripts/camera/tape.py`: a piece of 51.6 cm at 53°.
+
+**To be changed** (decided on 2026-12-28, not built)
+
+| What was measured | What will be done |
+| --- | --- |
+| The snake is lost when it comes near the edge of the top view: found in 99 % of the pictures with the edge 10 cm beyond its outermost axis, 84 % at 6 cm, 53 % at 4 cm, 26 % at 0 cm. A track that was already running does not help. On the floor, 6 cm from the far border: not found in the first 10 pictures, head and tail swapped in the next 4. The body stands some cm high, so it shows 3–5 cm further out than it is, and the tracker drops green that touches the picture's edge. | The top view shows 20 cm around the border. With that, 100 % in the same test. 20 cm is assumed: 10 cm were enough in the recordings, and the snake may reach over the border as long as its centre is inside. Coordinates do not change. |
+| `tracker.py` scales its pixel sizes by the picture's width, 800 pixels. A wider picture would change them by 1.19 although the snake is as large as before. | The tracker takes them from the centimetres per pixel. Without the margin its answers must stay the same on the recordings. |
+| Smoothing takes the jitter of a still snake from 1.08 mm to 0.49 mm. While crawling it lags 50, 125 and 242 ms at 30, 10 and 5 pictures a second, and the CPG's shape then fits the points to 8.1, 15.8 and 24.3 mm where it fits the unsmoothed ones to 6.1 mm. | Smoothing off, as in training. |
+| The corners of the border are fitted again once a second. That picture takes 84 ms where the others take 44 ms (computer otherwise idle; 271 and 128 ms with other work running, which matches the LED run). In 9 of 59 recordings the fit pulled a corner more than 5 pixels away, 46 at most, which is 12 cm. Why was not looked for. | Fitted once when the program starts, then held while the snake runs. The camera does not move during a run. |
+| Head and tail are swapped 10 times in 32,030 pictures without a hand, once in 107 s of recording, and stay swapped for 5 to 115 pictures. The full course allows 174 s. The tail's red and orange wires fall into the colour range of the head's tape (checked on the colours, not case by case). | A picture whose head is more than half a body length from the head in the picture before is not used. Not yet tried on the recordings. |
+
+**The goal marker** is a disc cut from an orange-brown envelope, lying flat. Its centre is
+found once before the run and held: the snake crawls over it at the end.
+
+| On the floor | Hue | Saturation | Found by its colour alone |
+| --- | --- | --- | --- |
+| Floor | | 0–23 | |
+| Envelope | 16–18 | 112–132 | In all 166 pictures and nothing else; centre steady to 0.2 cm |
+| White breadboard | 105 | 41–60 | Yes in one picture, with 18 of 255 to spare |
+| Yellow sticky note | 36–66 | 14–63 | Half of it |
+| Pink paper | | 6–18 | No |
+
+The camera shows pale colours as nearly white. The head's red tape is at hue 0–10, six
+below the envelope: check again when the light changes.
+
+**Known, left for later**
+
+- The eight points slide one or two joints along the body onto the green wires behind the
+  tail: 54 times without a hand. Lying still at the far border it put the last point 1.6 cm
+  off.
+- With the body across a tape line the snake is lost in 0.33 % of the pictures, 0.96 %
+  near a right angle, against 0.13 % elsewhere. Probably the tracker cuts it in two where
+  it wipes the line out; not checked picture by picture.
+- A black cable on the floor was taken for 32 cm of tape. The map to come has slanted
+  lines, so cables can no longer be told from tape by their direction.
+- The loop's delay with the camera and the robot is still to be measured.
+
+**Order of the work**
+
+1. The changes above, checked on the recordings.
+2. Open loop on the present course, then closed loop.
+3. The next map goes into the set of training maps and the model is trained on from where
+   it is. Waypoints are then placed by a rule, in the middle of the corridor, the same in
+   training and here.
+4. The same through the Pi and the FPGA. The Pi only passes pictures on; snake, lines and
+   goal are found on the FPGA.
