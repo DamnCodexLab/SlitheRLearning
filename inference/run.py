@@ -1,7 +1,8 @@
 """Let the trained policy drive the real snake.
 
 Camera -> vision.py -> policy.py -> gait -> arduino/cpg, which moves the servos.
-Every 2 s the policy sees where the snake is and picks a new gait.
+Every picture in which the snake is found goes into what the policy knows, together with
+the state of the gait on the board at that moment. Every 2 s the policy picks a new gait.
 
 From the repository root, after calibrating the camera with scripts/camera/:
     python -m inference.run --camera Innomaker --port COM3
@@ -11,9 +12,11 @@ To see what the policy would do without moving, switch the servo supply off and
 leave the board connected.
 
 Keys in the window:
-    g      go / stop
-    click  set the goal, while stopped
+    g      go / stop. Nothing stops the snake at the tape or the border: watch it
+    1-4    while stopped: which waypoint of the course comes first; 1 is the full course
+    click  while stopped: go to that point only, as on the open floor of training
     h      swap head and tail, if the tracker has them the wrong way round
+The arrow is the heading the policy is told. Check it by eye before going.
     q      quit
 
 The wave fades out within a second after stopping, and also when the computer or
@@ -25,19 +28,58 @@ the cable fails. Every run is kept in runs_real/<time>/:
 import argparse
 import csv
 import struct
+import threading
 import time
 from pathlib import Path
 
 import cv2
 import numpy as np
 
-from .policy import ACTION_SECONDS, ARENA_SIZE, GOAL_RADIUS, CPGState, Policy
+from .policy import ACTION_SECONDS, GOAL_RADIUS, ROUTE, WAYPOINT_RADIUS, CPGState, Policy
 from .vision import Vision, open_camera
 
-GOAL = (1.98, 1.10)  # m; the goal of training
-LOST_SECONDS = 1.    # stop when the snake is hidden this long
-BORDER = 0.02        # m; stop when a joint gets this close to the edge
+# Stop when the snake is hidden this long. The policy is told how old each picture is, as a
+# share of 3 s, and training never left it without a picture for longer. A decision; was 1 s.
+LOST_SECONDS = 3.
+STILL = CPGState(np.zeros(8), 0., 0.)  # the gait when no board is connected: straight
 HERE = Path(__file__).parent
+
+
+class Camera:
+    """Reads pictures as fast as the camera gives them and keeps only the newest.
+
+    A picture that waits in the driver while the last one is recognized is old before anyone
+    looks at it: 0.15-0.68 s from a light changing to its recognition being done, where the
+    camera alone took 0.06-0.19 s (scripts/sysid/latency.py, 2026-12-27)."""
+
+    def __init__(self, capture):
+        self.capture = capture
+        self.fresh = threading.Condition()
+        self.picture = None  # the newest one nobody took yet, and when it was read
+        self.open = True
+        self.thread = threading.Thread(target=self._read, daemon=True)
+        self.thread.start()
+
+    def _read(self):
+        while self.open:
+            ok, frame = self.capture.read()
+            with self.fresh:
+                self.picture = frame, time.perf_counter()
+                self.open = self.open and ok
+                self.fresh.notify()
+
+    def newest(self):
+        """Waits for a picture newer than the last one taken. Returns it and when it was read."""
+        with self.fresh:
+            if not self.fresh.wait_for(lambda: self.picture or not self.open, timeout=2.) or not self.open:
+                raise SystemExit('The camera stopped')
+            picture, self.picture = self.picture, None
+        return picture
+
+    def close(self):
+        self.open = False
+        self.thread.join(1.)
+        self.capture.release()
 
 
 class Board:
@@ -54,14 +96,14 @@ class Board:
     def state(self):
         self.serial.reset_input_buffer()
         self.send(b'S')
-        answer = self.serial.read(43)
-        if len(answer) < 43 or answer[:2] != b'\xA5S' or sum(answer[2:-1]) & 0xFF != answer[-1]:
-            raise OSError('The board does not answer. Is arduino/cpg on it?')
-        *phi, r, r_dot = struct.unpack('<10f', answer[2:-1])
-        return CPGState(np.array(phi), np.full(8, r), np.full(8, r_dot))
+        answer = self.serial.read(47)
+        if len(answer) < 47 or answer[:2] != b'\xA5S' or sum(answer[2:-1]) & 0xFF != answer[-1]:
+            raise OSError('The board does not answer. Is the arduino/cpg of this commit on it?')
+        *phi, r, _, offset = struct.unpack('<11f', answer[2:-1])
+        return CPGState(np.array(phi), r, offset)
 
     def walk(self, freq, amp, phase, bias):
-        """Hz, then degrees. Repeat within a second or the snake stops."""
+        """Hz, then degrees. Repeat within 3 s or the snake stops."""
         self.send(b'G', struct.pack('<4f', freq, amp, phase, bias))
 
     def stop(self):
@@ -74,14 +116,16 @@ class Board:
 class Run:
     """One try: from pressing g until the snake arrives, gets lost or is stopped."""
 
-    def __init__(self, policy, board, goal):
-        self.policy, self.board, self.goal = policy, board, goal
-        policy.reset()
+    def __init__(self, policy, board, route):
+        self.policy, self.board, self.route = policy, board, list(route)  # the waypoints left
+        policy.reset()  # as an episode of training starts: the policy knows nothing from before
         self.next = self.seen = time.perf_counter()
         self.snake = None
 
     def update(self, snake, now):
-        """Returns why the run ended, or None, and the decision made now, if any."""
+        """After the policy has seen this picture. snake: None if it was not found in it.
+
+        Returns why the run ended, or None, and the decision made now, if any."""
         if snake:
             self.snake, self.seen = snake, now
         if now - self.seen > LOST_SECONDS:
@@ -89,21 +133,21 @@ class Run:
         if self.snake is None:
             return None, None
         points = self.snake.points
-        if np.linalg.norm(points[0] - self.goal) <= GOAL_RADIUS:
+        if len(self.route) > 1 and np.linalg.norm(points[0] - self.route[0]) <= WAYPOINT_RADIUS:
+            self.route.pop(0)  # reached: the next waypoint is the goal now
+        if len(self.route) == 1 and np.linalg.norm(points[0] - self.route[0]) <= GOAL_RADIUS:
             return 'GOAL REACHED', None
-        if np.any(points < BORDER) or np.any(points > ARENA_SIZE - BORDER):
-            return 'the snake is at the border', None
         if now < self.next:
             return None, None
         late = now - self.next
         self.next = self.next + ACTION_SECONDS if late < ACTION_SECONDS else now + ACTION_SECONDS
+        observation = self.policy.observe(now, self.route)
+        params = self.policy.decide(observation)
         try:
-            observation = self.policy.observe(self.snake, self.board.state(), self.goal)
-            params = self.policy.decide(observation)
             self.board.walk(**params)
         except OSError as error:
             return str(error), None
-        return None, [now, now - self.seen, late, *params.values(), *observation]
+        return None, [now, now - self.seen, late, len(self.route), *params.values(), *observation]
 
 
 def main(camera, policy, board, title):
@@ -116,7 +160,7 @@ def main(camera, policy, board, title):
         print(text)
         log.write(f'{time.perf_counter():.3f} {text}\n')
 
-    csv.writer(decisions).writerow(['time', 'snake_age', 'late', 'freq', 'amp', 'phase', 'bias']
+    csv.writer(decisions).writerow(['time', 'snake_age', 'late', 'waypoints_left', 'freq', 'amp', 'phase', 'bias']
                                    + [f'obs{i}' for i in range(policy.model.obs_dim)])
     capture, name = open_camera(camera)
     vision = Vision(name)
@@ -124,12 +168,16 @@ def main(camera, policy, board, title):
         board.state()  # fails now rather than after pressing g
     say(f'{title}, camera {name}')
 
-    goal, run, video = np.array(GOAL), None, None
+    route, run, video = ROUTE[1:], None, None
 
     def on_mouse(event, x, y, *_):
+        nonlocal route
         if event == cv2.EVENT_LBUTTONDOWN and run is None:
-            goal[:] = vision.to_cm([x, y]) / 100
-            say(f'Goal {goal.round(2)}')
+            route = vision.to_cm([x, y])[None] / 100
+            say(f'Goal {route[0].round(2)}')
+
+    def to_px(point):
+        return vision.to_cm.to_px(np.asarray(point) * 100).astype(int).tolist()
 
     def stop(why):
         nonlocal run
@@ -139,13 +187,21 @@ def main(camera, policy, board, title):
 
     cv2.namedWindow('snake')
     cv2.setMouseCallback('snake', on_mouse)
+    camera = Camera(capture)
     try:
         while True:
-            ok, frame = capture.read()
-            if not ok:
-                raise SystemExit('The camera stopped')
+            frame, taken = camera.newest()
+            # The gait now, and not when the recognition is done: the picture shows this moment.
+            state = STILL
+            if board:
+                try:
+                    state = board.state()
+                except OSError as error:
+                    if run:
+                        stop(str(error))
+            snake = vision.look(frame, taken)
             now = time.perf_counter()
-            snake = vision.look(frame, now)
+            ahead = policy.see(snake.points, state, taken, now) if snake else None
             if run:
                 why, decision = run.update(snake, now)
                 if decision:
@@ -154,9 +210,14 @@ def main(camera, policy, board, title):
                     stop(why)
 
             view = vision.picture()
-            center = vision.to_cm.to_px(goal * 100).astype(int).tolist()
-            cv2.circle(view, center, round(GOAL_RADIUS * 100 / vision.to_cm.scale), (0, 200, 0), 2, cv2.LINE_AA)
-            cv2.putText(view, 'WALKING (g = stop)' if run else 'g = go, click = goal, h = swap head, q = quit',
+            left = run.route if run else route
+            for i, point in enumerate(left):
+                radius = GOAL_RADIUS if i == len(left) - 1 else WAYPOINT_RADIUS
+                cv2.circle(view, to_px(point), round(radius * 100 / vision.to_cm.scale), (0, 200, 0), 2, cv2.LINE_AA)
+            if ahead is not None:
+                tip = policy.centre + 0.2 * np.array([np.cos(ahead), np.sin(ahead)])
+                cv2.arrowedLine(view, to_px(policy.centre), to_px(tip), (255, 0, 255), 2, cv2.LINE_AA, tipLength=0.3)
+            cv2.putText(view, 'WALKING (g = stop)' if run else 'g = go, 1-4 = start, click = goal, h = swap head, q = quit',
                         (10, view.shape[0] - 12), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 255) if run else (0, 120, 0), 2)
             cv2.imshow('snake', view)
             if video is None:
@@ -169,14 +230,17 @@ def main(camera, policy, board, title):
                 break
             if key == ord('h'):
                 vision.tracker.flip_head()
+            if ord('1') <= key < ord('1') + len(ROUTE) - 1 and run is None:
+                route = ROUTE[key - ord('0'):]
+                say(f'First waypoint {route[0].round(2)}')
             if key == ord('g') and board:
                 if run:
                     stop('key')
                 else:
-                    run = Run(policy, board, goal)
-                    say(f'GO to {goal.round(2)}')
+                    run = Run(policy, board, route)
+                    say(f'GO to {route.round(2).tolist()}')
     finally:
-        capture.release()
+        camera.close()
         cv2.destroyAllWindows()
         if video:
             video.release()

@@ -1,13 +1,14 @@
 // Moves the snake: runs the gait generator (CPG) and drives the eight servos.
 // Arduino Mega 2560, 8 MG90S, servo power from a separate 5-6 V / 3 A supply.
 //
-// Every 2 s inference/run.py asks for the state of the CPG and sends the gait
-// the policy chose. The wave itself runs here, so a slow computer cannot make it stutter.
+// With every picture inference/run.py asks for the state of the CPG, and every 2 s it sends
+// the gait the policy chose. The wave itself runs here, so a slow computer cannot make it stutter.
 //
 // Messages, 115200 baud. Each is 0xA5, a letter, its data and a checksum byte (the sum
 // of the data). Numbers are little-endian.
-//   'S'                  -> answers 0xA5 'S', ten floats, checksum:
-//                           phase of joint 1..8 (rad), amplitude (deg), its rate (deg/s)
+//   'S'                  -> answers 0xA5 'S', eleven floats, checksum:
+//                           phase of joint 1..8 (rad), amplitude (deg), its rate (deg/s),
+//                           steering (deg). The servo angles follow from these: cpg.h
 //   'G' four floats         walk: frequency (Hz), amplitude, phase lag, steering (deg)
 //   'X'                     stop: the wave fades out within a second
 //   'A' eight int16         servo angles in 0.01 deg, for the scripts in scripts/sysid/
@@ -53,10 +54,11 @@ void stand_still() {
 }
 
 void send_state() {
-  float state[CPG::N + 2];
+  float state[CPG::N + 3];
   for (int i = 0; i < CPG::N; i++) state[i] = cpg.phi[i];
   state[CPG::N] = cpg.r;
   state[CPG::N + 1] = cpg.r_dot;
+  state[CPG::N + 2] = cpg.offset;
   const uint8_t* bytes = (const uint8_t*)state;
   uint8_t sum = 0;
   for (unsigned i = 0; i < sizeof state; i++) sum += bytes[i];

@@ -1,14 +1,12 @@
-"""Where the snake is -> which gait it should use next, with a trained model.
+"""Pictures of the snake and the gait on the board -> which gait it should use next, with a trained model.
 
-This repeats training/envs/policy_io.py, because the computer at the robot has no
-training environment. test_policy.py compares them: run it after every change on
-either side.
+This repeats training/envs/policy_io.py and what it needs of the task, because the
+computer at the robot has no training environment. test_policy.py compares them: run it
+after every change on either side.
 """
 from __future__ import annotations
 
-import base64
 import io
-import json
 import pickle
 import zipfile
 from collections import OrderedDict, deque
@@ -25,13 +23,24 @@ LINES = np.array([
     ((0.271, 0.302), (0.269, 1.212)),
     ((0.271, 0.302), (1.811, 0.309)),
 ])
+LINE_WIDTH = 0.02
+# Where the tail lies at the start of the full course, the middle of each corridor at its
+# corner, then the goal.
+ROUTE = np.array([(2.05, 1.36), (0.13, 1.36), (0.13, 0.15), (1.98, 0.15), (1.98, 1.10)])
+WAYPOINT_RADIUS = 0.10
 GOAL_RADIUS = 0.05
 ACTION_SECONDS = 2.0
 ACTION_RANGES = dict(freq=(0.5, 1.), amp=(30., 50.), phase=(25., 35.), bias=(-15., 15.))
 
-HISTORY = 10
-AMPLITUDE = ACTION_RANGES['amp'][1]  # deg
-AMPLITUDE_RATE = 50.                 # deg/s
+# What the policy sees: training/envs/policy_io.py, which says why
+SAMPLES = 10
+SAMPLE_SECONDS = 0.3
+ACTIONS = 3
+WINDOW = 2.0
+SMOOTH = 0.5
+GAIN = 0.625       # the middle of motor_gain in training/sim/config.py
+LINE_SCALE = 0.3
+JOINT_LIMIT = 55.  # deg, where the model and the board clip a command
 
 
 def action_to_params(action):
@@ -40,16 +49,61 @@ def action_to_params(action):
             for (name, (low, high)), a in zip(ACTION_RANGES.items(), np.clip(action, -1, 1))}
 
 
-def scale_position(xy):
-    """Arena metres to about [-1, 1], with one scale for both axes."""
-    return (np.asarray(xy) - ARENA_SIZE / 2) / (ARENA_SIZE.max() / 2)
-
-
 class CPGState(NamedTuple):
     """The gait generator on the board. Only the board knows it: clocks drift apart."""
-    phi: np.ndarray    # rad, per joint, head first
-    r: np.ndarray      # deg
-    r_dot: np.ndarray  # deg/s
+    phi: np.ndarray  # rad, per joint, head first
+    r: float         # deg, amplitude
+    offset: float    # deg, steering
+
+
+def angles(cpg):
+    """The joint angles the board commands in that state, in degrees, head first."""
+    return np.clip(cpg.r * np.sin(cpg.phi) + cpg.offset, -JOINT_LIMIT, JOINT_LIMIT)
+
+
+def body_direction(points, angles):
+    """Which way the body lies, in radians: the commanded shape turned until it lies on the points."""
+    bend = np.deg2rad(GAIN * np.asarray(angles)[1:-1])
+    link = np.append(np.cumsum(bend[::-1])[::-1], 0.)  # each link against the last one, head first
+    steps = np.column_stack((np.cos(link), np.sin(link)))
+    shape = np.vstack((np.cumsum(steps[::-1], axis=0)[::-1], np.zeros(2)))
+    p = shape - shape.mean(axis=0)
+    o = points - points.mean(axis=0)
+    turn = np.arctan2(p[:, 0] @ o[:, 1] - p[:, 1] @ o[:, 0], np.sum(p * o))
+    return turn + link.mean()
+
+
+def heading(samples):
+    """Where the snake is heading at the newest sample, in radians: its direction over the
+    last WINDOW seconds without the part that swings with the CPG's phase.
+    samples: per picture the time in s, body_direction and the phase of one joint, newest last
+    """
+    time, direction, phase = np.asarray(samples).T
+    X = np.column_stack((np.ones_like(time), time - time[-1], np.sin(phase), np.cos(phase)))
+    gram = X.T @ X
+    gram[1:, 1:] += SMOOTH * np.eye(3)
+    return direction[-1] + np.linalg.solve(gram, X.T @ (direction - direction[-1]))[0]
+
+
+def turned(vector, angle):
+    """An arena vector as the snake sees it: along its heading, then to its left."""
+    c, s = np.cos(angle), np.sin(angle)
+    return np.asarray(vector) @ np.array([[c, -s], [s, c]])
+
+
+def nearest(point):
+    """Metres from the point to the border or to the edge of a tape, whichever is closer, and
+    the unit vector towards it: training/envs/arena.py."""
+    gaps = point[0], ARENA_SIZE[0] - point[0], point[1], ARENA_SIZE[1] - point[1]
+    side = int(np.argmin(gaps))
+    best, towards = gaps[side], np.array([(-1., 0.), (1., 0.), (0., -1.), (0., 1.)][side])
+    for start, end in LINES:
+        along = end - start
+        reach = start + np.clip((point - start) @ along / (along @ along), 0., 1.) * along - point
+        far = np.linalg.norm(reach)
+        if 0. < far and far - LINE_WIDTH / 2 < best:
+            best, towards = far - LINE_WIDTH / 2, reach / far
+    return best, towards
 
 
 class Policy:
@@ -57,43 +111,59 @@ class Policy:
 
     def __init__(self, path):
         self.model = SacActor(path)
-        check_map(self.model)
+        size = SAMPLES * 6 + ACTIONS * len(ACTION_RANGES) + 4
+        if self.model.obs_dim != size:
+            raise SystemExit(f'This model takes {self.model.obs_dim} values, inference/policy.py makes {size}: '
+                             'it was trained with another observation')
         self.reset()
 
     def reset(self):
-        self.points = None
-        self.action = np.zeros(len(ACTION_RANGES))
+        self.fit = deque()       # per picture: when it was taken, body_direction, the phase of joint 1
+        self.pictures = deque()  # per picture: when it was recognized, heading, metres to the nearest tape, towards it
+        self.actions = deque(np.zeros((ACTIONS, len(ACTION_RANGES))), maxlen=ACTIONS)
+        self.centre = np.zeros(2)
 
-    def observe(self, snake, cpg, goal):
-        """What the model sees now. Remembers the position for the next observations."""
-        if self.points is None:
-            self.points = deque([snake.points] * (HISTORY + 1), maxlen=HISTORY + 1)
-        else:
-            self.points.append(snake.points)
-        phase = np.mod(cpg.phi + np.pi, 2 * np.pi) - np.pi
+    def see(self, points, cpg, taken, now):
+        """Take in a picture in which the snake was found. Returns its heading in radians.
+
+        points: servo axes head first, in arena metres
+        cpg: the board's state when the picture was taken, at `taken` s
+        now: when the recognition was done, in s. From then on the policy can know the picture
+        """
+        direction = body_direction(points, angles(cpg))
+        if self.fit:  # on from the last picture, not jumping by a whole turn
+            direction += 2 * np.pi * round((self.fit[-1][1] - direction) / (2 * np.pi))
+        self.fit.append((taken, direction, cpg.phi[0]))
+        while self.fit[0][0] < taken - WINDOW - 1e-9:
+            self.fit.popleft()
+        self.centre = points.mean(axis=0)
+        ahead = heading(self.fit)
+        metres, towards = nearest(self.centre)
+        self.pictures.append((now, ahead, metres, *turned(towards, ahead)))
+        # One picture stays that is older than the furthest look back.
+        while len(self.pictures) > 1 and self.pictures[1][0] <= now - SAMPLES * SAMPLE_SECONDS:
+            self.pictures.popleft()
+        return ahead
+
+    def observe(self, now, route):
+        """What the model sees at `now` s, after at least one picture. route: the waypoints left, in arena metres."""
+        pictures = np.asarray(self.pictures)
+        # Newest look first. While no picture is as old as a look back asks for, it gets the oldest.
+        at = np.searchsorted(pictures[:, 0], now - SAMPLE_SECONDS * np.arange(SAMPLES) + 1e-9) - 1
+        time, ahead, metres, *towards = pictures[np.maximum(at, 0)].T
+        back = ahead - pictures[-1, 1]
         parts = (
-            scale_position(self.points),
-            snake.head,
-            np.column_stack((phase / np.pi, cpg.r / AMPLITUDE, cpg.r_dot / AMPLITUDE_RATE)),
-            self.action,
-            scale_position(goal),
-            scale_position(LINES),
+            np.column_stack((np.cos(back), np.sin(back), metres / LINE_SCALE, *towards,
+                             (now - time) / (SAMPLES * SAMPLE_SECONDS))),
+            self.actions,
+            turned(np.array([route[0], route[min(1, len(route) - 1)]]) - self.centre, pictures[-1, 1]),
         )
         return np.concatenate([np.ravel(part) for part in parts]).astype(np.float32)
 
     def decide(self, observation):
         """The next CPG settings."""
-        self.action = np.clip(self.model(observation).astype(float), -1, 1)
-        return action_to_params(self.action)
-
-
-def check_map(model):
-    """Refuse a model of another map: its positions would be scaled wrongly."""
-    size = scale_position(LINES).size
-    stored = model.last_training_obs()
-    if stored is not None and not np.allclose(stored.reshape(-1, model.obs_dim)[:, -size:],
-                                              scale_position(LINES).ravel(), atol=0.005):
-        raise SystemExit('This model was trained on another map than LINES and ARENA_SIZE in inference/policy.py')
+        self.actions.append(np.clip(self.model(observation).astype(float), -1, 1))
+        return action_to_params(self.actions[-1])
 
 
 # ---------------------------------------------------------------- reading the .zip without torch
@@ -138,7 +208,6 @@ class SacActor:
     def __init__(self, path: str | Path):
         with zipfile.ZipFile(path) as z:
             sd = _load_state_dict(z.read("policy.pth"))
-            self.meta = json.loads(z.read("data"))
         self.layers = []
         i = 0
         while f"actor.latent_pi.{i}.weight" in sd:
@@ -154,16 +223,3 @@ class SacActor:
         for w, b in self.layers:
             x = np.maximum(w @ x + b, 0.0)
         return np.tanh(self.mu[0] @ x + self.mu[1])
-
-    def last_training_obs(self) -> np.ndarray | None:
-        """The last observation SB3 stored in the zip (from the simulator)."""
-        v = self.meta.get("_last_original_obs")
-        if not isinstance(v, dict):
-            return None
-
-        class U(pickle.Unpickler):
-            def find_class(self, mod, name):
-                if mod.startswith("numpy") and name in ("_frombuffer", "dtype", "ndarray", "_reconstruct"):
-                    return getattr(__import__(mod, fromlist=[name]), name)
-                raise pickle.UnpicklingError(f"not allowed: {mod}.{name}")
-        return np.asarray(U(io.BytesIO(base64.b64decode(v[":serialized:"]))).load()).reshape(-1)

@@ -16,9 +16,8 @@ import numpy as np
 from inference import policy as robot
 
 sys.path.append(str(Path(__file__).resolve().parents[1] / 'training'))
-from envs import SnakeEnv                                       # noqa: E402
-from envs import config                                         # noqa: E402
-from envs.policy_io import action_to_params, observation_parts  # noqa: E402
+from envs import SnakeEnv, config, policy_io, snake_env  # noqa: E402
+from envs.policy_io import action_to_params              # noqa: E402
 
 
 class BoardCPG:
@@ -33,7 +32,7 @@ class BoardCPG:
             extern "C" void step(int n) {{ while (n--) cpg.step(0.002f); }}
             extern "C" void read(float* out) {{
               for (int i = 0; i < 8; i++) {{ out[i] = cpg.phi[i]; out[10 + i] = cpg.angle(i); }}
-              out[8] = cpg.r; out[9] = cpg.r_dot; }}'''
+              out[8] = cpg.r; out[9] = cpg.offset; }}'''
         library = Path(tempfile.mkdtemp()) / 'cpg.so'
         subprocess.run(['c++', '-shared', '-fPIC', '-O1', '-x', 'c++', '-', '-o', library],
                        input=source.encode(), check=True)
@@ -50,42 +49,72 @@ class BoardCPG:
         out = (ctypes.c_float * 18)()
         self.code.read(out)
         out = np.array(out)
-        return robot.CPGState(out[:8], np.full(8, out[8]), np.full(8, out[9])), np.clip(out[10:], -55, 55)
+        return robot.CPGState(out[:8], out[8], out[9]), np.clip(out[10:], -55, 55)
+
+
+def full_course():
+    """An environment that keeps going through walls, long enough for 40 actions."""
+    env = SnakeEnv(stage=len(config.STAGES))
+    env.arena.failure = env._arena(config.REAL_MAP).failure = lambda *_: None
+    return env
 
 
 class PolicyMatchesTraining(unittest.TestCase):
     def test_task(self):
-        for name in ('ARENA_SIZE', 'LINES', 'GOAL_RADIUS', 'ACTION_SECONDS', 'ACTION_RANGES'):
-            np.testing.assert_equal(getattr(robot, name), np.array(getattr(config, name))
-                                    if isinstance(getattr(robot, name), np.ndarray) else getattr(config, name), name)
+        lines, route = config.MAPS[config.REAL_MAP]
+        for mine, theirs in (
+                (robot.ARENA_SIZE, config.ARENA_SIZE), (robot.LINES, lines), (robot.ROUTE, route),
+                (robot.LINE_WIDTH, config.LINE_WIDTH), (robot.WAYPOINT_RADIUS, config.WAYPOINT_RADIUS),
+                (robot.GOAL_RADIUS, config.GOAL_RADIUS), (robot.ACTION_SECONDS, config.ACTION_SECONDS),
+                (robot.ACTION_RANGES, config.ACTION_RANGES),
+                *((getattr(robot, name), getattr(policy_io, name))
+                  for name in ('SAMPLES', 'SAMPLE_SECONDS', 'ACTIONS', 'WINDOW', 'SMOOTH', 'GAIN', 'LINE_SCALE'))):
+            np.testing.assert_equal(mine, np.array(theirs) if isinstance(mine, np.ndarray) else theirs)
 
-    def test_rollout(self):
+    def test_observation(self):
+        """The same pictures and CPG states give the same observation, with uneven, late and missed pictures."""
         rng = np.random.default_rng(0)
-        with SnakeEnv() as env, mock.patch.object(robot, 'SacActor'), mock.patch.object(robot, 'check_map'):
-            env.arena.failure = lambda *_: None  # keep going through walls
-            env.reset(seed=0)
-            policy, board = robot.Policy('any.zip'), BoardCPG()
+        with mock.patch.object(robot, 'SacActor') as actor:
+            actor.return_value.obs_dim = 76
+            policy = robot.Policy('any.zip')
+        # The real course as it lies on the floor is the one map policy.py knows.
+        with full_course() as env, mock.patch.object(snake_env, 'REAL_RATE', 1.):
+            np.testing.assert_allclose(env.sim.joint_limits, [[-robot.JOINT_LIMIT, robot.JOINT_LIMIT]] * 8, atol=1e-4)
+            look = env.tracker.observe
+
+            def observe():  # every picture training gets goes to the robot's code as well
+                seen = look()
+                if seen is not None:
+                    policy.see(seen[0], robot.CPGState(env.cpg.phi, env.cpg.r[0], env.cpg.offset),
+                               env.sim.time, env.sim.time)
+                return seen
+            env.tracker.observe = observe
+            expected, _ = env.reset(seed=0)
             for step in range(40):
-                yaw = env.sim.get_head_yaw()
-                snake = mock.Mock(points=env.sim.get_positions(), head=np.array([np.cos(yaw), np.sin(yaw)]))
-                state, angles = board.read()
-                seen = policy.observe(snake, state, env.arena.goal)
-                parts = observation_parts(env.points, env.head, env.cpg, env.action, env.arena)
-                self.assertEqual(len(seen), sum(np.size(part) for part in parts.values()), 'observation size')
-                start = 0
-                for name, part in parts.items():
-                    np.testing.assert_allclose(seen[start:start + np.size(part)], np.ravel(part), atol=2e-3,
-                                               err_msg=f'observation part "{name}" at step {step}')
-                    start += np.size(part)
-                np.testing.assert_allclose(angles, env.cpg.get_angles(), atol=0.1,  # degrees
+                seen = policy.observe(env.sim.time, env.route)
+                np.testing.assert_allclose(seen, expected, atol=1e-5, err_msg=f'observation at step {step}')
+                policy.model.return_value = rng.uniform(-1, 1, 4)
+                self.assertEqual(policy.decide(seen), action_to_params(policy.model.return_value))
+                expected, _, ended, *_ = env.step(policy.model.return_value)
+                self.assertFalse(ended)
+
+    def test_board(self):
+        """The board commands the servo angles of training and reports enough to tell them."""
+        rng = np.random.default_rng(0)
+        with full_course() as env:
+            env.reset(seed=0)
+            board = BoardCPG()
+            for step in range(40):
+                state, servos = board.read()
+                np.testing.assert_allclose(servos, env.cpg.get_angles(), atol=0.1,  # degrees
                                            err_msg=f'servo angles at step {step}')
-                policy.model.return_value = rng.uniform(-1, 1, len(env.action))
-                params = policy.decide(seen)
-                self.assertEqual(params, action_to_params(policy.model.return_value))
-                if env.step(policy.model.return_value)[2]:
-                    break
-                board.walk(**params)
-            self.assertGreater(step, 20)
+                np.testing.assert_allclose(robot.angles(state), servos, atol=1e-4,
+                                           err_msg=f'reported state at step {step}')
+                self.assertLess(abs(np.angle(np.exp(1j * (state.phi[0] - env.cpg.phi[0])))), 2e-3,
+                                f'phase at step {step}')
+                action = rng.uniform(-1, 1, 4)
+                self.assertFalse(env.step(action)[2])
+                board.walk(**action_to_params(action))
 
 
 if __name__ == '__main__':
