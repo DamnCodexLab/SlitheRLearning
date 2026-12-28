@@ -67,16 +67,16 @@ module vision(
         if (arriving && failed) {arriving, broken} <= 2'b01;
         if (next_picture || reset) {armed, arriving, complete, broken} <= {!reset, 3'b000};
     end
-    wire is_green, is_red;
+    wire is_green, is_red, is_disc;
     wire [8:0] x, y;
-    pixels place(clk, valid && arriving, pair, line, red, green, blue, is_green, is_red, x, y);
+    pixels place(clk, valid && arriving, pair, line, red, green, blue, is_green, is_red, is_disc, x, y);
 
     wire start, busy;
     wire [15:0] command, address;
     wire [17:0] point, count, some;
     wire [26:0] sum_x, sum_y;
     wire [31:0] cells;
-    planes planes(clk, is_green, is_red, x, y, next_picture, start, command, point, busy, count,
+    planes planes(clk, is_green, is_red, is_disc, x, y, next_picture, start, command, point, busy, count,
         sum_x, sum_y, some, address, cells);
     (* ASYNC_REG = "TRUE" *) reg [1:0] sync1 = 0, buttons = 0;
     always @(posedge clk) {buttons, sync1} <= {sync1, buttons_raw};

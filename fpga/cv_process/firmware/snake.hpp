@@ -11,10 +11,10 @@
 #include <initializer_list>
 #include <math.h>
 #include <stdint.h>
-#include "config.hpp"   // written by export.py: the arena, its tape and routes, the camera
+#include "config.hpp"   // written by export.py: the arena, its tape and ways, the camera
 
 // ------------------------------------------------------------------ the circuit
-enum Plane { A, B, C, GREEN, RED };
+enum Plane { A, B, C, GREEN, RED, DISC };
 enum : unsigned { NEAR4 = 1 << 10, NEAR8 = 1 << 11, NOT_FROM = 1 << 12, NOT_GROWN = 1 << 13, ONLY_NEW = 1 << 14, POINT = 1 << 15 };
 struct Counted { int n, sum_x, sum_y, x, y; };
 Counted command(unsigned bits, unsigned point = 0);   // done when it returns
@@ -328,6 +328,27 @@ struct Tracker {
         for (int i = 0; i < 4; i++) { Vec v = joint[i]; joint[i] = joint[7 - i]; joint[7 - i] = v; }
         turned_by_hand = true;
     }
+
+    // The goal: the middle of the disc cut from an envelope, in m. Of the spots of its colour
+    // the largest, once 1 cm is taken off every rim, which leaves no cable; a disc of 40 cm2
+    // keeps 80 cells. inference/vision.py takes the same: Vision.goal. Uses planes A to C.
+    bool disc(Vec &middle) {
+        make(A, DISC);
+        for (int i = 0; i < 2; i++) make(A, A, (i ? NEAR4 : NEAR8) | NOT_FROM | NOT_GROWN);
+        Counted left = make(C, A);
+        int most = 0;
+        for (int spot = 0; left.n && spot < 24; spot++) {
+            one_cell(B, left.x, left.y);
+            Counted last{};
+            walk(false, last);
+            Counted whole = make(B, B);
+            left = make(C, C, without(B));
+            if (whole.n <= most) continue;
+            most = whole.n;
+            middle = 0.01f * place((float)whole.sum_x / whole.n, (float)whole.sum_y / whole.n);
+        }
+        return most >= 80;
+    }
 };
 
 // ------------------------------------------------------------------ inference/policy.py
@@ -452,28 +473,85 @@ struct Policy {
     }
 };
 
-// The waypoints left for a snake lying anywhere on the course: ROUTES[route] from `next` on.
+// The waypoints from a snake to a goal, both anywhere in the maze: along the ways, onward from
+// the one the snake lies on and faces along, never back, the shortest such. As
+// inference/policy.py finds them: route_from. test_cv.py compares the two.
 struct Way {
-    int route = 0, next = 1;
-    int left() const { return ROUTE_LENGTH[route] - next; }
-    Vec at(int i) const { int last = ROUTE_LENGTH[route] - 1; return ROUTES[route][next + i < last ? next + i : last]; }
+    Vec point[NODE_COUNT + 1];
+    int count = 0, next = 0;           // no waypoints: no way was found
+    int left() const { return count - next; }
+    Vec at(int i) const { return point[next + i < count ? next + i : count - 1]; }
 
-    void from(Vec head, Vec ahead) {
+    // How far p lies from a way.
+    static float off(Vec p, int way) {
+        Vec start = NODES[WAYS[way][0]], leg = NODES[WAYS[way][1]] - start, along = unit(leg);
+        float s = dot(p - start, along), length = norm(leg);
+        return norm(start + (s < 0 ? 0 : s > length ? length : s) * along - p);
+    }
+
+    int path[NODE_COUNT + 2], best[NODE_COUNT + 1], best_count;
+    float shortest;
+    void walk(int n, float metres, int end_a, int end_b, Vec goal) {
+        if (metres >= shortest) return;
+        int here = path[n - 1], before = path[n - 2];
+        if ((here == end_a || here == end_b) && before != end_a && before != end_b) {   // there: along the last way to the goal
+            metres += norm(goal - NODES[here]);
+            if (metres < shortest - 1e-4f) {
+                shortest = metres;
+                best_count = n - 1;
+                for (int i = 0; i < best_count; i++) best[i] = path[i + 1];
+            }
+            return;
+        }
+        for (int way = 0; way < WAY_COUNT; way++) {
+            int a = WAYS[way][0], b = WAYS[way][1];
+            if ((a != here && b != here) || a == before || b == before) continue;
+            int to = a == here ? b : a;
+            bool been = false;
+            for (int i = 1; i < n; i++) been |= path[i] == to;
+            if (been) continue;
+            path[n] = to;
+            walk(n + 1, metres + norm(NODES[to] - NODES[here]), end_a, end_b, goal);
+        }
+    }
+
+    bool from(Vec head, Vec ahead, Vec goal) {
         ahead = unit(ahead);
-        float nearest = 1e9f, most = -2;
-        for (int pass = 0; pass < 2; pass++)
-            for (int r = 0; r < ROUTE_COUNT; r++)
-                for (int i = 0; i + 1 < ROUTE_LENGTH[r]; i++) {
-                    Vec start = ROUTES[r][i], leg = ROUTES[r][i + 1] - start, along = unit(leg);
-                    float s = dot(head - start, along), length = norm(leg);
-                    float far = norm(start + (s < 0 ? 0 : s > length ? length : s) * along - head);
-                    if (pass == 0) { if (far < nearest) nearest = far; }
-                    else if (far <= nearest + WAYPOINT_RADIUS && dot(along, ahead) > most + 1e-5f) {   // the first of equals
-                        most = dot(along, ahead);
-                        route = r;
-                        next = i + 1;
-                    }
-                }
+        count = next = 0;
+        // The way the snake lies on: of those within WAYPOINT_RADIUS of the nearest, the one, and
+        // the direction along it, that points most the way the snake does; of two such the nearer.
+        float nearest = 1e9f, least = 0;
+        for (int way = 0; way < WAY_COUNT; way++) if (off(head, way) < nearest) nearest = off(head, way);
+        int a = 0, b = 0;
+        long most = -2000;
+        for (int way = 0; way < WAY_COUNT; way++) {
+            float far = off(head, way);
+            if (far > nearest + WAYPOINT_RADIUS) continue;
+            for (int turn = 0; turn < 2; turn++) {
+                int start = WAYS[way][turn], end = WAYS[way][!turn];
+                long fits = lroundf(1000 * dot(unit(NODES[end] - NODES[start]), ahead));
+                if (fits > most || (fits == most && far < least)) { most = fits; least = far; a = start; b = end; }
+            }
+        }
+        // The way the goal lies on. Beyond a corner two are as near: the first.
+        int last = 0;
+        nearest = 1e9f;
+        for (int way = 0; way < WAY_COUNT; way++) if (off(goal, way) < nearest) nearest = off(goal, way);
+        while (off(goal, last) > nearest + 1e-4f) last++;
+        int end_a = WAYS[last][0], end_b = WAYS[last][1];
+        if (((a == end_a && b == end_b) || (a == end_b && b == end_a)) && dot(goal - head, NODES[b] - NODES[a]) > 0) {
+            point[count++] = goal;
+            return true;
+        }
+        shortest = 1e9f;
+        best_count = 0;
+        path[0] = a;
+        path[1] = b;
+        walk(2, norm(NODES[b] - head), end_a, end_b, goal);
+        if (!best_count) return false;
+        for (int i = 0; i < best_count; i++) point[count++] = NODES[best[i]];
+        point[count++] = goal;
+        return true;
     }
 
     // Goes on when the head has reached a waypoint. True at the goal.

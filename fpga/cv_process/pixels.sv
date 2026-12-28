@@ -1,7 +1,7 @@
 // Camera pixels to cells of the floor, one pair of pixels per clock cycle.
 //
 // Two things happen to each pair at the same time: its colour is compared with the snake's
-// green and the head's red, and its place on the floor is looked up. The place comes from a
+// green, the head's red and the envelope of the goal's disc, and its place on the floor is looked up. The place comes from a
 // table with a node every 32 pixels, interpolated between the four around the pair. The table
 // holds lens and perspective together, so nothing has to be straightened first and no picture
 // has to be stored. export.py writes it.
@@ -11,7 +11,7 @@ module pixels(
     input wire [9:0] pair,
     input wire [10:0] line,
     input wire [7:0] red, green, blue,
-    output reg is_green = 0, is_red = 0,
+    output reg is_green = 0, is_red = 0, is_disc = 0,
     output reg [8:0] x, y              // cell, y counted from the far border
 );
     // ------------------------------------------------ colour: the HSV ranges of tracker.py
@@ -20,7 +20,7 @@ module pixels(
     reg [7:0] range;
     reg signed [8:0] br, rg, gb;
     reg signed [14:0] d;
-    reg green_hue, red_hue, green_grey, red_grey;
+    reg green_hue, red_hue, disc_hue, green_grey, red_grey, disc_grey;
     always @(posedge clk) begin
         {r1, g1, b1} <= {red, green, blue};
         high <= red >= green ? (red >= blue ? red : blue) : (green >= blue ? green : blue);
@@ -38,8 +38,11 @@ module pixels(
                                                  : 3*rg <= -2*$signed({7'd0, range}));
         // Hue 164-179 and 0-10: red is the largest.
         red_hue <= r2 == high2 && 20*gb <= 7*$signed({7'd0, range}) && 20*gb >= -11*$signed({7'd0, range});
+        // Hue 12-24, as inference/vision.py takes the disc: red is the largest.
+        disc_hue <= r2 == high2 && 5*gb >= 2*$signed({7'd0, range}) && 5*gb <= 4*$signed({7'd0, range});
         green_grey <= 17*range < 4*high2 || high2 < 30;     // saturation 60, value 30
         red_grey <= 17*range < 5*high2 || high2 < 140;      // saturation 75, value 140
+        disc_grey <= 17*range < 6*high2 || high2 < 120;     // saturation 90, value 120
     end
 
     // ------------------------------------------------ place
@@ -82,5 +85,6 @@ module pixels(
         y <= y3[13:5];
         is_green <= on[2] && green_hue && !green_grey && x3[15:14] == 0 && y3 >= 0 && y3 < 320*32;
         is_red <= on[2] && red_hue && !red_grey && x3[15:14] == 0 && y3 >= 0 && y3 < 320*32;
+        is_disc <= on[2] && disc_hue && !disc_grey && x3[15:14] == 0 && y3 >= 0 && y3 < 320*32;
     end
 endmodule

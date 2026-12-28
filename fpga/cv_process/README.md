@@ -10,10 +10,10 @@ ethernet_rx → jpeg → pixels → planes ⇄ processor ⇄ dwc_usb → 8 顆�
 
 | 檔案 | 工作 | 做法 |
 | --- | --- | --- |
-| `pixels.sv` | 每個時脈處理一對像素：判斷是不是蛇的綠色或頭的紅膠帶，同時算出它在地板上的位置 | 管線，不存畫面，不用 DDR2 |
+| `pixels.sv` | 每個時脈處理一對像素：判斷是不是蛇的綠色、頭的紅膠帶或目標圓片的顏色，同時算出它在地板上的位置 | 管線，不存畫面，不用 DDR2 |
 | `planes.sv` | 地板 512 × 320 格，每格 5 mm。膨脹、侵蝕、取出一塊、沿身體一步步走，並算格數與座標和 | 一個時脈處理一整列 512 格，一張約 4 µs |
 | `processor.sv` | 軟核 MicroBlaze V，跑 `firmware/` | 只下指令，以及每張畫面約 200 個數字的浮點運算 |
-| `firmware/snake.hpp` | 沿身體的中線、8 個關節、76 維 observation、waypoint | 電腦上測的也是同一份 |
+| `firmware/snake.hpp` | 沿身體的中線、8 個關節、76 維 observation、目標圓片、沿路網到圓片的 waypoint | 電腦上測的也是同一份 |
 | `export.py` | 由校正檔產生查表、`config.hpp`，並編譯韌體 | |
 | `scene.py`, `test_cv.py`, `*_tb.sv` | 合成畫面與測試 | |
 
@@ -30,7 +30,7 @@ ethernet_rx → jpeg → pixels → planes ⇄ processor ⇄ dwc_usb → 8 顆�
 
 ## 1. Build
 
-相機或場地動過，先重新校正。**目前的 `arena.json` 還是舊的 150 cm 場地，`export.py` 會拒絕它。**
+相機或場地動過，先重新校正。
 
 ```powershell
 python -m scripts.camera.arena --camera Innomaker
@@ -58,16 +58,16 @@ sudo ./sender camera eth0 /dev/video0
 
 | 按鍵、LED | 意思 |
 | --- | --- |
-| 中鍵 | 出發、停止。沒看到蛇時不會出發。每張畫面讀一次，按住約 0.2 秒 |
+| 中鍵 | 出發、停止。沒看到蛇、沒看到圓片或找不到路時不會出發。每張畫面讀一次，按住約 0.2 秒 |
 | 左鍵 | 停止時對調頭尾 |
 | LD0–7 | 伺服訊號 |
 | LD8 | 閃爍：畫面持續進來 |
 | LD9 | 這張畫面找到蛇 |
 | LD10 | 行進中 |
 | LD11 | 上一張畫面壞掉 |
-| LD12–15 | 剩下的 waypoint 數 |
+| LD12–15 | 剩下的 waypoint 數（含圓片）；全暗：沒看到圓片或沒有路 |
 
-到達終點或 3 秒沒看到蛇就停。碰到膠帶或邊界不會停，要有人看著。
+目標是公文袋剪的圓片，放哪裡都可以；出發前每張畫面重找圓片和路，出發後目標固定。到達圓片或 3 秒沒看到蛇就停。碰到膠帶或邊界不會停，要有人看著。
 
 出發前用 USB 線看它找到什麼（1 Mbaud 文字，每張一行）：
 
@@ -75,7 +75,8 @@ sudo ./sender camera eth0 /dev/video0
 python -m serial.tools.miniterm COM5 1000000
 ```
 
-`S` 是找到、`N` 是沒有，接著是處理時間（ms）、heading（mrad）、8 個關節的 x y（mm，頭在前，原點在左下角）。
+`S` 是找到、`N` 是沒有，接著是處理時間（ms）、heading（mrad）、8 個關節的 x y（mm，頭在前，原點在左下角）、
+剩下的 waypoint 數（0：沒有圓片或沒有路）、圓片的 x y（mm）。
 
 ## 測試
 

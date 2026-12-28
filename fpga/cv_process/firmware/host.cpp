@@ -3,7 +3,7 @@
 #include <string.h>
 
 struct Row { uint64_t w[8]; };
-static Row plane[5][322];                // with an empty row above and below
+static Row plane[8][322];                // with an empty row above and below
 
 Counted command(unsigned c, unsigned point) {
     static Row out[322], in[322];
@@ -56,8 +56,15 @@ API float see(const float *joint, const float *gait, unsigned taken, unsigned no
 }
 API void observe(unsigned now, const float *w, float *out) { policy.observe(now, {w[0], w[1]}, {w[2], w[3]}, out); }
 API void acted(const float *action) { policy.acted(action); }
-API int route_from(const float *head, const float *ahead, float *out) {
-    way.from({head[0], head[1]}, {ahead[0], ahead[1]});
+API int route_from(const float *head, const float *ahead, const float *goal, float *out) {
+    way.from({head[0], head[1]}, {ahead[0], ahead[1]}, {goal[0], goal[1]});
     for (int i = 0; i < way.left(); i++) { out[2 * i] = way.at(i).x; out[2 * i + 1] = way.at(i).y; }
     return way.left();
+}
+API int disc(float *out) {
+    Vec middle{0, 0};
+    int found = tracker.disc(middle);
+    out[0] = middle.x;
+    out[1] = middle.y;
+    return found;
 }

@@ -79,6 +79,7 @@ static void number(int v) {
 static Tracker tracker;
 static Policy policy;
 static Way way;
+static Vec goal;
 
 int main() {
     bool running = false;
@@ -101,12 +102,14 @@ int main() {
         buttons = reg[6];
         if ((pressed & SWAP) && !running && tracker.known) tracker.turn_round();
         if (found) {
-            if (!running) way.from(joint[0], joint[0] - joint[7]);
             ahead = policy.see(joint, gait, taken, now());
             seen = now();
         }
+        // The goal and the way to it are taken anew with every picture until the snake sets off.
+        if (!running && (status & COMPLETE) && !(found && tracker.disc(goal) && way.from(joint[0], joint[0] - joint[7], goal)))
+            way.count = way.next = 0;
         bool stop = false, start = false;
-        if (pressed & GO) { stop = running; start = !running && found; }
+        if (pressed & GO) { stop = running; start = !running && found && way.left(); }
         if (start) {                             // the policy knows nothing from before, as in training
             running = true;
             policy.reset();
@@ -131,12 +134,15 @@ int main() {
         if (status & COMPLETE) pictures++;
         // LD8: pictures arrive, LD9: snake found, LD10: running, LD11: last picture was broken,
         // LD12-15: waypoints left
-        reg[3] = (pictures >> 2 & 1) | found << 1 | running << 2 | !!(status & BROKEN) << 3 | way.left() << 4;
+        reg[3] = (pictures >> 2 & 1) | found << 1 | running << 2 | !!(status & BROKEN) << 3 | (way.left() & 15) << 4;
         if (status & COMPLETE) {
             letter(found ? 'S' : 'N');           // then ms since the picture came, heading (mrad), mm
             number((now() - taken) / 1000);
             number((int)(ahead * 1000));
             for (Vec v : joint) { number((int)(v.x * 1000)); number((int)(v.y * 1000)); }
+            number(way.left());                  // waypoints to the goal; 0: no disc or no way, and then
+            number((int)(goal.x * 1000));        // the goal is that of an earlier picture
+            number((int)(goal.y * 1000));
             letter('\r');
             letter('\n');
         }

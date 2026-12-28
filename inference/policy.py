@@ -119,7 +119,9 @@ def route_from(head, ahead, goal):
         return round(float(along @ ahead / np.linalg.norm(along)), 3), -on_way(head, way)[0]
     first = max(((a, b) for way in WAYS if on_way(head, way)[0] <= far + WAYPOINT_RADIUS for a, b in (way, way[::-1])),
                 key=fits)
-    last = min(WAYS, key=lambda way: on_way(goal, way)[0])  # the way the goal lies on
+    # The way the goal lies on. Beyond a corner two are as near: the first, also in the FPGA's arithmetic.
+    near = min(on_way(goal, way)[0] for way in WAYS)
+    last = next(way for way in WAYS if on_way(goal, way)[0] <= near + 1e-4)
     if set(first) == set(last) and (goal - head) @ (NODES[first[1]] - NODES[first[0]]) > 0:
         return np.array([goal])
     best = [np.inf, None]
@@ -128,7 +130,9 @@ def route_from(head, ahead, goal):
         if metres >= best[0]:
             return
         if names[-1] in last and names[-2] not in last:  # there: along the last way to the goal
-            best[:] = min(best, [metres + np.linalg.norm(goal - NODES[names[-1]]), names[1:]], key=lambda way: way[0])
+            metres += np.linalg.norm(goal - NODES[names[-1]])
+            if metres < best[0] - 1e-4:  # of two ways of the same length the first, also in the FPGA's arithmetic
+                best[:] = metres, names[1:]
             return
         for a, b in WAYS:
             if names[-1] in (a, b) and names[-2] not in (a, b):

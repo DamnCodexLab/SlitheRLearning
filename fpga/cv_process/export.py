@@ -24,14 +24,16 @@ LENS = 'lens_innomaker.json'
 
 # The floor as training knows it: training/envs/config.py. test_cv.py compares them.
 ARENA = (2.13, 1.20)   # m
-LINES = (((1.469, 0.309), (1.474, 0.907)), ((1.828, 0.000), (1.836, 0.669)), ((0.000, 0.893), (0.645, 0.899)),
-         ((1.272, 0.905), (1.837, 0.910)), ((0.626, 0.605), (0.633, 0.000)), ((0.976, 0.309), (1.469, 0.309)),
-         ((0.981, 0.608), (0.982, 0.909)), ((0.317, 0.605), (0.320, 0.896)), ((0.000, 0.310), (0.315, 0.309)))
-GOAL = (0.16, 1.05)
-ROUTES = (((1.98, 0.15), (1.98, 1.05), GOAL),
-          ((1.65, 0.15), (0.80, 0.15), (0.80, 1.05), GOAL),
-          ((1.65, 0.75), (1.65, 0.15), (0.80, 0.15), (0.80, 1.05), GOAL),
-          ((1.12, 0.45), (1.12, 1.05), GOAL))
+LINES = (((1.469, 0.312), (1.472, 0.906)), ((1.272, 0.904), (1.834, 0.908)), ((0.626, 0.000), (0.629, 0.605)),
+         ((0.973, 0.308), (1.469, 0.312)), ((1.831, 0.299), (1.837, 0.669)), ((0.283, 0.898), (0.645, 0.901)),
+         ((0.299, 0.304), (0.305, 0.613)), ((0.981, 0.608), (0.981, 0.909)))
+NODES = dict(
+    TL=(0.15, 1.05), J1=(0.80, 1.05), J2=(1.12, 1.05), TR=(1.98, 1.05), RC=(1.98, 0.79), BR=(1.98, 0.15),
+    BE=(1.65, 0.15), PK=(1.65, 0.79), CB=(0.80, 0.15), J3=(0.80, 0.46), J0=(0.80, 0.75), RM=(1.12, 0.46),
+    UR=(0.47, 0.75), BC=(0.47, 0.15), LB=(0.15, 0.15), LM=(0.15, 0.75))
+WAYS = tuple(way.split() for way in (
+         'TL J1', 'J1 J2', 'J2 TR', 'TR RC', 'RC BR', 'BR BE', 'BE CB', 'BE PK', 'PK RC', 'CB J3', 'J3 J0',
+         'J0 J1', 'J3 RM', 'RM J2', 'J0 UR', 'UR BC', 'BC LB', 'LB LM', 'LM TL', 'LM UR'))
 
 # The cells of planes.sv. A decision: 5 mm is what training assumes as noise of a joint, and
 # the camera has 4 to 7 pixels per cm there, so no cell is left without a pixel.
@@ -115,18 +117,19 @@ def write_config(camera, scale, out):
 
     def points(values):
         return ', '.join(f'{{{numbers(v)}}}' for v in values)
-    longest = max(map(len, ROUTES))
+    names = list(NODES)
     out.write_text(f'''// Written by export.py.
 #pragma once
 #define ARENA_X {ARENA[0]!r}f
 #define ARENA_Y {ARENA[1]!r}f
 #define CAMERA_HEIGHT {float(camera.height)!r}f
 #define CAMERA_FOOT (Vec{{{numbers(camera.foot)}}})
-#define ROUTE_COUNT {len(ROUTES)}
+#define NODE_COUNT {len(NODES)}
+#define WAY_COUNT {len(WAYS)}
 struct Vec {{ float x, y; }};
 static const Vec TAPES[][2] = {{{', '.join(f'{{{points(line)}}}' for line in LINES)}}};
-static const Vec ROUTES[][{longest}] = {{{', '.join(f'{{{points(route)}}}' for route in ROUTES)}}};
-static const int ROUTE_LENGTH[] = {{{', '.join(str(len(route)) for route in ROUTES)}}};
+static const Vec NODES[] = {{{points(NODES.values())}}};
+static const int WAYS[][2] = {{{', '.join(f'{{{names.index(a)}, {names.index(b)}}}' for a, b in WAYS)}}};
 static const float SCALE[] = {{{numbers(scale)}}};
 ''')
 

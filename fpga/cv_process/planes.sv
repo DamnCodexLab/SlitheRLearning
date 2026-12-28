@@ -1,8 +1,8 @@
 // Pictures of the floor, 512 x 320 cells of 5 mm with one bit each, and a machine that works
 // on 512 cells at once: a whole row per clock cycle, 4 us for a picture at 80 MHz.
 //
-// Planes 0-2 are for working, 3 is the snake's green and 4 the head's red as pixels.sv finds
-// them. One command does, for every cell:
+// Planes 0-2 are for working, 3 is the snake's green, 4 the head's red and 5 the goal's disc
+// as pixels.sv finds them. One command does, for every cell:
 //
 //   out = (cell of `from`, or any of its 4 or 8 neighbours) and (cell of `with`)
 //
@@ -12,9 +12,9 @@
 // section of the snake costs no time of its own.
 module planes(
     input wire clk,
-    input wire is_green, is_red,       // from pixels.sv
+    input wire is_green, is_red, is_disc,   // from pixels.sv
     input wire [8:0] px, py,
-    input wire clear,                  // forget planes 3 and 4; `busy` until done
+    input wire clear,                  // forget planes 3 to 5; `busy` until done
     input wire start,
     input wire [15:0] command,         // see below
     input wire [17:0] point,           // {y, x} for a command with bit 15
@@ -50,11 +50,11 @@ module planes(
         end
         assign q[p] = out;
     end
-    // Green and red are written bit by bit and read 32 bits at a time: 16 memories, side by side.
+    // The colours are written bit by bit and read 32 bits at a time: 16 memories, side by side.
     reg [13:0] wipe = 0;
     reg wiping = 1;
-    for (genvar p = 0; p < 2; p = p+1) begin : seen
-        wire set = p == 0 ? is_green : is_red;
+    for (genvar p = 0; p < 3; p = p+1) begin : seen
+        wire set = p == 0 ? is_green : p == 1 ? is_red : is_disc;
         for (genvar b = 0; b < 16; b = b+1) begin : strip
             wire hit = wiping || (set && px[8:5] == b);
             wire [31:0] out;
@@ -62,7 +62,7 @@ module planes(
             assign q[3+p][32*b +: 32] = out;
         end
     end
-    assign {q[5], q[6], q[7]} = 0;
+    assign {q[6], q[7]} = 0;
     always @(posedge clk) begin
         if (wiping) {wiping, wipe} <= {wipe != 14'h3fff, wipe + 14'd1};
         if (clear) {wiping, wipe} <= {1'b1, 14'd0};

@@ -98,7 +98,7 @@ def strip(data):
 
 
 def cells(picture, table):
-    """What pixels.sv makes of a decoded picture: green and red, as bits of 320 x 512 cells.
+    """What pixels.sv makes of a decoded picture: green, red and disc, as bits of 320 x 512 cells.
     table: export.node_table."""
     p = picture.astype(int)
     p = (p[:, ::2] + p[:, 1::2] + 1) >> 1
@@ -106,6 +106,7 @@ def cells(picture, table):
     high, d = p.max(-1), np.ptp(p, -1)
     green = np.where(g == high, 15 * (b - r) >= -11 * d, 3 * (r - g) <= -2 * d) & (r != high) & (17 * d >= 4 * high) & (high >= 30)
     red = (r == high) & (20 * (g - b) <= 7 * d) & (20 * (g - b) >= -11 * d) & (17 * d >= 5 * high) & (high >= 140)
+    disc = (r == high) & (5 * (g - b) >= 2 * d) & (5 * (g - b) <= 4 * d) & (17 * d >= 6 * high) & (high >= 120)
 
     def between(a, b, part):
         return a + ((b - a) * part + 16 >> 5)
@@ -115,7 +116,7 @@ def cells(picture, table):
     x, y = np.moveaxis(at, -1, 0)
     inside = (x >= 0) & (x < 512 * 32) & (y >= 0) & (y < 320 * 32)
     out = []
-    for seen in (green & inside, red & inside):
+    for seen in (green & inside, red & inside, disc & inside):
         plane = np.zeros((320, 512), bool)
         plane[y[seen] >> 5, x[seen] >> 5] = True
         out.append(np.packbits(plane, axis=1, bitorder='little'))
