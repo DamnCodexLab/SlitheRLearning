@@ -12,8 +12,8 @@ import numpy as np
 # Switches for training trials: False leaves that effect out.
 # The values below stay as they were measured.
 TETHER = True          # the cable pulls on the tail
-# The pull is fully there once the tail moves forward this fast and fades to nothing at
-# rest, so the force has no jump. Assumed; small against a crawl of 5-15 cm/s.
+# Drag ramps from zero at rest to full strength at this speed away along the cable.
+# Assumed small compared with a crawl of 5–15 cm/s.
 TETHER_SPEED = 0.01    # m/s
 CAMERA_DELAY = True    # pictures arrive late
 
@@ -31,11 +31,13 @@ RANDOMIZATION: dict[str, Any] = dict(
     motor_noise=1.,                  # deg, standard deviation of every 20 ms command
     kp_scale=(0.8, 1.2),
     torque_scale=(0.8, 1.),          # also scales the top speed
-    # Cable dragging on the tail, straight back along the tail module, only while the tail
-    # moves forward. Not measured with
-    # a scale: 0.36 and 0.41 N along the head-to-tail line make the model crawl as fast
-    # as two recordings of 2026-12-24/25 (serpentine and a policy replay)
+    # Axial drag of 0.36 and 0.41 N matched the speeds in two recordings
+    # from 2026-12-24/25 (serpentine and a policy replay). No scale measurement.
     tether_force=(0.35, 0.45),       # N
+    # Assumed per-episode ranges for SnakeEnv. The upper steering response
+    # comes from the 2026-12-28 fixed-gait fit at ±5°.
+    tether_angle=(-30., 30.),        # degrees from the tail's rearward axis
+    steering_response=(1., 1.6),     # multiplier on the filtered steering offset
 )
 
 # Video recognition. Pictures do not come at a steady beat: an episode draws how many are

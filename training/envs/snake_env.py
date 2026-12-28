@@ -57,6 +57,8 @@ class SnakeEnv(gym.Env):
         # A generator of its own keeps scene sampling apart from the physics drawn for the episode.
         physics_rng = np.random.default_rng(rng.integers(2**32))
         self.sim.reset(physics_rng)
+        if self.sim.random:
+            self.sim.random.sample_steering()
         self.cpg.reset()
         self._place_snake_and_goal()
         self.sim.map = self.arena
@@ -150,6 +152,8 @@ class SnakeEnv(gym.Env):
         self.actions.append(np.clip(action, -1., 1.))
         self.cpg.set_params(**action_to_params(action))
         for _ in range(round(ACTION_SECONDS / CONTROL_DT)):
+            # The simulated motors see the response change. The pose estimator sees the nominal CPG.
+            self.sim.steering_offset = self.cpg.offset
             self.cpg.step()
             self.tracker.record()
             self._sample()

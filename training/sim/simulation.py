@@ -56,6 +56,7 @@ class Simulation:
         if self.random:
             self.random.reset(self.m, rng if rng is not None else np.random.default_rng())
         self.target = np.zeros(self.n_joints)
+        self.steering_offset = 0.
         mujoco.mj_resetData(self.m, self.d)
         mujoco.mj_forward(self.m, self.d)
         self.start = None
@@ -71,6 +72,9 @@ class Simulation:
     def set_joints(self, angles):
         """Servo targets in degrees, head first."""
         self.target[:] = angles
+        if self.random and self.steering_offset:
+            self.target += (self.random.steering_response - 1.) * self.steering_offset
+            np.clip(self.target, self._lim_lo, self._lim_hi, out=self.target)
 
     @staticmethod
     def _as_slice(ids):
@@ -82,9 +86,10 @@ class Simulation:
         return None
 
     def _apply_tether(self, limit):
-        """Axial drag at the tail. The cable goes slack at rest or when backing up."""
-        # The first column of xmat points towards the head.
+        """Project velocity and drag onto the same axis so the cable can only resist motion."""
         ax, ay = self._tail_xmat[0], self._tail_xmat[3]
+        c, s = self.random.tether_axis
+        ax, ay = c * ax - s * ay, s * ax + c * ay
         speed = self.velocity[3] * ax + self.velocity[4] * ay
         pull = -limit * min(max(speed / TETHER_SPEED, 0.), 1.)
         self._tail_xfrc[0] = pull * ax

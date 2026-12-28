@@ -1,3 +1,5 @@
+import math
+
 import numpy as np
 
 from .config import RANDOMIZATION, TETHER
@@ -44,6 +46,16 @@ class Randomization:
         model.dof_frictionloss[self.axles] = rng.uniform(*p['axle_friction'], len(self.axles))
         # The cable drags on the tail with up to this many newtons; Simulation aims it.
         self.tether = rng.uniform(*p['tether_force']) * TETHER
+        self.tether_axis = (1., 0.)
+        self.steering_response = 1.
+
+    def sample_steering(self):
+        """Draw once per SnakeEnv episode. Standalone calibration replays keep their own settings."""
+        # Leave the existing motor and camera noise streams unchanged.
+        rng = self.rng.spawn(1)[0]
+        angle = math.radians(rng.uniform(*self.settings['tether_angle']))
+        self.tether_axis = math.cos(angle), math.sin(angle)
+        self.steering_response = rng.uniform(*self.settings['steering_response'])
 
     def command(self, angles):
         noise = self.rng.normal(0., self.settings['motor_noise'], len(angles))
