@@ -13,12 +13,13 @@ leave the board connected.
 
 Keys in the window:
     g      go / stop. Nothing stops the snake at the tape or the border: watch it
-    1-4    while stopped: which waypoint of the course comes first; 1 is the full course
     click  while stopped: go to that point only, as on the open floor of training
+    r      while stopped: forget the click and take the course's goal again
     h      while stopped: swap head and tail, if the tracker has them the wrong way round
-The arrow is the heading the policy is told. Check it by eye before going: after that,
-head and tail stay the way they were. The thin green frame is where the border is taken
-to be; it follows the tape until go and must lie on it.
+The green circles are the waypoints from where the snake lies and the goal: policy.route_from
+picks them anew with every picture until go. The arrow is the heading the policy is told.
+Check both by eye before going: after that, head and tail stay the way they were. The thin
+green frame is where the border is taken to be; it follows the tape until go and must lie on it.
     q      quit
 
 The wave fades out within a second after stopping, and also when the computer or
@@ -37,7 +38,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from .policy import ACTION_SECONDS, GOAL_RADIUS, ROUTE, WAYPOINT_RADIUS, CPGState, Policy
+from .policy import ACTION_SECONDS, GOAL_RADIUS, ROUTES, WAYPOINT_RADIUS, CPGState, Policy, route_from
 from .vision import Snake, Vision, open_camera
 
 # Stop when the snake is hidden this long. The policy is told how old each picture is, as a
@@ -190,12 +191,12 @@ def main(camera, policy, board, title):
         board.state()  # fails now rather than after pressing g
     say(f'{title}, camera {name}')
 
-    route, run, video = ROUTE[1:], None, None
+    route, clicked, run, video = ROUTES[0][1:], False, None, None
 
     def on_mouse(event, x, y, *_):
-        nonlocal route
+        nonlocal route, clicked
         if event == cv2.EVENT_LBUTTONDOWN and run is None:
-            route = vision.to_cm([x, y])[None] / 100
+            route, clicked = vision.to_cm([x, y])[None] / 100, True
             say(f'Goal {route[0].round(2)}')
 
     def to_px(point):
@@ -225,6 +226,9 @@ def main(camera, policy, board, title):
             now = time.perf_counter()
             if run:
                 snake = run.steady(snake, now)
+            elif snake and not clicked:
+                tail_to_head = snake.points[0] - snake.points[-1]
+                route = route_from(snake.points[0], tail_to_head / np.linalg.norm(tail_to_head))
             ahead = policy.see(snake.points, state, taken, now) if snake else None
             if run:
                 why, decision = run.update(snake, now)
@@ -241,7 +245,7 @@ def main(camera, policy, board, title):
             if ahead is not None:
                 tip = policy.centre + 0.2 * np.array([np.cos(ahead), np.sin(ahead)])
                 cv2.arrowedLine(view, to_px(policy.centre), to_px(tip), (255, 0, 255), 2, cv2.LINE_AA, tipLength=0.3)
-            cv2.putText(view, 'WALKING (g = stop)' if run else 'g = go, 1-4 = start, click = goal, h = swap head, q = quit',
+            cv2.putText(view, 'WALKING (g = stop)' if run else 'g = go, click = goal, r = course, h = swap head, q = quit',
                         (10, view.shape[0] - 12), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 255) if run else (0, 120, 0), 2)
             cv2.imshow('snake', view)
             if video is None:
@@ -254,9 +258,8 @@ def main(camera, policy, board, title):
                 break
             if key == ord('h') and run is None:
                 vision.tracker.flip_head()
-            if ord('1') <= key < ord('1') + len(ROUTE) - 1 and run is None:
-                route = ROUTE[key - ord('0'):]
-                say(f'First waypoint {route[0].round(2)}')
+            if key == ord('r') and run is None:
+                clicked = False
             if key == ord('g') and board:
                 if run:
                     stop('key')

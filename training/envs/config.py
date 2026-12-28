@@ -6,11 +6,14 @@ what a policy means: retrain it, and update inference/ to match.
 """
 from typing import NamedTuple
 
+# The arena was 1.50 m high until the evening of 2026-12-28, when the team took the top
+# 30 cm away. 1.20 is what the team said; the width was not measured again. The lens sees the
+# border 1.773 times as wide as high, and 2.13 / 1.20 is 1.775.
+ARENA_SIZE = (2.13, 1.20)
 # The course that lay on the real floor until 2026-12-28, as calibrated on 2026-12-15
-# (inference/calibration/arena.json, segments 5, 7, 8 and 6)
-ARENA_SIZE = (2.13, 1.50)
-LINES = (  # S1 to S4: top, right, left, bottom
-    ((0.269, 1.212), (2.130, 1.215)),
+# (inference/calibration/arena.json, segments 7, 8 and 6). Its fourth tape, at the top
+# (y 1.21), lay where the border is now.
+LINES = (  # right, left, bottom
     ((1.811, 0.309), (1.821, 1.215)),
     ((0.271, 0.302), (0.269, 1.212)),
     ((0.271, 0.302), (1.811, 0.309)),
@@ -21,29 +24,46 @@ GOAL_RADIUS = 0.05
 # arena edge (2.13). The gait that crawls takes 22-25 cm of these 30 cm in the model, so
 # the snake starts on this line and the goal lies on it. A decision, not a measurement.
 CORRIDOR_X = 1.98
-# Maps: tape lines and the route through them, set by hand. A route starts where the tail lies
-# at the start of the full course, passes the middle of each corridor at its corner and ends
-# at the goal. The policy is shown the waypoint ahead and the one after it. When the head comes
-# within WAYPOINT_RADIUS of the one ahead, the next takes its place; the last is the goal and
-# needs GOAL_RADIUS. The policy never sees the map itself, only what lies around the snake, so
-# one policy serves every map. Decisions, not measurements.
+# Maps: tape lines and the routes through them, set by hand. A route starts where the tail
+# lies at the start of the full course, passes the middle of each corridor at its corner and
+# ends at the goal. The policy is shown the waypoint ahead and the one after it. When the head
+# comes within WAYPOINT_RADIUS of the one ahead, the next takes its place; the last is the
+# goal and needs GOAL_RADIUS. The policy never sees the map itself, only what lies around the
+# snake, so one policy serves every map. Decisions, not measurements.
+GOAL = (0.16, 1.05)  # the envelope disc on the real floor, where the camera saw it
 MAPS = dict(
-    # The course on the real floor from 2026-12-28, after a sketch by Aaron: slanted tape, one
-    # bent piece (two straight ones here) and no corridors. The tape is laid to these numbers.
-    # The route keeps 14 cm or more from the tape's centre line and 15 cm from the border.
-    slant=((((0.25, 0.70), (0.45, 0.00)), ((0.50, 1.00), (0.65, 1.15)), ((0.65, 1.15), (0.80, 1.20)),
+    # The course on the real floor from the evening of 2026-12-28: a maze of nine pieces of
+    # tape on a grid of 30 cm, laid by the team. These are their ends as the camera found them
+    # in one picture that evening, good to about 1 cm. The snake is to find the goal from
+    # wherever it lies, so there is a route from the far end of every part it can leave: the
+    # right corridor, the bottom, the pocket on the right and the room in the middle, each
+    # 14 cm or more from the tape's centre line. An episode draws one of them. Nothing leads
+    # out of the cells on the left (x below 0.63, y below 0.90): the way to the goal turns
+    # round the end of a tape within 30 cm, and the snake turns on a radius of 30-40 cm.
+    maze=((((1.469, 0.309), (1.474, 0.907)), ((1.828, 0.000), (1.836, 0.669)), ((0.000, 0.893), (0.645, 0.899)),
+           ((1.272, 0.905), (1.837, 0.910)), ((0.626, 0.605), (0.633, 0.000)), ((0.976, 0.309), (1.469, 0.309)),
+           ((0.981, 0.608), (0.982, 0.909)), ((0.317, 0.605), (0.320, 0.896)), ((0.000, 0.310), (0.315, 0.309))),
+          (((1.98, 0.15), (1.98, 1.05), GOAL),
+           ((1.65, 0.15), (0.80, 0.15), (0.80, 1.05), GOAL),
+           ((1.65, 0.75), (1.65, 0.15), (0.80, 0.15), (0.80, 1.05), GOAL),
+           ((1.12, 0.45), (1.12, 1.05), GOAL))),
+    # The four below exist in simulation only, one route each. `slant` was to be the real
+    # course, after a sketch by Aaron, and was trained on for an afternoon: slanted tape and
+    # one bent piece. `course` lay on the real floor until 2026-12-28, with a corridor along
+    # the top that is gone. These two lost what lay above 1.20 m; the last two were 1.50 m
+    # high and are now 0.8 times that.
+    slant=((((0.25, 0.70), (0.45, 0.00)), ((0.60, 0.95), (0.75, 1.05)), ((0.75, 1.05), (0.90, 1.05)),
             ((0.65, 0.50), (0.95, 0.55)), ((1.05, 1.20), (1.35, 0.45)), ((1.27, 0.65), (1.90, 1.05))),
-           ((0.15, 1.20), (0.50, 0.78), (1.02, 0.80), (1.15, 0.50), (1.36, 0.15), (1.80, 0.50))),
-    # The three below exist in simulation only. The first lay on the real floor before.
-    course=(LINES, ((2.05, 1.36), (0.13, 1.36), (0.13, 0.15), (CORRIDOR_X, 0.15), (CORRIDOR_X, 1.10))),
-    zigzag=((((0.71, 0.), (0.71, 0.95)), ((1.42, 0.55), (1.42, 1.50))),
-            ((0.35, 0.20), (0.35, 1.22), (1.065, 1.22), (1.065, 0.28), (1.775, 0.28), (1.775, 1.25))),
-    hairpin=((((0., 0.75), (1.55, 0.75)),),
-             ((0.25, 1.12), (1.84, 1.12), (1.84, 0.38), (0.25, 0.38))),
+           (((0.15, 1.00), (0.50, 0.78), (1.02, 0.80), (1.15, 0.50), (1.36, 0.15), (1.80, 0.50)),)),
+    course=(LINES, (((0.13, 1.05), (0.13, 0.15), (CORRIDOR_X, 0.15), (CORRIDOR_X, 1.05)),)),
+    zigzag=((((0.71, 0.), (0.71, 0.76)), ((1.42, 0.44), (1.42, 1.20))),
+            (((0.35, 0.20), (0.35, 0.98), (1.065, 0.98), (1.065, 0.22), (1.775, 0.22), (1.775, 1.00)),)),
+    hairpin=((((0., 0.60), (1.55, 0.60)),),
+             (((0.25, 0.90), (1.84, 0.90), (1.84, 0.30), (0.25, 0.30)),)),
 )
-REAL_MAP = 'slant'
+REAL_MAP = 'maze'
 # Every other episode runs the real course as it lies on the floor. The rest draw a map, flip
-# it left-right or bottom-top, run its route forward or backward and end it up to GOAL_SLIDE
+# it left-right or bottom-top, run a route forward or backward and end it up to GOAL_SLIDE
 # short of its last point, so the goal is not always in the same place. Assumed, not tuned.
 REAL_RATE = 0.5
 GOAL_SLIDE = 0.30

@@ -61,9 +61,10 @@ def full_course():
 
 class PolicyMatchesTraining(unittest.TestCase):
     def test_task(self):
-        lines, route = config.MAPS[config.REAL_MAP]
+        lines, routes = config.MAPS[config.REAL_MAP]
+        self.assertEqual(len(robot.ROUTES), len(routes))
         for mine, theirs in (
-                (robot.ARENA_SIZE, config.ARENA_SIZE), (robot.LINES, lines), (robot.ROUTE, route),
+                (robot.ARENA_SIZE, config.ARENA_SIZE), (robot.LINES, lines), *zip(robot.ROUTES, routes),
                 (robot.LINE_WIDTH, config.LINE_WIDTH), (robot.WAYPOINT_RADIUS, config.WAYPOINT_RADIUS),
                 (robot.GOAL_RADIUS, config.GOAL_RADIUS), (robot.ACTION_SECONDS, config.ACTION_SECONDS),
                 (robot.ACTION_RANGES, config.ACTION_RANGES),

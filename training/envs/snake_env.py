@@ -112,7 +112,8 @@ class SnakeEnv(gym.Env):
             slide = rng.uniform(0., GOAL_SLIDE)
         self.scene = name + ' flipped' * (flip_x or flip_y) + ' backward' * backward
         self.arena = self._arena(name, flip_x, flip_y)
-        points = self._flip(MAPS[name][1], flip_x, flip_y)[::-1 if backward else 1].copy()
+        routes = MAPS[name][1]
+        points = self._flip(routes[rng.integers(len(routes))], flip_x, flip_y)[::-1 if backward else 1].copy()
         last = points[-1] - points[-2]
         points[-1] -= slide * last / np.linalg.norm(last)
         legs = np.linalg.norm(np.diff(points, axis=0), axis=1)

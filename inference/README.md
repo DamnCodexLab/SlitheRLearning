@@ -26,12 +26,12 @@ The same without an Arduino, on an FPGA: [fpga/dwc](../fpga/dwc/README.md#drive-
 
 1. `pip install -r inference/requirements.txt`
 2. Upload `arduino/cpg`. Copy a model to `inference/best_model.zip`.
-3. If the camera moved: `python -m scripts.camera.arena --camera Innomaker`
+3. If the camera or the border moved: `python -m scripts.camera.arena --camera Innomaker`
 4. `python -m inference.run --camera Innomaker --port COM3`
-5. Lay the snake on the course. The arrow must point the way it would crawl; if it points
-   backward, press `h`. The thin green frame must lie on the border's tape; it follows the
-   tape until you go. Press `1` to `5` for the waypoint that comes first (`1` is the full
-   course from the top left), or click a point on an open floor. Then press `g`.
+5. Lay the snake on the course, facing the way it is to go. The arrow must point the way it
+   would crawl; if it points backward, press `h`. The thin green frame must lie on the
+   border's tape; it follows the tape until you go. The green circles are the waypoints it
+   will take from where it lies; on an open floor click a point instead. Then press `g`.
 
 Without `--port` it only shows what the camera finds.
 
@@ -159,9 +159,12 @@ below the envelope: check again when the light changes.
 
 1. The changes above, checked on the recordings.
 2. Open loop on the present course, then closed loop.
-3. The next map, `slant`, is the real course from 2026-12-28: the tape is laid to the
-   numbers in `training/envs/config.py`, and `policy.py` repeats them. The model is trained
-   on from where it is. Its waypoints are set by hand, not yet by a rule. To run on the old
-   course, check out commit 9922598.
+3. The next map. `slant` was trained on for an afternoon and never laid. On the evening of
+   2026-12-28 the team laid `maze` in an arena 120 cm high instead of 150; its numbers in
+   `training/envs/config.py` are what the camera measured, and `policy.py` repeats them. The
+   model is trained on from where it is. The waypoints are set by hand, four routes that
+   lead to the goal, and `policy.route_from` picks the one the snake lies on; the snake must
+   face along it, and from the cells on the left no route leads out. The arena must be
+   calibrated again. To run on the old course, check out commit 9922598.
 4. The same through the Pi and the FPGA. The Pi only passes pictures on; snake, lines and
    goal are found on the FPGA.

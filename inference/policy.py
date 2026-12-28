@@ -16,15 +16,21 @@ from typing import NamedTuple
 import numpy as np
 
 # The task the model was trained on: training/envs/config.py
-ARENA_SIZE = np.array([2.13, 1.50])  # m
+ARENA_SIZE = np.array([2.13, 1.20])  # m
 LINES = np.array([
-    ((0.25, 0.70), (0.45, 0.00)), ((0.50, 1.00), (0.65, 1.15)), ((0.65, 1.15), (0.80, 1.20)),
-    ((0.65, 0.50), (0.95, 0.55)), ((1.05, 1.20), (1.35, 0.45)), ((1.27, 0.65), (1.90, 1.05)),
+    ((1.469, 0.309), (1.474, 0.907)), ((1.828, 0.000), (1.836, 0.669)), ((0.000, 0.893), (0.645, 0.899)),
+    ((1.272, 0.905), (1.837, 0.910)), ((0.626, 0.605), (0.633, 0.000)), ((0.976, 0.309), (1.469, 0.309)),
+    ((0.981, 0.608), (0.982, 0.909)), ((0.317, 0.605), (0.320, 0.896)), ((0.000, 0.310), (0.315, 0.309)),
 ])
 LINE_WIDTH = 0.02
-# Where the tail lies at the start of the full course, the waypoints between the tape, then
-# the goal.
-ROUTE = np.array([(0.15, 1.20), (0.50, 0.78), (1.02, 0.80), (1.15, 0.50), (1.36, 0.15), (1.80, 0.50)])
+# One route from the far end of every part of the maze the snake can leave: where the tail
+# lies at the start, the waypoints at the corners, then the goal.
+GOAL = (0.16, 1.05)
+ROUTES = [np.array(route) for route in (
+    ((1.98, 0.15), (1.98, 1.05), GOAL),
+    ((1.65, 0.15), (0.80, 0.15), (0.80, 1.05), GOAL),
+    ((1.65, 0.75), (1.65, 0.15), (0.80, 0.15), (0.80, 1.05), GOAL),
+    ((1.12, 0.45), (1.12, 1.05), GOAL))]
 WAYPOINT_RADIUS = 0.10
 GOAL_RADIUS = 0.05
 ACTION_SECONDS = 2.0
@@ -87,6 +93,22 @@ def turned(vector, angle):
     """An arena vector as the snake sees it: along its heading, then to its left."""
     c, s = np.cos(angle), np.sin(angle)
     return np.asarray(vector) @ np.array([[c, -s], [s, c]])
+
+
+def route_from(head, ahead):
+    """The waypoints left for a snake lying anywhere on the course, as training starts it on a
+    route: the rest of the route from the end of the leg its head lies on. Of the legs within
+    WAYPOINT_RADIUS of the nearest one, the one that points most the way the snake does.
+    head: m; ahead: the unit vector from tail to head
+    """
+    legs = []
+    for route in ROUTES:
+        for i, (start, end) in enumerate(zip(route, route[1:])):
+            along = (end - start) / np.linalg.norm(end - start)
+            on = start + np.clip((head - start) @ along, 0., np.linalg.norm(end - start)) * along
+            legs.append((np.linalg.norm(on - head), along @ ahead, route[i + 1:]))
+    far = min(leg[0] for leg in legs)
+    return max((leg for leg in legs if leg[0] <= far + WAYPOINT_RADIUS), key=lambda leg: leg[1])[2]
 
 
 def nearest(point):

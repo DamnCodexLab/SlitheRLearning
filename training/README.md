@@ -139,10 +139,15 @@ Stage 1 has no tape: the snake starts anywhere on the open floor, at least 35 cm
 border and facing anywhere, and the goal lies 40-120 cm from its head, within 120° of
 straight ahead. From stage 2 on the snake lies straight on the route of a map, its head a
 set distance before the goal. Every other episode runs the course of the real floor as it
-lies there: from 2026-12-28 that is `slant`, six pieces of slanted tape after a sketch by
-Aaron, laid to the numbers in the config. The course of four tape segments that lay there
-before stays as a map. The rest draw one of the four maps
-from [envs/config.py](envs/config.py), flip it, run its route forward or backward and end
+lies there: from the evening of 2026-12-28 that is `maze`, nine pieces of tape on a grid of
+30 cm in an arena that became 120 cm high instead of 150, as the camera measured them in
+one picture. The snake is to reach the goal from wherever it lies, so the maze has four
+routes, one from the far end of each part the snake can leave, and an episode draws one.
+From the cells on the left there is none: the way out turns round the end of a tape within
+30 cm, tighter than the snake turns. `slant`, six pieces of slanted tape after a sketch by
+Aaron that were trained on for an afternoon, and the course that lay on the floor before,
+without its corridor along the top, stay as maps in simulation. The rest draw one of the
+five maps from [envs/config.py](envs/config.py), flip it, run a route forward or backward and end
 it up to 30 cm short, so that turns go both ways and the goal moves. A route is waypoints
 set by hand: the middle of each corridor at its corner, then the goal. When the head comes
 within 10 cm of the one ahead, the next takes its place. At reset the body must clear the
@@ -234,7 +239,7 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
   still uses the straight-line distance from the head to the goal center.
 - [envs/config.py](envs/config.py) sets the action ranges and episode limits.
   The full 5 cm radius goal must clear tape and fit inside the arena.
-- [Arena](envs/arena.py) spans 213 cm right and 150 cm up from the bottom
+- [Arena](envs/arena.py) spans 213 cm right and 120 cm up from the bottom
   left origin. A four-neighbour grid (spacing up to 2 cm) checks head-to-goal
   connectivity with a 3.4 cm body radius and 2 cm extra tape clearance.
   This conservative check may reject narrow passages. It does not verify
