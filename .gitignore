@@ -15,3 +15,7 @@ markers.png
 lens_check.jpg
 
 models/
+
+*.aux
+*.log
+*.out
