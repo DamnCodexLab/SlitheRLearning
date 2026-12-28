@@ -14,8 +14,6 @@ q quits. Without --port it only shows what the camera finds.
 import argparse
 from pathlib import Path
 
-import numpy as np
-
 from fpga.dwc.controller import DiscreteController
 from fpga.dwc.usb_link import Nexys
 from inference.policy import CPGState, Policy
@@ -23,7 +21,7 @@ from inference.run import main
 
 
 class DwcPolicy(Policy):
-    """The observation of inference/policy.py for a model.npz, which knows no map to check."""
+    """The observation of inference/policy.py for a model.npz."""
 
     def __init__(self, model):
         self.model = model
@@ -32,8 +30,7 @@ class DwcPolicy(Policy):
 
 class Board(Nexys):
     def state(self):
-        phi, r, r_dot = super().state()
-        return CPGState(phi, np.full(8, r), np.full(8, r_dot))
+        return CPGState(*super().state())
 
     def walk(self, **params):
         """Nothing to send: the FPGA already walks with the actions it has just found."""
@@ -42,7 +39,7 @@ class Board(Nexys):
         try:
             super().stop()
         except OSError:
-            pass  # it also stops by itself, a second after the last decision
+            pass  # it also stops by itself, 3 s after the last decision
 
 
 if __name__ == '__main__':

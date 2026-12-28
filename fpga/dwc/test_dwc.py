@@ -157,28 +157,28 @@ class DWCTests(unittest.TestCase):
                         cpg.set_params(**action_to_params(actions[row] / 32767))
                         silent = 0
                     elif command == usb_board.STOP:
-                        silent = 50
+                        silent = 150
                     answer[0, 1] = -1   # done
             if silent is not None:
                 silent += 1
-                if silent >= 50:
+                if silent >= 150:
                     cpg.set_params(amp=0., bias=0.)
-                if silent == 100:   # at rest the phases return to the start within a few frames
+                if silent == 200:   # at rest the phases return to the start within a few frames
                     cpg.set_params(freq=0., phase=45.)
                     cpg.phi = -np.arange(8) * np.pi / 4
                 cpg.step()
-            states.append((cpg.phi.copy(), cpg.r[0], cpg.r_dot[0]))
+            states.append((cpg.phi.copy(), cpg.r[0], cpg.offset))
             goal = cpg.get_angles() + 20. * (np.arange(8) == switch)
             now += np.clip(np.clip(goal, -55, 55) - now, -12, 12)
             angles = (frame[:, 2] - 1500) / gait.US_PER_DEG
             expected = np.array(gait.SIGN) * now + gait.TRIM_DEG
-            np.testing.assert_allclose(angles, expected, atol=0.5 if not silent or silent < 49 else 4. if 100 <= silent < 112 else 1., err_msg=f'frame {len(states)}, silent {silent}')
+            np.testing.assert_allclose(angles, expected, atol=0.5 if not silent or silent < 149 else 4. if 200 <= silent < 212 else 1., err_msg=f'frame {len(states)}, silent {silent}')
 
         for i, answer in enumerate(answers):
-            phi, r, r_dot = gait.decode(bytes(answer[9:-2, 1].tolist()))
+            phi, r, offset = gait.decode(bytes(answer[9:-2, 1].tolist()))
             frame = np.searchsorted(begins, answer[56, 0]) - 1
             np.testing.assert_allclose(np.exp(1j * phi), np.exp(1j * states[frame][0]), atol=0.01, err_msg=str(i))
-            np.testing.assert_allclose((r, r_dot), states[frame][1:], atol=0.3, err_msg=str(i))
+            np.testing.assert_allclose((r, offset), states[frame][1:], atol=0.3, err_msg=str(i))
 
     def test_usb_link_gives_the_actions_of_the_circuit(self):
         model = self.any_controller(8, 16)

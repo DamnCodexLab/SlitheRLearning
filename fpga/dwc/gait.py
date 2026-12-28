@@ -32,14 +32,15 @@ US_PER_DEG = 2000 / 180   # 500..2500 us = 180 deg
 
 DEG = 2 ** 13         # units of a servo angle
 TURN = 2 ** 25        # units of a phase
-SECOND = 127 * 2 ** 17    # units of time left: the byte 0x7F that dwc_usb.sv writes
+TIMEOUT = 3               # s the snake walks on after a command, as on the Arduino; one comes every 2 s
+SECOND = 127 * 2 ** 17 // TIMEOUT   # units of time left: dwc_usb.sv writes the byte 0x7F for TIMEOUT
 ACTION = 32767 * 2 ** 9   # units of an action of 1
 ONE = 2 ** 16         # units of a factor
 
 # The computer reads STATE. The circuit increases "end" before and "start" after changing
 # the state, so equal numbers mean that the words in between belong together.
-STATE = ['start'] + [f'phase{i}' for i in range(8)] + ['r', 'lead', 'end']
-WORD = dict(big=0, small=1, one=2, amp=3, bias=4, inc=5, lag=6, offset=7,
+STATE = ['start'] + [f'phase{i}' for i in range(8)] + ['r', 'offset', 'end']
+WORD = dict(big=0, small=1, one=2, amp=3, bias=4, inc=5, lag=6, lead=7,
             offset_lead=48, gate=49, minus_gate=50, width=51)
 for i in range(8):
     WORD |= {f'zero{i}': 8 + i, f'new{i}': 16 + i, f'now{i}': 24 + i}
@@ -110,7 +111,7 @@ def program(clock):
     p.add('one')
     p.store('end')
 
-    # Time left to walk: 1 s after each command, runs down to -1 s and stays there.
+    # Time left to walk: TIMEOUT after each command, runs down to -1 s and stays there.
     p.load('left')
     p.constant(-SECOND * FRAME)
     p.constant(SECOND)
@@ -223,9 +224,9 @@ def memory(clock=100_000_000):
 
 
 def decode(data):
-    """The bytes of STATE to phases (rad), amplitude (deg) and its rate (deg/s), or None if
+    """The bytes of STATE to phases (rad), amplitude and steering (deg), or None if
     the circuit was changing them just then."""
-    start, *phases, r, lead, end = np.frombuffer(data, '<i4') >> 7
+    start, *phases, r, offset, end = np.frombuffer(data, '<i4') >> 7
     if start != end:
         return None
-    return np.array(phases) * (2 * np.pi / TURN), r / DEG, A / 2 * (lead - r) / DEG
+    return np.array(phases) * (2 * np.pi / TURN), r / DEG, offset / DEG

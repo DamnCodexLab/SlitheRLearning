@@ -1,7 +1,7 @@
 // The whole snake behind the USB cable of a Nexys A7, as small as we could make it: this
 // file runs the DWC policy, gait.sv turns its actions into the movement of eight servos.
 //
-// A gait lasts 0.5 s, so there is time to work through the policy with one comparator
+// A gait lasts 2 s, so there is time to work through the policy with one comparator
 // instead of building all of it side by side. All tables sit in three block RAMs, in the
 // order they are used, so that one counter (pc) walks through observation, both LUT layers
 // and action tables. fpga/dwc/usb_board.py writes and describes them. The tables end where
@@ -10,7 +10,7 @@
 // Messages, 1 Mbaud, 8N1. fpga/dwc/usb_link.py is the other end.
 //   computer: command, 256 observations, check byte that makes the sum of all bytes zero
 //             command 0xA4 only answers, 0xA5 also stops the snake, 0xA6 also walks with
-//             the actions. Without 0xA6 for a second the snake stops by itself.
+//             the actions. Without 0xA6 for 3 s the snake stops by itself.
 //   FPGA:     4 actions (int16), a zero, 12 words of the gait (gait.py: STATE), a zero,
 //             the sum of all these bytes
 // Numbers are little-endian. An observation is its quantized value + 32768; a model with

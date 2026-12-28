@@ -3,7 +3,8 @@
 If you already have `model.npz`, skip to the [Nexys A7-100T self-test](#nexys-a7-100t-self-test),
 or to [driving the snake](#drive-the-snake).
 
-Everything for the FPGA is in `fpga/`:
+Everything for the FPGA is in `fpga/`. Finding the snake on the FPGA as well, without a computer:
+[cv_process](../cv_process/README.md).
 
 | Path | Job |
 | --- | --- |
@@ -215,7 +216,7 @@ to document which model you tested.
 
 The self-test compares stored inputs. This circuit instead drives the snake, without an
 Arduino. The computer finds the snake in the camera picture and sends an observation over
-the USB cable every 0.5 s. The FPGA does the rest:
+the USB cable every 2 s. The FPGA does the rest:
 
 ```
 camera -> computer --USB--> policy -> gait generator -> 8 servos
@@ -308,7 +309,7 @@ servo supply off until the window shows the snake correctly:
 python -m fpga.dwc.run --camera Innomaker --port COM5 --model models/dwc_stage1/model.npz
 ```
 
-`g` goes and stops, `h` swaps head and tail, `q` quits. Without a new decision for a second
+`g` goes and stops, `h` swaps head and tail, `q` quits. Without a new decision for 3 s
 the FPGA lets the wave fade out by itself. Angles stay within 55 degrees and change by at
 most 600 degrees per second, as on the Arduino. A `model.npz` does not know its map, so
 unlike for a `.zip` nothing checks that it fits the one in `inference/policy.py`.

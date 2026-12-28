@@ -36,9 +36,10 @@ Say next to a number whether it was measured or is assumed. Never invent a
 measurement, and do not add a second way to set a value, such as an override file
 or a command line option.
 
-`inference/policy.py`, `inference/arduino/cpg/cpg.h` and `fpga/dwc/gait.py` repeat parts
-of `training/` on purpose: the robot has neither MuJoCo nor PyTorch. Change all sides and
-run `python -m unittest inference.test_policy fpga.dwc.test_dwc`.
+`inference/policy.py`, `inference/arduino/cpg/cpg.h`, `fpga/dwc/gait.py` and `fpga/cv_process/`
+(`export.py`, `firmware/snake.hpp`) repeat parts of `training/` on purpose: the robot has neither
+MuJoCo nor PyTorch. Change all sides and
+run `python -m unittest inference.test_policy fpga.dwc.test_dwc fpga.cv_process.test_cv`.
 
 ## Keep it small
 
@@ -59,6 +60,7 @@ something, ask what breaks without it.
 (cd training && python -m unittest test_snake)
 python -m unittest inference.test_policy
 python -m unittest fpga.dwc.test_dwc
+python -m unittest fpga.cv_process.test_cv
 ```
 
 - When restructuring, prove that nothing changed: same seeds, same rollouts, same

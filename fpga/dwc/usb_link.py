@@ -38,11 +38,11 @@ class Nexys:
         return reply
 
     def __call__(self, obs):
-        """Walk with the actions for this observation. Repeat within a second."""
+        """Walk with the actions for this observation. Repeat within 3 s."""
         return self.ask(quantize(obs, self.model.scale), WALK)[0].astype(np.float32) / ACTION_MAX
 
     def state(self):
-        """Phases (rad), amplitude (deg) and its rate (deg/s)."""
+        """Phases (rad), amplitude and steering (deg)."""
         for _ in range(5):
             state = gait.decode(self.ask(np.zeros(self.model.obs_dim, int))[1])
             if state:
