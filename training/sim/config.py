@@ -20,6 +20,10 @@ TETHER_SPEED = 0.01    # m/s
 # A decision; how fast it changes on the floor was not measured.
 TETHER_DRIFT = 15.     # s
 CAMERA_DELAY = True    # pictures arrive late
+# Off for the run of 2026-12-28, which was trained on from stage 6 with a few hours left: the
+# drifting cable and the new map come first. The model of that day crawled the old course on
+# the floor without it.
+STEERING_RESPONSE = False  # the steering offset acts stronger at the servos
 
 RANDOMIZATION: dict[str, Any] = dict(
     # Contact

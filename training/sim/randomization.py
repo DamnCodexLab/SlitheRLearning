@@ -2,7 +2,7 @@ import math
 
 import numpy as np
 
-from .config import RANDOMIZATION, TETHER, TETHER_DRIFT
+from .config import RANDOMIZATION, STEERING_RESPONSE, TETHER, TETHER_DRIFT
 
 
 class Randomization:
@@ -56,7 +56,7 @@ class Randomization:
         rng = self.cable = self.rng.spawn(1)[0]
         self.angle = self.next_angle = math.radians(rng.uniform(*self.settings['tether_angle']))
         self.angle_until = 0.  # the cable drifts towards next_angle until then
-        self.steering_response = rng.uniform(*self.settings['steering_response'])
+        self.steering_response = rng.uniform(*self.settings['steering_response']) if STEERING_RESPONSE else 1.
         self.drift(0.)
 
     def drift(self, time):
