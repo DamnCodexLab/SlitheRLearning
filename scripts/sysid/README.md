@@ -5,13 +5,14 @@ put into it, so a policy that works there also works on the floor.
 
 ## Setup
 
-- `pip install -r inference/requirements.txt mujoco`, and `opencv-contrib-python`
-  instead of `opencv-python` if `cv2.aruco` is missing
+- In the `slitherbot-sw` environment, install the packages in
+  `inference/requirements.txt` and MuJoCo. Use `opencv-contrib-python`
+  if the OpenCV build lacks `cv2.aruco`.
 - `inference/arduino/cpg` on the board and a separate 5–6 V supply
-- For `recognition.py` and `gait.py`: a camera calibrated with
+- For `recognition.py`, `gait.py` and `steering.py`, a camera calibrated with
   `python -m scripts.camera.arena`
 
-A script that moves the robot waits for Enter first. Space in the video window
+Steering waits for g. The other motion tests wait for Enter. Space in the video window
 stops it, and the board then straightens the snake. Without `--port` nothing
 moves. Recordings go to `data/`, which is not in git.
 
@@ -36,6 +37,142 @@ tether. Pull slowly and low, near the wheels, and read the scale when it starts 
 | Weight | 212 g | `WEIGHED` in `make_description.py` |
 | Pull forward | 40 gw, another reading 40–45 gw | `WHEEL_FRICTION` = 0.392 N × 7.5 mm / 16 wheels = 1.84e-4 N m |
 | Pull sideways | 210 gw | Wheel–floor friction 210 / 212 ≈ 1.0 |
+
+## Steering on the Mega
+
+Run `python -m scripts.sysid.steering --port /dev/cu.usbmodem1201 --bias 0`
+from the repository root. Substitute the board's port. Omit the port to preview.
+On macOS this uses ffmpeg to identify the Innomaker camera and requests 1080p.
+Opening the port resets the Mega and may straighten the joints.
+
+Clear the floor, keep the cable slack and check the green border. Align the
+head and tail axes with HEAD and TAIL, facing left. Press h if reversed.
+For +10° and -10° the circles move 20 cm up and down respectively to leave
+room for the turn.
+
+For short floor trials, move the laptop, board and supply outside the path.
+Lay the tether loosely behind the tail. Move the board or feed more slack
+until the cable rests on its own without twisting the tail. Let go and wait
+for it to settle. Do not fasten the cable to the floor or touch it during
+the trial. If the cable could pull tight or catch, do not start.
+
+The program saves the starting view as `layout.jpg`. The next trial with the
+same bias shows the previous completed trial's cable on the left during setup.
+Match the board location, cable bend and slack by eye. Only the head and tail
+positions are checked automatically. The inset clears when recording starts.
+
+With hands clear, tap g in Steering to record and walk. Tap g again to stop
+and save. Walking stops automatically at 4 s even if recording continues.
+The recording includes 2 s of settling after motion stops. Space aborts.
+Keep power cutoff within reach. The edge and tracking guards cannot detect
+obstacles. Let the snake straighten and wait for the window to close.
+
+Run `python -m scripts.sysid.steering --compare scripts/sysid/data/20261228_115621_steering_+0`
+to replay the measured command duration in 20 randomized simulations.
+Check `arena.mp4` against `points.csv`
+(one row per frame, time relative to start, x/y in metres, head first).
+The MP4 playback rate is fixed. Use CSV times for analysis. `result.csv` records
+net body rotation and displacement from rest to rest, positive left. Inspect
+each trial before progressing through +5, -5, +10 and -10 degrees. Repeat
+the baseline and both signs to check variation before changing the model.
+
+Run `python -m scripts.sysid.tether scripts/sysid/data/20261228_115621_steering_+0`
+with a local steering recording and the matching Innomaker calibration. It writes
+`tether.csv` through the first frame at stop + 2 s. Both analysis commands run
+offline. The recordings and generated tables stay in the ignored `data/` folder.
+
+## 2026-12-28 · Steering and tether direction
+
+**The same straight gait veered to opposite sides with two cable layouts.**
+The mean net turns differed by 37.6° and the mean sideways displacements by
+26.4 cm. The starting angle helped predict the side in these four trials.
+The cable stiffness, slack and tension were not measured separately.
+
+### Straight runs with the cable on the floor
+
+The Mega ran the CPG at 0.75 Hz, 45° amplitude, 30° phase and zero bias for
+three cycles (4 s), followed by 2 s to straighten and settle. The robot faced
+left. The cable rested on the floor without hand support. Times identify
+`data/20261228_HHMMSS_steering_+0`. Sideways displacement uses the mean of
+the eight joints projected onto the initial left axis. Positive turn is left.
+
+| Start | Cable in overhead view | Initial angle | Side at 2 s | Final side | Forward | Net turn |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 11:56:21 | Upper right | +31.4° | +4.3 cm | +15.9 cm | 33.5 cm | +19.0° |
+| 11:58:23 | Upper right | +28.4° | +3.0 cm | +15.3 cm | 34.0 cm | +21.0° |
+| 12:00:21 | Lower right | −28.7° | −5.4 cm | −12.7 cm | 38.9 cm | −15.7° |
+| 12:01:48 | Lower right | −34.7° | −3.6 cm | −8.8 cm | 36.8 cm | −19.5° |
+
+We excluded the 11:51:01 pilot and the misplaced 11:59:27 trial. Using the
+first frame before motion, the angle sign agreed with the side at 2 s and
+at rest in all four runs. This is a retrospective check with two repeats per
+layout. Using the other run on the same side to estimate final drift gave
+2.24 cm mean absolute error. In an earlier layout (11:29:30), a similar
+−33.4° start produced only −2.2 cm of drift, 8.6 cm less than the lower-right
+mean. The angle alone gives little assurance about the size of the correction.
+
+### What the camera can measure
+
+`tether.py` masks the body, follows the dark cable out to about 15 cm from J8
+and checks for green sleeve at 17–23 cm. The relative angle runs counterclockwise
+from the J7 → J8 extension to that ray. Missing readings are NaN. The mean
+uses only valid unit vectors from the preceding gait period (1.33 s here).
+
+- **Coverage.** The detector returned 632/636 bearings (99.37%). All four misses were in
+  the 12:00:21 clip where the blue overlay crossed the cable. At 0.5 s intervals,
+  52 approximate protractor readings of the cable bearing differed from the
+  detector by 1.07° on average in absolute value. Both used the same J8 location.
+- **Stability.** During the 4 s command, the raw angle had the same sign as at
+  start in 316/410 valid frames. The trailing mean kept that sign in 414/414
+  frames, including the four gaps. These frames come from just four runs.
+- **Control.** Running the same detector at J1 gave 0/636 false detections.
+  On four separate hand-supported ±10° turns (11:43:33, 11:44:13, 11:44:56,
+  11:45:37), it returned 618/628 tail bearings. It also reported a cable at
+  J1 in 20 frames, all at 11:44:56 near other wires. Coverage alone cannot
+  establish accuracy.
+
+### Steering and simulation checks
+
+The first sweep mixed cable handling. The ±5° floor trials turned +44.6°
+and −43.0°. Two +10° attempts (11:32:10 and 11:33:22) lacked a complete
+result. We moved the start away from the edge for the larger turns. With
+hand support, the 11:42:47 straight trial advanced 59.1 cm. The following
++10° trials turned +127.1° and +157.0°, and the −10° trials turned −98.8°
+and −133.2°. Median simulated turns were +64.2° and −80.7° respectively
+with the default axial drag (seeds 100–119).
+
+In a separate zero-bias sensitivity check, we rotated the simulated drag
+axis by 0°, ±15°, ±30° and ±45° relative to the tail (seeds 100–139 each).
+At +30° and −30° the median drifts were +14.0 and −10.7 cm, but median turns
+were +39.1° and −49.8°, much larger than the observed +20.0° and −17.6°.
+The imposed force angles were assumptions. The image angle is not a force
+measurement. The simulator still uses axial drag and the policy still takes
+76 values. A proposed comparison would train both policies with the same
+directional drag model and give only one the sine and cosine of the estimated
+cable angle (78 inputs). Neither the new physics nor that policy was tested.
+
+### Stage 6 course checks
+
+With `best_model_stage_6.zip` the real course logs show six starts on the
+four-waypoint route. All ended by key press. Five reached at least the first
+waypoint in the decision logs and one reached the second. None logged a goal.
+The sessions were 11:09:14, 12:10:41, 12:14:27 and 12:16:17 in
+`inference/runs_real/`. Two single-goal starts are excluded. These were
+operator-stopped trials with different durations.
+
+Simulated completions on the course used the centre of the snake for tape and
+boundary checks (seeds 0–29 per condition). The drag limits are model settings.
+
+| Tail drag limit | Camera delay | Completions |
+| --- | --- | ---: |
+| 0.35–0.45 N | On | 27/30 |
+| 0.20 N | On | 20/30 |
+| 0 N | On | 11/30 |
+| 0.35–0.45 N | Off | 25/30 |
+
+The separate whole-body check flagged a tape or boundary violation in every
+simulation. The physical tape-contact rule is still open. The current objective
+is to follow the corridors to the goal.
 
 ## Replay comparison
 
