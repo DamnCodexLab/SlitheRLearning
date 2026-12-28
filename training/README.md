@@ -147,7 +147,8 @@ corridors and the 20 straight ways between them, and an episode walks it: from a
 one way along others, never back the way it came, to a goal that lies
 from 10 cm before its head to 5.0 m on, the longest way the robot finds on these ways. That
 includes U-turns round the end of a tape, between corridors 30 cm apart: for a quarter of
-the places of snake and disc there is no way without one. `slant`, six pieces of slanted tape after a sketch by
+the places of snake and disc there is no way without one; see
+[Turns in the maze](#turns-in-the-maze). `slant`, six pieces of slanted tape after a sketch by
 Aaron that were trained on for an afternoon, and the course that lay on the floor before,
 without its corridor along the top, stay as maps in simulation. The rest draw one of the
 five maps from [envs/config.py](envs/config.py), flip it, run a route forward or backward and end
@@ -212,7 +213,7 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
   | Slice | Values |
   | --- | --- |
   | 0:60 | Ten looks back, 0.3 s apart, newest first, six values each: the heading then against the heading in the newest picture (cos, sin); metres from the snake's centre to the nearest tape or border / 0.3; the unit vector towards it as the snake saw it then; the age of the picture / 3 s |
-  | 60:72 | The last three actions, the newest still running; zero after reset |
+  | 60:72 | The last three actions, one a second, the newest still running; zero after reset |
   | 72:76 | The waypoint ahead and the one after it, in metres ahead and to the left; twice the goal at the end |
 
   The camera's pictures come unevenly, so a look back is the newest picture that was there
@@ -363,6 +364,36 @@ state at that moment; see [inference](../inference/README.md#where-it-stands).
 The camera's delay: one value an episode at first. Drawing one for every picture, with
 no picture older than the one before, gave a median of 0.26 s where the LED run measured
 0.44 s, and jumps the run did not show. It drifts now; see [sim/config.py](sim/config.py).
+
+### Turns in the maze
+
+On 2026-12-28 the policy decided every 2 s and steered by up to 15°. After three hours on
+the walks of the real maze it reached the goal in 65 % of its evaluations and no longer
+improved. Its best model, run on fresh episodes on 2026-12-29 (simulation only):
+
+- **It is the turns, and they add up.** No episode ran out of time. On the four maps with
+  one route each 89 % reached the goal, on the real maze 46 %: 88 % of the walks under 1 m
+  and 21 % of those of 4 to 5 m. Of the turns the snake came to, a quarter turn ended 11 %
+  of the episodes, the first turn of a U-turn 9 % and the second 26 % (800 episodes).
+- **It was no better before.** The four fixed routes it had learned had one to three turns,
+  each 60 cm or more after the last, and stage 6 stood at 82–90 % in every run. The five
+  turns of those routes still cost 9 % each; a turn within 45 cm of the one before, 18 %.
+- **The cable.** When it lay more than 10° to the side that widens the turn, 27 % of the
+  turns ended the episode, otherwise 12 %; at the second turn of a U-turn 51 % against
+  15–23 % (400 walks). That is a quarter of all the ends at turns. With full steering the
+  model turns on a radius of 21 cm (median of 40 draws, both sides) but 29–61 cm in one of
+  seven, and a U-turn leaves 12–15 cm inside and 23–30 cm outside.
+- **One decision between fine and lost.** In an action of 2 s the centre moved 12 cm
+  (median), and at a decision it had 11 cm of room to the tape or the border. Two decisions
+  before an end on tape or outside it had 11 cm as in any other episode, at the last one
+  4 cm, and the end came 0.9 s later.
+- **Not the waypoint radius.** On the same 400 starts, 5 cm instead of 10 cm gave 39 %
+  against 41 %, and 15 cm gave 36 % with more ends on tape.
+
+So the policy now decides every second and steers by up to 25°. Whether that helps is not
+known: the same model run with a decision every second, without training, did no better
+(42 %), which says nothing about a model trained that way. What the cable does on the real
+floor during a walk is not measured.
 
 ### Known and not in the model
 
