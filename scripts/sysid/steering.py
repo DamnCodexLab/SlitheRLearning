@@ -5,8 +5,6 @@ resting body before and after each run to separate net turning from head swing.
 Each trial leaves a timestamped video index, joint positions and a result in data/.
 """
 import argparse
-import re
-import subprocess
 import sys
 import threading
 import time
@@ -46,36 +44,38 @@ def previous_layout(bias):
 def camera_for_test(name):
     if sys.platform != 'darwin':
         return open_camera(name)
-    # inference.vision only lists friendly device names on Windows.
-    devices = subprocess.run(['ffmpeg', '-hide_banner', '-f', 'avfoundation', '-list_devices',
-                              'true', '-i', ''], capture_output=True, text=True).stderr
-    for index, device in re.findall(r'\[(\d+)\] (.+)', devices.split('audio devices:')[0]):
-        if name.lower() in device.lower():
-            cap = cv2.VideoCapture(int(index), cv2.CAP_AVFOUNDATION)
+    # FFmpeg and OpenCV can number the same macOS cameras in opposite orders.
+    if not hasattr(cv2.videoio_registry, 'enumerateDevices'):
+        raise SystemExit('On macOS use OpenCV with videoio_registry.enumerateDevices.')
+    for device in cv2.videoio_registry.enumerateDevices(cv2.CAP_AVFOUNDATION):
+        if name.lower() in device.cam_name.lower():
+            cap = cv2.VideoCapture(device.cam_idx, cv2.CAP_AVFOUNDATION)
             cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1920)
             cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 1080)
             if (cap.get(cv2.CAP_PROP_FRAME_WIDTH), cap.get(cv2.CAP_PROP_FRAME_HEIGHT)) != (1920, 1080):
                 cap.release()
                 raise SystemExit('Cannot open the calibrated 1080p camera mode')
-            return cap, device
+            return cap, device.cam_name
     raise SystemExit(f'Camera not found: {name}')
 
 
-def motion(points):
-    """Net turn (+ left) and displacement along and left of the initial axis."""
+def trajectory(points):
+    """Turn in degrees and displacement in cm along and left of the initial axis."""
     axis = points[:, 0] - points[:, -1]
     yaw = np.unwrap(np.arctan2(axis[:, 1], axis[:, 0]))
-    delta = (points[-1] - points[0]).mean(axis=0) * 100
+    delta = (points - points[0]).mean(axis=1) * 100
     ahead = axis[0] / np.linalg.norm(axis[0])
-    return np.array([np.degrees(yaw[-1] - yaw[0]), delta @ ahead, delta @ [-ahead[1], ahead[0]]])
+    return np.column_stack((np.degrees(yaw - yaw[0]), delta @ ahead, delta @ [-ahead[1], ahead[0]]))
 
 
-def simulate(bias, seed, seconds):
+def motion(points):
+    return trajectory(points)[-1]
+
+
+def replay(sim, bias, seconds):
+    """Replay a trial from a reset simulator. Return joint positions at every command tick."""
     from training.gait import CPG, CONTROL_DT
-    from training.sim import Simulation
 
-    sim = Simulation(randomize=True)
-    sim.reset(np.random.default_rng(seed))
     sim.set_pose(start_axes(bias)[1], np.pi, np.zeros(sim.n_joints))
     cpg = CPG(sim)  # reset at the board's default phase before receiving G
     cpg.set_params(**GAIT, bias=bias)
@@ -90,7 +90,15 @@ def simulate(bias, seed, seconds):
             sim.set_joints(np.zeros(sim.n_joints))
             sim.step(CONTROL_DT)
         points.append(sim.get_positions().copy())
-    return motion(np.array(points))
+    return np.array(points)
+
+
+def simulate(bias, seed, seconds):
+    from training.sim import Simulation
+
+    sim = Simulation(randomize=True)
+    sim.reset(np.random.default_rng(seed))
+    return motion(replay(sim, bias, seconds))
 
 
 def compare(folder):

@@ -81,6 +81,15 @@ class Simulation:
                 return slice(ids[0], stop if stop >= 0 else None, step)
         return None
 
+    def _apply_tether(self, limit):
+        """Axial drag at the tail. The cable goes slack at rest or when backing up."""
+        # The first column of xmat points towards the head.
+        ax, ay = self._tail_xmat[0], self._tail_xmat[3]
+        speed = self.velocity[3] * ax + self.velocity[4] * ay
+        pull = -limit * min(max(speed / TETHER_SPEED, 0.), 1.)
+        self._tail_xfrc[0] = pull * ax
+        self._tail_xfrc[1] = pull * ay
+
     def step(self, dt):
         """Run for dt seconds, or until on_physics stops it. Returns the time passed."""
         random = self.random
@@ -106,9 +115,8 @@ class Simulation:
                         break
         else:
             delayed = random.delayed
-            neg_tether = -random.tether
-            tail_xfrc = self._tail_xfrc
-            tail_xmat = self._tail_xmat
+            apply_tether = self._apply_tether
+            limit = random.tether
             velocity = self.velocity
             body, tail = mujoco.mjtObj.mjOBJ_BODY, self.tail
             for i in range(n_ticks):
@@ -116,15 +124,8 @@ class Simulation:
                     ctrl[:] = delayed(cmd)
                 else:
                     d.ctrl[act] = delayed(cmd)
-                # The cable trails behind and only resists: it pulls straight back along the tail
-                # module while the tail moves forward and goes slack when the tail stands or backs
-                # up, so it never drags the snake backward. The tail's x axis points at the head;
-                # elements 0 and 3 of xmat are that axis in XY.
-                ax, ay = tail_xmat[0], tail_xmat[3]
                 mujoco.mj_objectVelocity(m, d, body, tail, velocity, 0)
-                pull = neg_tether * min(max((velocity[3] * ax + velocity[4] * ay) / TETHER_SPEED, 0.), 1.)
-                tail_xfrc[0] = pull * ax
-                tail_xfrc[1] = pull * ay
+                apply_tether(limit)
                 mj_step(m, d)
                 if on_physics is not None:
                     mj_kinematics(m, d)
