@@ -12,7 +12,7 @@ from stable_baselines3.common.vec_env import DummyVecEnv
 
 from envs import SnakeEnv
 from envs.arena import Arena
-from envs.config import ACTION_RANGES, FORWARD_GAITS, LINES, MAPS, REAL_MAP, STAGES, START_MARGIN
+from envs.config import ACTION_RANGES, FORWARD_GAITS, MAPS, REAL_MAP, STAGES, START_MARGIN
 from envs.policy_io import action_to_params, get_observation, observation_parts
 from envs.reward import step_reward
 from gait import CPG
@@ -162,7 +162,7 @@ class TaskTests(unittest.TestCase):
     def test_route(self):
         # Moving down the left corridor brings the goal closer by road, though not in a straight line.
         arena = Arena()
-        arena.goal = np.array(MAPS[REAL_MAP][1][-1])
+        arena.goal = np.array(MAPS['course'][1][-1])
         high, low = np.array([0.1, 0.9]), np.array([0.1, 0.7])
         self.assertLess(np.linalg.norm(high - arena.goal), np.linalg.norm(low - arena.goal))
         self.assertGreater(arena.route_distance(high), arena.route_distance(low))
@@ -246,11 +246,10 @@ class EnvTests(unittest.TestCase):
                     if stage.metres:
                         left = np.linalg.norm(np.diff([xy[0], *env.route], axis=0), axis=1).sum()
                         self.assertTrue(stage.metres[0] - 0.05 < left < stage.metres[1] + 0.05)
-            # The full course on the real floor starts above the top line and has to go all the way around.
+            # The full course on the real floor starts at the beginning of its route.
             next(seed for seed in range(50) if env.reset(seed=seed) and env.scene == REAL_MAP)
-            xy = env.sim.get_positions()
-            self.assertTrue(np.all(xy[:, 1] > LINES[0][1][1]))
-            self.assertGreater(env.remaining, 5.)
+            route = np.array(MAPS[REAL_MAP][1])
+            self.assertGreater(env.remaining, np.linalg.norm(np.diff(route, axis=0), axis=1).sum() - 0.5)
 
     def test_endings(self):
         for goal, tape, reason in (((0.65, 0.75), 1.5, 'success'), ((1.5, 0.75), 0.62, 'collision')):

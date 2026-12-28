@@ -122,6 +122,7 @@ class Simulation:
             delayed = random.delayed
             apply_tether = self._apply_tether
             limit = random.tether
+            random.drift(d.time)
             velocity = self.velocity
             body, tail = mujoco.mjtObj.mjOBJ_BODY, self.tail
             for i in range(n_ticks):

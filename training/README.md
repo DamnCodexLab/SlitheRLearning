@@ -138,8 +138,10 @@ Stage 0 prints how fast the nominal robot crawls at 2 Hz, 45° amplitude and
 Stage 1 has no tape: the snake starts anywhere on the open floor, at least 35 cm from the
 border and facing anywhere, and the goal lies 40-120 cm from its head, within 120° of
 straight ahead. From stage 2 on the snake lies straight on the route of a map, its head a
-set distance before the goal. Every other episode runs the course of the real floor (four
-tape segments measured on 2026-12-15) as it lies there. The rest draw one of three maps
+set distance before the goal. Every other episode runs the course of the real floor as it
+lies there: from 2026-12-28 that is `slant`, six pieces of slanted tape after a sketch by
+Aaron, laid to the numbers in the config. The course of four tape segments that lay there
+before stays as a map. The rest draw one of the four maps
 from [envs/config.py](envs/config.py), flip it, run its route forward or backward and end
 it up to 30 cm short, so that turns go both ways and the goal moves. A route is waypoints
 set by hand: the middle of each corridor at its corner, then the goal. When the head comes
@@ -239,7 +241,7 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
   turning limits or whether the policy can finish within the time limit.
 - [sim/config.py](sim/config.py) sets friction, motor delay, angle error and
   wheel axle friction ranges. In stages 2–6 the hand-held cable pulls the tail
-  with 0.35–0.45 N straight back along the tail module, but only while the tail moves forward: the cable resists, it never drags the snake backward.
+  with 0.35–0.45 N along the cable, but only while the tail moves away from it: the cable resists, it never drags the snake backward. The cable lies up to 30° to either side of straight back along the tail module, and that angle drifts from one drawn value to the next in 15 s. Before 2026-12-28 it pulled straight back; on the floor the same straight gait then ended 9–16 cm to the side on which the cable lay ([scripts/sysid](../scripts/sysid/README.md)). From the same day the steering offset acts 1.0–1.6 times as strong at the simulated servos, drawn once an episode. The model of 2026-12-28 was trained on from stage 6 with both, not from the start.
   This range was fitted to two recordings, not measured with a scale. Servo joint damping models back-EMF, so a servo
   turns at most about 600°/s (`SERVO_VELOCITY` in
   [make_description.py](../hardware/description/make_description.py)). Stages 2–6

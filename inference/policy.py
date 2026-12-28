@@ -18,15 +18,13 @@ import numpy as np
 # The task the model was trained on: training/envs/config.py
 ARENA_SIZE = np.array([2.13, 1.50])  # m
 LINES = np.array([
-    ((0.269, 1.212), (2.130, 1.215)),
-    ((1.811, 0.309), (1.821, 1.215)),
-    ((0.271, 0.302), (0.269, 1.212)),
-    ((0.271, 0.302), (1.811, 0.309)),
+    ((0.25, 0.70), (0.45, 0.00)), ((0.50, 1.00), (0.65, 1.15)), ((0.65, 1.15), (0.80, 1.20)),
+    ((0.65, 0.50), (0.95, 0.55)), ((1.05, 1.20), (1.35, 0.45)), ((1.27, 0.65), (1.90, 1.05)),
 ])
 LINE_WIDTH = 0.02
-# Where the tail lies at the start of the full course, the middle of each corridor at its
-# corner, then the goal.
-ROUTE = np.array([(2.05, 1.36), (0.13, 1.36), (0.13, 0.15), (1.98, 0.15), (1.98, 1.10)])
+# Where the tail lies at the start of the full course, the waypoints between the tape, then
+# the goal.
+ROUTE = np.array([(0.15, 1.20), (0.50, 0.78), (1.02, 0.80), (1.15, 0.50), (1.36, 0.15), (1.80, 0.50)])
 WAYPOINT_RADIUS = 0.10
 GOAL_RADIUS = 0.05
 ACTION_SECONDS = 2.0

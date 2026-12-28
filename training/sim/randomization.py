@@ -2,7 +2,7 @@ import math
 
 import numpy as np
 
-from .config import RANDOMIZATION, TETHER
+from .config import RANDOMIZATION, TETHER, TETHER_DRIFT
 
 
 class Randomization:
@@ -48,14 +48,27 @@ class Randomization:
         self.tether = rng.uniform(*p['tether_force']) * TETHER
         self.tether_axis = (1., 0.)
         self.steering_response = 1.
+        self.cable = None  # the generator that draws the cable's angles, once sample_steering ran
 
     def sample_steering(self):
         """Draw once per SnakeEnv episode. Standalone calibration replays keep their own settings."""
         # Leave the existing motor and camera noise streams unchanged.
-        rng = self.rng.spawn(1)[0]
-        angle = math.radians(rng.uniform(*self.settings['tether_angle']))
-        self.tether_axis = math.cos(angle), math.sin(angle)
+        rng = self.cable = self.rng.spawn(1)[0]
+        self.angle = self.next_angle = math.radians(rng.uniform(*self.settings['tether_angle']))
+        self.angle_until = 0.  # the cable drifts towards next_angle until then
         self.steering_response = rng.uniform(*self.settings['steering_response'])
+        self.drift(0.)
+
+    def drift(self, time):
+        """Turn the cable to where it lies `time` s into the episode."""
+        if self.cable is None:
+            return
+        while time >= self.angle_until:
+            self.angle = self.next_angle
+            self.next_angle = math.radians(self.cable.uniform(*self.settings['tether_angle']))
+            self.angle_until += TETHER_DRIFT
+        angle = self.next_angle + (self.angle - self.next_angle) * (self.angle_until - time) / TETHER_DRIFT
+        self.tether_axis = math.cos(angle), math.sin(angle)
 
     def command(self, angles):
         noise = self.rng.normal(0., self.settings['motor_noise'], len(angles))

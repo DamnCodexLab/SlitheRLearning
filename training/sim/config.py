@@ -15,6 +15,10 @@ TETHER = True          # the cable pulls on the tail
 # Drag ramps from zero at rest to full strength at this speed away along the cable.
 # Assumed small compared with a crawl of 5–15 cm/s.
 TETHER_SPEED = 0.01    # m/s
+# The cable does not stay on one side: its angle drifts in a straight line from one value
+# drawn from tether_angle to the next, each taking this long, 3-4 changes in a run of 60 s.
+# A decision; how fast it changes on the floor was not measured.
+TETHER_DRIFT = 15.     # s
 CAMERA_DELAY = True    # pictures arrive late
 
 RANDOMIZATION: dict[str, Any] = dict(
@@ -34,8 +38,9 @@ RANDOMIZATION: dict[str, Any] = dict(
     # Axial drag of 0.36 and 0.41 N matched the speeds in two recordings
     # from 2026-12-24/25 (serpentine and a policy replay). No scale measurement.
     tether_force=(0.35, 0.45),       # N
-    # Assumed per-episode ranges for SnakeEnv. The upper steering response
-    # comes from the 2026-12-28 fixed-gait fit at ±5°.
+    # Assumed ranges for SnakeEnv. The upper steering response
+    # comes from the 2026-12-28 fixed-gait fit at ±5°. The response is drawn once
+    # per episode; the angle drifts within its range (TETHER_DRIFT).
     tether_angle=(-30., 30.),        # degrees from the tail's rearward axis
     steering_response=(1., 1.6),     # multiplier on the filtered steering offset
 )

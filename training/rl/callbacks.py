@@ -39,9 +39,11 @@ class EpochReport(EvalCallback):
     def restore(self, model, env):
         """Continue the curriculum and the evaluation history of a loaded model."""
         self.stage = getattr(model, 'curriculum_stage', 1)
-        self.best_mean_reward = getattr(model, 'stage_best_reward', -np.inf)
         history = Path(self.best_model_save_path) / 'evaluations.npz'
+        # In a new folder the best is judged anew: the run is continued there because the task
+        # or the physics changed, and the old best reward may be out of reach.
         if history.exists():
+            self.best_mean_reward = getattr(model, 'stage_best_reward', -np.inf)
             with np.load(history) as data:
                 keep = data['timesteps'] <= model.num_timesteps
                 self.evaluations_timesteps = data['timesteps'][keep].tolist()

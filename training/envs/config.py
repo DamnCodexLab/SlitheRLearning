@@ -6,7 +6,7 @@ what a policy means: retrain it, and update inference/ to match.
 """
 from typing import NamedTuple
 
-# Map, as calibrated on the real floor on 2026-12-15
+# The course that lay on the real floor until 2026-12-28, as calibrated on 2026-12-15
 # (inference/calibration/arena.json, segments 5, 7, 8 and 6)
 ARENA_SIZE = (2.13, 1.50)
 LINES = (  # S1 to S4: top, right, left, bottom
@@ -28,15 +28,20 @@ CORRIDOR_X = 1.98
 # needs GOAL_RADIUS. The policy never sees the map itself, only what lies around the snake, so
 # one policy serves every map. Decisions, not measurements.
 MAPS = dict(
-    # The course on the real floor.
+    # The course on the real floor from 2026-12-28, after a sketch by Aaron: slanted tape, one
+    # bent piece (two straight ones here) and no corridors. The tape is laid to these numbers.
+    # The route keeps 14 cm or more from the tape's centre line and 15 cm from the border.
+    slant=((((0.25, 0.70), (0.45, 0.00)), ((0.50, 1.00), (0.65, 1.15)), ((0.65, 1.15), (0.80, 1.20)),
+            ((0.65, 0.50), (0.95, 0.55)), ((1.05, 1.20), (1.35, 0.45)), ((1.27, 0.65), (1.90, 1.05))),
+           ((0.15, 1.20), (0.50, 0.78), (1.02, 0.80), (1.15, 0.50), (1.36, 0.15), (1.80, 0.50))),
+    # The three below exist in simulation only. The first lay on the real floor before.
     course=(LINES, ((2.05, 1.36), (0.13, 1.36), (0.13, 0.15), (CORRIDOR_X, 0.15), (CORRIDOR_X, 1.10))),
-    # The two below exist in simulation only: wider corridors and turns to both sides.
     zigzag=((((0.71, 0.), (0.71, 0.95)), ((1.42, 0.55), (1.42, 1.50))),
             ((0.35, 0.20), (0.35, 1.22), (1.065, 1.22), (1.065, 0.28), (1.775, 0.28), (1.775, 1.25))),
     hairpin=((((0., 0.75), (1.55, 0.75)),),
              ((0.25, 1.12), (1.84, 1.12), (1.84, 0.38), (0.25, 0.38))),
 )
-REAL_MAP = 'course'
+REAL_MAP = 'slant'
 # Every other episode runs the real course as it lies on the floor. The rest draw a map, flip
 # it left-right or bottom-top, run its route forward or backward and end it up to GOAL_SLIDE
 # short of its last point, so the goal is not always in the same place. Assumed, not tuned.

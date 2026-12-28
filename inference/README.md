@@ -30,8 +30,8 @@ The same without an Arduino, on an FPGA: [fpga/dwc](../fpga/dwc/README.md#drive-
 4. `python -m inference.run --camera Innomaker --port COM3`
 5. Lay the snake on the course. The arrow must point the way it would crawl; if it points
    backward, press `h`. The thin green frame must lie on the border's tape; it follows the
-   tape until you go. Press `1` to `4` for the waypoint that comes first (`1` is the full
-   course from the top right), or click a point on an open floor. Then press `g`.
+   tape until you go. Press `1` to `5` for the waypoint that comes first (`1` is the full
+   course from the top left), or click a point on an open floor. Then press `g`.
 
 Without `--port` it only shows what the camera finds.
 
@@ -159,8 +159,9 @@ below the envelope: check again when the light changes.
 
 1. The changes above, checked on the recordings.
 2. Open loop on the present course, then closed loop.
-3. The next map goes into the set of training maps and the model is trained on from where
-   it is. Waypoints are then placed by a rule, in the middle of the corridor, the same in
-   training and here.
+3. The next map, `slant`, is the real course from 2026-12-28: the tape is laid to the
+   numbers in `training/envs/config.py`, and `policy.py` repeats them. The model is trained
+   on from where it is. Its waypoints are set by hand, not yet by a rule. To run on the old
+   course, check out commit 9922598.
 4. The same through the Pi and the FPGA. The Pi only passes pictures on; snake, lines and
    goal are found on the FPGA.
