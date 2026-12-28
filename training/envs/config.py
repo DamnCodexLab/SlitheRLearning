@@ -35,7 +35,10 @@ CORRIDOR_X = 1.98
 # wherever the two lie, so the maze has a network of ways: nodes in the middle of its
 # corridors, at corners and junctions, and the straight ways between them, 12 cm or more from
 # the tape's centre line. An episode walks from a point on one way along others, never back
-# the way it came, and its goal lies WALK metres on.
+# the way it came, and its goal lies WALK metres on. That includes U-turns round the end of a
+# tape between corridors 30 cm apart: for a quarter of the places of snake and disc the robot
+# finds no way without one (4325 of 16800 tried, 2026-12-28). Full steering turns the model
+# on a radius of 17-29 cm with randomization (8 draws); whether it learns them is not known.
 NODES = dict(
     TL=(0.15, 1.05), J1=(0.80, 1.05), J2=(1.12, 1.05), TR=(1.98, 1.05), RC=(1.98, 0.79), BR=(1.98, 0.15),
     BE=(1.65, 0.15), PK=(1.65, 0.79), CB=(0.80, 0.15), J3=(0.80, 0.46), J0=(0.80, 0.75), RM=(1.12, 0.46),
@@ -46,13 +49,8 @@ WAYS = tuple(way.split() for way in (
 # Metres from where the tail may lie to the goal, the nearest and the farthest the robot can
 # be asked for: the snake is 0.34 m long and starts up to 0.15 m on, so the goal lies 0.1 m
 # or more before its head; and the longest way inference/policy.py finds between a snake and
-# a goal on these ways is 6.3 m from the head (16800 pairs tried, 2026-12-28). A decision.
-WALK = (0.6, 6.8)
-# Two quarter turns the same way need this much way between them, or the walk does not take
-# the second: the snake would turn round on a radius of half of it. Full steering turns the
-# model on a radius of 17-29 cm at the largest swing with randomization, 21 cm in the middle
-# (8 draws, 2026-12-28). On the real floor it was not measured.
-U_TURN = 0.45
+# a goal on these ways is 5.0 m from the head (16800 pairs tried, 2026-12-28). A decision.
+WALK = (0.6, 5.5)
 MAPS = dict(
     # The course on the real floor from the evening of 2026-12-28: a maze of eight pieces of
     # tape on a grid of 30 cm, laid by the team and changed once that evening. These are their

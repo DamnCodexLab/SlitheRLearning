@@ -32,7 +32,6 @@ NODES = {name: np.array(point) for name, point in dict(
 WAYS = tuple(way.split() for way in (
          'TL J1', 'J1 J2', 'J2 TR', 'TR RC', 'RC BR', 'BR BE', 'BE CB', 'BE PK', 'PK RC', 'CB J3', 'J3 J0',
          'J0 J1', 'J3 RM', 'RM J2', 'J0 UR', 'UR BC', 'BC LB', 'LB LM', 'LM TL', 'LM UR'))
-U_TURN = 0.45
 WAYPOINT_RADIUS = 0.10
 GOAL_RADIUS = 0.05
 ACTION_SECONDS = 2.0
@@ -97,13 +96,6 @@ def turned(vector, angle):
     return np.asarray(vector) @ np.array([[c, -s], [s, c]])
 
 
-def quarter_turn(leg, onward):
-    """1 for a turn to the left from one leg to the next, -1 to the right, 0 if they go about straight on."""
-    if abs(leg @ onward) > 0.5 * np.linalg.norm(leg) * np.linalg.norm(onward):
-        return 0.
-    return float(np.sign(leg[0] * onward[1] - leg[1] * onward[0]))
-
-
 def on_way(point, way):
     """How far the point lies from a way, and how far along it from its first node, in metres."""
     start, end = NODES[way[0]], NODES[way[1]]
@@ -114,9 +106,8 @@ def on_way(point, way):
 
 def route_from(head, ahead, goal):
     """The waypoints from a snake to a goal, both anywhere in the maze: along the ways as
-    training walks them (training/envs/snake_env.py), never back the way it came and without
-    the U-turns training leaves out, the shortest such. If there is none, the shortest with
-    such U-turns, which training never tried. None if there is no way at all.
+    training walks them (training/envs/snake_env.py), never back the way it came, the shortest
+    such. None if there is none.
     head, goal: m; ahead: the unit vector from tail to head
     """
     # The way the snake lies on: of those within WAYPOINT_RADIUS of the nearest, the one, and
@@ -133,27 +124,19 @@ def route_from(head, ahead, goal):
         return np.array([goal])
     best = [np.inf, None]
 
-    def walk(names, metres, turn, strict):
+    def walk(names, metres):
         if metres >= best[0]:
             return
-        leg = NODES[names[-1]] - NODES[names[-2]]
-        # No second turn this way.
-        tight = turn if strict and len(names) > 2 and np.linalg.norm(leg) < U_TURN else 0.
         if names[-1] in last and names[-2] not in last:  # there: along the last way to the goal
-            if not tight or quarter_turn(leg, goal - NODES[names[-1]]) != tight:
-                best[:] = metres + np.linalg.norm(goal - NODES[names[-1]]), names[1:]
-                return
+            best[:] = min(best, [metres + np.linalg.norm(goal - NODES[names[-1]]), names[1:]], key=lambda way: way[0])
+            return
         for a, b in WAYS:
-            if names[-1] not in (a, b) or names[-2] in (a, b):
-                continue
-            name = b if a == names[-1] else a
-            new = quarter_turn(leg, NODES[name] - NODES[names[-1]])
-            if name not in names[1:] and not (tight and new == tight):
-                walk(names + [name], metres + np.linalg.norm(NODES[name] - NODES[names[-1]]), new, strict)
+            if names[-1] in (a, b) and names[-2] not in (a, b):
+                name = b if a == names[-1] else a
+                if name not in names[1:]:
+                    walk(names + [name], metres + np.linalg.norm(NODES[name] - NODES[names[-1]]))
 
-    for strict in (True, False):
-        if best[1] is None:
-            walk(list(first), np.linalg.norm(NODES[first[1]] - head), 0., strict)
+    walk(list(first), np.linalg.norm(NODES[first[1]] - head))
     return None if best[1] is None else np.array([NODES[name] for name in best[1]] + [goal])
 
 

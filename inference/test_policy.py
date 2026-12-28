@@ -65,7 +65,7 @@ class PolicyMatchesTraining(unittest.TestCase):
         self.assertEqual(list(robot.NODES), list(config.NODES))
         for mine, theirs in (
                 (robot.ARENA_SIZE, config.ARENA_SIZE), (robot.LINES, lines), (robot.WAYS, config.WAYS),
-                (robot.U_TURN, config.U_TURN), *zip(robot.NODES.values(), config.NODES.values()),
+                *zip(robot.NODES.values(), config.NODES.values()),
                 (robot.LINE_WIDTH, config.LINE_WIDTH), (robot.WAYPOINT_RADIUS, config.WAYPOINT_RADIUS),
                 (robot.GOAL_RADIUS, config.GOAL_RADIUS), (robot.ACTION_SECONDS, config.ACTION_SECONDS),
                 (robot.ACTION_RANGES, config.ACTION_RANGES),

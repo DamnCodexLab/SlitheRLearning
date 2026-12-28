@@ -145,9 +145,9 @@ one picture. The snake is to reach the goal, a disc that may lie anywhere, from 
 lies. So the maze has no routes but a network of ways, 16 nodes in the middle of its
 corridors and the 20 straight ways between them, and an episode walks it: from a point on
 one way along others, never back the way it came, to a goal that lies
-from 10 cm before its head to 6.3 m on, the longest way the robot finds on these ways. Two quarter turns the
-same way within 45 cm are left out: the model turns on a radius of 17-29 cm at the largest
-swing (8 draws with randomization), and the real snake's was not measured. `slant`, six pieces of slanted tape after a sketch by
+from 10 cm before its head to 5.0 m on, the longest way the robot finds on these ways. That
+includes U-turns round the end of a tape, between corridors 30 cm apart: for a quarter of
+the places of snake and disc there is no way without one. `slant`, six pieces of slanted tape after a sketch by
 Aaron that were trained on for an afternoon, and the course that lay on the floor before,
 without its corridor along the top, stay as maps in simulation. The rest draw one of the
 five maps from [envs/config.py](envs/config.py), flip it, run a route forward or backward and end
