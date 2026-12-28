@@ -1,0 +1,167 @@
+% !TeX program = xelatex
+% !TeX options = -shell-escape
+% !TEX encoding = UTF-8
+
+% --------------------------------------------------------------
+% This is all preamble stuff that you don't have to worry about.
+% Head down to where it says "Start here"
+% --------------------------------------------------------------
+
+\documentclass[12pt]{article}
+
+% 基本套件
+\usepackage[margin=2cm]{geometry} % 頁面邊距
+\usepackage{amsmath,amssymb,amsthm} % 數學環境
+\usepackage{mathtools} % 數學擴充
+\usepackage{graphicx} % 插圖
+\usepackage{float} % 固定圖表位置
+\usepackage{booktabs} % 表格線條
+\usepackage{array} % 表格排版
+\usepackage{multicol} % 分欄
+\usepackage{enumitem} % 列表格式
+\usepackage{physics} % 物理數學符號
+
+% 中文與字型設定
+\usepackage[AutoFakeBold,AutoFakeSlant]{xeCJK} % 中文支援
+\IfFontExistsTF{Noto Sans CJK TC}
+{\setCJKmainfont{Noto Sans CJK TC}}
+{\setCJKmainfont{Heiti TC}}
+\IfFontExistsTF{Noto Sans Mono CJK TC}
+{\setCJKmonofont{Noto Sans Mono CJK TC}}
+{\setCJKmonofont{Heiti TC}}
+
+% 文件美化
+\usepackage{fancyhdr} % 頁首頁尾
+\usepackage{xcolor,changepage,mdframed} % 顏色與框線
+\usepackage{titlesec} % 標題格式
+\usepackage{setspace} % 行距
+\usepackage{caption} % 圖表標題
+\usepackage{ulem} % 底線與刪除線
+\usepackage[colorlinks=true,linkcolor=black,urlcolor=blue,citecolor=blue]{hyperref}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit}
+
+% 程式碼環境
+\usepackage{minted} % 程式碼高亮（需 pygments）
+\setminted{
+  frame=lines, linenos, framesep=2mm,
+  breaklines=true, breakanywhere=true, autogobble=true
+}
+\AtBeginEnvironment{minted}{\vspace{-10pt}} % 調整 minted 與上下文距離
+
+% 頁首頁尾設定
+\pagestyle{fancy}
+\fancyhead[L]{DCLab}
+\fancyhead[C]{Final Project}
+\fancyhead[R]{Team 12}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+\setlength{\headheight}{15pt}
+
+% 環境定義
+% tex-fmt: off
+\newtheorem*{theorem}{Theorem}
+\newenvironment{lemma}[2][Lemma]{\begin{trivlist}
+\item[\hskip \labelsep {\bfseries #1}\hskip \labelsep {\bfseries #2.}]}{\end{trivlist}}
+\newenvironment{exercise}[2][Exercise]{\begin{trivlist}
+\item[\hskip \labelsep {\bfseries #1}\hskip \labelsep {\bfseries #2.}]}{\end{trivlist}}
+\newenvironment{problem}[2][Problem]{\begin{trivlist}
+\item[\hskip \labelsep {\bfseries #1}\hskip \labelsep {\bfseries #2}]}{\end{trivlist}}
+\newenvironment{question}[2][Question]{\begin{trivlist}
+\item[\hskip \labelsep {\bfseries #1}\hskip \labelsep {\bfseries #2.}]}{\end{trivlist}}
+\newenvironment{corollary}[2][Corollary]{\begin{trivlist}
+\item[\hskip \labelsep {\bfseries #1}\hskip \labelsep {\bfseries #2.}]}{\end{trivlist}}
+\newenvironment{solution}{\begin{proof}[Solution]}{\end{proof}}
+\newenvironment{answer}{\begin{proof}[Ans]}{\end{proof}}
+% tex-fmt: on
+
+% 自訂框線環境
+\newmdenv[
+  linewidth=2pt, linecolor=gray, backgroundcolor=gray!10,
+  topline=false, bottomline=false, rightline=false,
+  skipabove=10pt, skipbelow=10pt, innerleftmargin=10pt,
+  innerrightmargin=0pt, innertopmargin=5pt, innerbottommargin=5pt
+]{myquote}
+
+\newenvironment{mycolorbox}[1][gray]{
+  \renewmdenv[
+    linewidth=2pt, linecolor=#1, backgroundcolor=#1!10,
+    topline=false, bottomline=false, rightline=false,
+    skipabove=10pt, skipbelow=10pt, innerleftmargin=10pt,
+    innerrightmargin=0pt, innertopmargin=5pt, innerbottommargin=5pt
+  ]{myquote}
+  \begin{myquote}
+  }{
+\end{myquote}}
+
+% 全局樣式
+\linespread{1.1}
+\usepackage{parskip}
+\setlength{\parskip}{6pt plus 2pt minus 1pt}
+\graphicspath{{images}}
+
+% 標題樣式設定
+% \renewcommand\thesubsection{\arabic{subsection}}
+% \titleformat{\subsection}{\normalfont\large\bfseries}{\thesubsection.}{0.5em}{}
+
+\begin{document}
+\thispagestyle{fancy}
+
+% --------------------------------------------------------------
+%                         Start here
+% --------------------------------------------------------------
+
+\begin{center}
+  {\large \bfseries Digital Circuits Lab} \\
+  \vspace{1em}
+  {\Large \bfseries Final Project Report} \\
+  \vspace{0.5em}
+  {\large \bfseries Team 12} \\
+
+  \vspace{2em}
+  \begin{small}
+    \begin{tabular}{ccc}
+      \parbox{0.3\linewidth}{\centering
+        \textbf{何文璦}\\
+        National Taiwan University\\
+        Electrical Engineering\\
+        \texttt{B13901006}
+      } &
+      \parbox{0.3\linewidth}{\centering
+        \textbf{吳亞倫}\\
+        National Taiwan University\\
+        Electrical Engineering\\
+        \texttt{B13901011}
+      } &
+      \parbox{0.3\linewidth}{\centering
+        \textbf{鄭勝宇}\\
+        National Taiwan University\\
+        Electrical Engineering\\
+        \texttt{B13901088}
+      }
+    \end{tabular}
+  \end{small}
+\end{center}
+
+% --------------------------------------------------------------
+\section{Introduction}
+
+\section{Methodology}
+
+\section{File Structure}
+
+\section{System Architecture}
+
+\section{Hardware Scheduling}
+
+\section{Results}
+
+\subsection{Report Timing Summary}
+
+\subsection{Report Utilization}
+
+\section{Challenges \& Solutions}
+% --------------------------------------------------------------
+
+\end{document}
