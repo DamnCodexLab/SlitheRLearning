@@ -1,62 +1,102 @@
-% The cover and four DWC slides. Build with latexmk -xelatex dwc.tex.
-\documentclass[tikz,multi=tikzpicture,border=0pt]{standalone}
-\usepackage{amssymb}
+% Build with latexmk -xelatex dwc.tex.
+\documentclass[aspectratio=169,11pt]{beamer}
 \usepackage[no-math]{fontspec}
-\setmainfont{Lato}
+\setsansfont{Lato}
 \newfontfamily\chinese{Noto Sans CJK TC}
+\usepackage{tikz}
 \usetikzlibrary{arrows.meta}
-\usepackage[hidelinks]{hyperref}
-\definecolor{ink}{HTML}{172D3B}
-\definecolor{blue}{HTML}{215AA0}
-\definecolor{green}{HTML}{11725D}
-\definecolor{orange}{HTML}{A54B14}
-\definecolor{rulegray}{HTML}{CCD8DA}
+
+\definecolor{ink}{HTML}{20362E}
+\definecolor{forest}{HTML}{16553E}
+\definecolor{leaf}{HTML}{11725D}
+\definecolor{slate}{HTML}{48647A}
+\definecolor{ochre}{HTML}{975017}
+\definecolor{rulegray}{HTML}{CADBD1}
+\setbeamercolor{normal text}{fg=ink,bg=white}
+\setbeamercolor{structure}{fg=leaf}
+\setbeamercolor{frametitle}{fg=white,bg=forest}
+\setbeamercolor{title}{fg=forest}
+\setbeamercolor{footline}{fg=white,bg=forest}
+\setbeamerfont{frametitle}{series=\bfseries}
+\setbeamerfont{title}{size=\LARGE,series=\bfseries}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}{%
+  \begin{beamercolorbox}[wd=\paperwidth,ht=2.6ex,dp=1.1ex,leftskip=.5cm,rightskip=.5cm]{footline}
+    \usebeamerfont{footline}\rlap{Group 12}\hfill DCLab Final Project\hfill\llap{\insertframenumber}
+  \end{beamercolorbox}}
+\title{Snake Robot Policy on FPGA}
+\author{Team 12}
+\date{}
 \newcommand{\sizeat}[1]{\fontsize{#1}{\dimexpr#1pt*6/5\relax}\selectfont}
-\tikzset{every node/.style={text=ink,font=\sizeat{18},align=center},
+\tikzset{dwc diagram/.style={every node/.style={text=ink,font=\sizeat{18},align=center},
  flow/.style={-{Stealth[length=3mm]},thick,draw=ink},
  block/.style={draw,rounded corners=3pt,thick,align=center,inner xsep=9pt,inner ysep=7pt},
- head/.style={font=\bfseries\sizeat{23}},small/.style={font=\sizeat{16}}}
-\newcommand{\pagehead}[1]{\path[use as bounding box](0,0) rectangle(32,18);
- \node[anchor=west,font=\bfseries\sizeat{38}] at (1,16.3){#1};
- \draw[rulegray] (1,15.1)--(31,15.1);}
-\newcounter{dwcslide}
-\newcommand{\slidefooter}{\stepcounter{dwcslide}%
- \fill[green!45!black](0,0) rectangle (32,1.05);
- \begin{scope}[every node/.style={text=white,font=\bfseries\sizeat{16},inner sep=0pt}]
- \node[anchor=west] at (.45,.525){Group 12};
- \node at (16,.525){DCLab Final Project};
- \node[anchor=east] at (31.55,.525){\arabic{dwcslide}};
- \end{scope}}
+ head/.style={font=\bfseries\sizeat{23}},small/.style={font=\sizeat{16}}}}
 \newcommand{\takeaway}[1]{\node[font=\sizeat{20}] at (16,1.99){#1};}
 \newcommand{\dwcpaper}{\node[font=\sizeat{13},text=ink!75] at (16,1.42){DWC architecture from
  F. Kresse and C. H. Lampert, “Differentiable Weightless Controllers,” ICML 2026.
  \href{https://arxiv.org/pdf/2512.01467}{arXiv:2512.01467}};}
+\newcommand{\point}[1]{\hangindent=.75cm\hangafter=1\hyphenpenalty=10000\makebox[.75cm][l]{•}#1\par}
+
+\tikzset{box/.style={draw=#1,thick,fill=#1!10,text=#1,rounded corners=4pt,font=\bfseries\sizeat{20},
+ inner sep=0pt,minimum height=1.6cm,minimum width=5.4cm},
+ wire/.style={flow,very thick,draw=#1,rounded corners=4pt},
+ pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries\sizeat{17},inner xsep=9pt,inner ysep=5pt}}
+
 \begin{document}
-\begin{tikzpicture}
-\stepcounter{dwcslide}
-\path[use as bounding box] (0,0) rectangle (32,18);
-\fill[green!45!black] (0,0) rectangle (32,1.05);
-% The snake: a body along a sine wave with its eight joints, and the head at the last crest.
-\begin{scope}[shift={(10.42,14.2)}]
-\draw[green,line width=17pt,line cap=round] plot[domain=0:10.35,samples=150] (\x,{.75*sin(\x/4.6*360)});
+\begin{frame}[plain]
+  \centering
+  \begin{tikzpicture}[scale=.38,transform shape]
+\draw[leaf,line width=7pt,line cap=round] plot[domain=0:10.35,samples=150] (\x,{.75*sin(\x/4.6*360)});
 \foreach \i in {0,...,7}{\fill[white] ({4.6*(\i+.5)/4},{.75*sin(90*\i+45)}) circle(.12);}
-\fill[green] (10.7,.75) ellipse(.75 and .5);
+\fill[leaf] (10.7,.75) ellipse(.75 and .5);
 \foreach \y in {.53,.97}{\fill[white] (10.95,\y) circle(.09);}
-\end{scope}
-\node[font=\chinese\bfseries\sizeat{76}] at (16,10.6){Snake Robot Policy on FPGA};
-\draw[green,line width=2.4pt] (14.2,8.45)--(17.8,8.45);
-\node[text=green,font=\bfseries\sizeat{30}] at (16,7.15){Team 12};
-\foreach \y/\id/\name in {5.35/B13901006/何文璦,4.15/B13901011/吳亞倫,2.95/B13901088/鄭勝宇}{
- \node[anchor=base east,inner sep=0pt,font=\sizeat{25}] at (16.6,\y){\id};
- \node[anchor=base west,inner sep=0pt,font=\chinese\sizeat{25}] at (17.3,\y){\name};}
-\end{tikzpicture}
-\begin{tikzpicture}
-\pagehead{Why DWC?}
+  \end{tikzpicture}\par\medskip
+  {\usebeamerfont{title}\usebeamercolor[fg]{title}\inserttitle\par}
+  \medskip
+  {\color{leaf}\bfseries\insertauthor\par}
+  \smallskip
+  \begin{tabular}{r l}
+    B13901006 & \chinese 何文璦\\
+    B13901011 & \chinese 吳亞倫\\
+    B13901088 & \chinese 鄭勝宇
+  \end{tabular}
+\end{frame}
+
+\begin{frame}{Software: Training and Tracking}
+  \begin{block}{Policy training with Soft Actor-Critic (SAC)}
+    In MuJoCo, the snake learns to reach a goal while avoiding tape lines.
+  \end{block}
+  \begin{block}{Computer vision (CV)}
+    We trace the snake's centerline to locate all eight joints and estimate its heading.
+  \end{block}
+  \begin{block}{Why is vision the bottleneck?}
+    Vision runs on every frame. The policy updates the gait every two seconds.
+  \end{block}
+\end{frame}
+
+\begin{frame}{FPGA: Vision and Policy Inference}
+  \begin{block}{Parallel vision processing}
+    The FPGA filters one row of the body mask per clock cycle (512 cells in parallel).
+  \end{block}
+  \begin{block}{Accelerating SAC policy inference}
+    We distill the SAC policy into a Differentiable Weightless Controller (DWC).
+  \end{block}
+  \begin{block}{Servo control}
+    The DWC uses lookup tables to select the gait that drives all eight servos.
+  \end{block}
+\end{frame}
+
+\begin{frame}{Why DWC?}
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[dwc diagram]
+\path[use as bounding box] (1,1) rectangle (31,14.8);
 \foreach \y/\name in {14.2/Observation,3.4/Action}{
  \draw[ink!45,thick,fill=ink!4,rounded corners=4pt] (12.5,\y-.45) rectangle (19.5,\y+.45);
  \node[font=\bfseries\sizeat{19}] at (16,\y){\name};}
-\foreach \x/\name/\op/\kind/\c in {8.3/Traditional MLP/Multiply \& Accumulate/Numerical computation/blue,
- 23.7/DWC/Comparison \& Lookup/Binary logic operations/green}{
+\foreach \x/\name/\op/\kind/\c in {8.3/Traditional MLP/Multiply \& Accumulate/Numerical computation/slate,
+ 23.7/DWC/Comparison \& Lookup/Binary logic operations/leaf}{
  \draw[\c,thick,fill=\c!3,rounded corners=4pt] (\x-7.3,4.95) rectangle (\x+7.3,12.75);
  \node[head,text=\c] at (\x,12.2){\name};
  \draw[rulegray,thick] (\x-6.8,6.85)--(\x+6.8,6.85);
@@ -68,59 +108,63 @@
 % Left: every node is connected to every node of the next layer.
 \foreach \level/\x/\n in {0/3.5/3,1/8.3/4,2/13.1/3}{
  \foreach \i in {1,...,\n}{
- \node[circle,draw=blue,thick,fill=blue!12,minimum size=8.5mm,inner sep=0pt]
+ \node[circle,draw=slate,thick,fill=slate!12,minimum size=8.5mm,inner sep=0pt]
  (n\level-\i) at (\x,{9.22-(\i-(\n+1)/2)*1.2}){};}}
 \foreach \i in {1,2,3}{\foreach \j in {1,...,4}{
- \draw[semithick,blue!65](n0-\i)--(n1-\j);\draw[semithick,blue!65](n1-\j)--(n2-\i);}}
+ \draw[semithick,slate!65](n0-\i)--(n1-\j);\draw[semithick,slate!65](n1-\j)--(n2-\i);}}
 % Right: every LUT reads only a few selected bits, two in this drawing.
-\tikzset{cell/.style={draw=green,thick,fill=green!12,text=green,font=\bfseries\sizeat{16},rounded corners=2pt,
+\tikzset{cell/.style={draw=leaf,thick,fill=leaf!12,text=leaf,font=\bfseries\sizeat{16},rounded corners=2pt,
  inner sep=0pt,minimum height=8.5mm}}
 \foreach \level/\x/\n/\w/\t in {0/18.3/3/.95/01,1/22/4/1.35/LUT,2/25.7/3/1.35/LUT}{
  \foreach \i in {1,...,\n}{
  \node[cell,minimum width=\w cm] (d\level-\i) at (\x,{9.22-(\i-(\n+1)/2)*1.2}){\t};}}
-\node[cell,minimum width=1.7cm,minimum height=1.9cm] (rom) at (29.2,9.22){Σ\\ROM};
+\node[cell,minimum width=1.7cm,minimum height=1.9cm] (rom) at (29.2,9.22){$\Sigma$\\ROM};
 \foreach \from/\to in {0-1/1-1,0-2/1-1,0-1/1-2,0-3/1-2,0-2/1-3,0-3/1-3,0-1/1-4,0-3/1-4,
- 1-1/2-1,1-3/2-1,1-2/2-2,1-4/2-2,1-1/2-3,1-4/2-3}{\draw[semithick,green](d\from.east)--(d\to.west);}
-\draw[semithick,green] (d2-1.east)--(27.3,10.42)--(rom.west) (d2-2.east)--(rom.west)
+ 1-1/2-1,1-3/2-1,1-2/2-2,1-4/2-2,1-1/2-3,1-4/2-3}{\draw[semithick,leaf](d\from.east)--(d\to.west);}
+\draw[semithick,leaf] (d2-1.east)--(27.3,10.42)--(rom.west) (d2-2.east)--(rom.west)
  (d2-3.east)--(27.3,8.02)--(rom.west);
 \node[font=\sizeat{19}] at (16,2.33){Replace compute-intensive neural operations with hardware-friendly binary logic.};
 \dwcpaper
-\slidefooter
-\end{tikzpicture}
-\begin{tikzpicture}
-\pagehead{How Does DWC Work?}
+\end{tikzpicture}}
+\end{frame}
+
+\begin{frame}{How Does DWC Work?}
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[dwc diagram]
+\path[use as bounding box] (1,1) rectangle (31,14.8);
 % Three stages: panel, name and what the stage does.
 \foreach \l/\r/\title/\does in {1/9.4/Input Encoding/Convert values into bits,
  10/18.2/Logic Network/Process bits through LUTs,18.8/31/Action Decoding/Convert bits into actions}{
  \begin{scope}
  \clip[rounded corners=4pt] (\l,5.85) rectangle (\r,14.55);
- \fill[green!3] (\l,5.85) rectangle (\r,14.55);
- \fill[green!14] (\l,13.35) rectangle (\r,14.55);
+ \fill[leaf!3] (\l,5.85) rectangle (\r,14.55);
+ \fill[leaf!14] (\l,13.35) rectangle (\r,14.55);
  \end{scope}
- \draw[green,thick,rounded corners=4pt] (\l,5.85) rectangle (\r,14.55);
- \node[anchor=base,inner sep=0pt,text=green,font=\bfseries\sizeat{21}] at ({(\l+\r)/2},13.7){\title};
+ \draw[leaf,thick,rounded corners=4pt] (\l,5.85) rectangle (\r,14.55);
+ \node[anchor=base,inner sep=0pt,text=leaf,font=\bfseries\sizeat{21}] at ({(\l+\r)/2},13.7){\title};
  \node[anchor=base,inner sep=0pt] at ({(\l+\r)/2},6.35){\does};}
 \foreach \x/\title/\size in {3/Observation/76 values,7.2/Thermometer/{4,788 bits},11.9/LUT Layer 1/256 bits,
  16.3/LUT Layer 2/256 bits,21/Popcount/4 integers,25.3/ROM/{},29.3/Actions/4 values}{
  \node[anchor=base,inner sep=0pt,font=\bfseries\sizeat{16}] at (\x,12.45){\title};
- \node[anchor=base,inner sep=0pt,text=green,font=\bfseries\sizeat{16}] at (\x,7.4){\size};}
-\foreach \i/\h in {0/1.4,1/2.9,2/1.9,3/2.6,4/1.6}{\fill[blue] ({1.98+\i*.44},8.6) rectangle ++(.28,\h);}
+ \node[anchor=base,inner sep=0pt,text=leaf,font=\bfseries\sizeat{16}] at (\x,7.4){\size};}
+\foreach \i/\h in {0/1.4,1/2.9,2/1.9,3/2.6,4/1.6}{\fill[slate] ({1.98+\i*.44},8.6) rectangle ++(.28,\h);}
 \foreach \r/\n in {0/3,1/6,2/4,3/5,4/3}{\foreach \i in {1,...,7}{
- \ifnum\i>\n\def\shade{rulegray}\else\def\shade{green}\fi
+ \ifnum\i>\n\def\shade{rulegray}\else\def\shade{leaf}\fi
  \fill[\shade] ({5.19+.45*\i},{11.05-.57*\r}) rectangle ++(.38,.45);}}
 \foreach \x/\layer in {11.9/a,16.3/b}{\foreach \i in {1,2,3}{
- \node[block,small,draw=green,fill=green!12,text=green,font=\bfseries\sizeat{16},inner ysep=4pt]
+ \node[block,small,draw=leaf,fill=leaf!12,text=leaf,font=\bfseries\sizeat{16},inner ysep=4pt]
  (\layer\i) at (\x,{12.45-1.2*\i}){LUT6};}}
-\foreach \u/\v in {1/1,2/1,1/2,3/2,2/3,3/3}{\draw[semithick,green](a\u.east)--(b\v.west);}
+\foreach \u/\v in {1/1,2/1,1/2,3/2,2/3,3/3}{\draw[semithick,leaf](a\u.east)--(b\v.west);}
 \foreach \r/\bits/\sum in {0/1011/3,1/1000/1,2/1111/4,3/0110/2}{
  \node[small] at (21,{11.25-.8*\r}){\bits\ $\to$ \sum};}
-\fill[green!14] (24.05,11.01) rectangle (26.55,11.65);
-\draw[green,thick] (24.05,8.45) rectangle (26.55,11.65) (25.3,8.45)--(25.3,11.65);
+\fill[leaf!14] (24.05,11.01) rectangle (26.55,11.65);
+\draw[leaf,thick] (24.05,8.45) rectangle (26.55,11.65) (25.3,8.45)--(25.3,11.65);
 \foreach \r/\addr/\value in {0/$n$/$a$,1/0/$a_0$,2/1/$a_1$,3/2/$a_2$,4/$\cdots$/$\cdots$}{
- \ifnum\r>0\draw[green](24.05,{11.65-.64*\r})--(26.55,{11.65-.64*\r});\fi
+ \ifnum\r>0\draw[leaf](24.05,{11.65-.64*\r})--(26.55,{11.65-.64*\r});\fi
  \node[small,anchor=base,inner sep=0pt] at (24.67,{11.15-.64*\r}){\addr};
  \node[small,anchor=base,inner sep=0pt] at (25.92,{11.15-.64*\r}){\value};}
-\foreach \i/\shift in {0/.6,1/1.2,2/.3,3/.9}{\draw[blue,very thick]
+\foreach \i/\shift in {0/.6,1/1.2,2/.3,3/.9}{\draw[slate,very thick]
  (28.25,{11.05-.8*\i})--++(\shift,0)--++(0,.36)--(30.35,{11.41-.8*\i});}
 \foreach \a/\b in {4.25/5.5,8.95/10.85,17.3/19.45,22.55/23.95,26.65/28.1}{\draw[flow,very thick](\a,10.05)--(\b,10.05);}
 % One sentence per component, under the stage it belongs to.
@@ -128,74 +172,77 @@
  10/8/LUT6/Use six selected bits to look up one output bit.,
  18.8/6.2/Popcount/Count the ones in each group of 64 bits.,
  25.9/5.1/ROM/Map each count to an action value.}{
- \node[anchor=base west,inner sep=0pt,text=green,font=\bfseries\sizeat{19}] at (\x,4.75){\name};
+ \node[anchor=base west,inner sep=0pt,text=leaf,font=\bfseries\sizeat{19}] at (\x,4.75){\name};
  \node[anchor=north west,align=flush left,inner sep=0pt,font=\sizeat{17},text width=\w cm] at (\x,4.3){\hyphenpenalty=10000 \text\par};}
 \dwcpaper
-\slidefooter
-\end{tikzpicture}
-\begin{tikzpicture}
-\pagehead{How Can Logic Circuits Learn?}
-\newcommand{\point}[1]{\hangindent=.75cm\hangafter=1\hyphenpenalty=10000\makebox[.75cm][l]{•}#1\par}
+\end{tikzpicture}}
+\end{frame}
+
+\begin{frame}{How Can Logic Circuits Learn?}
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[dwc diagram]
+\path[use as bounding box] (1,1) rectangle (31,14.8);
 \tikzset{points/.style={anchor=north west,align=flush left,inner sep=0pt,text width=14.4cm},
  left head/.style={head,anchor=base west,inner sep=0pt},
  formula/.style={anchor=base,inner sep=0pt,font=\sizeat{24.88}}}
 \foreach \x/\title/\first/\second/\formula/\note in {
  1/Learnable Truth Tables/Maintain 64 trainable real-valued parameters per~LUT6./Binarize the parameters during the forward pass./{$T_i=\mathbf{1}[\theta_i\geq 0]$}/64-bit truth table,
  16.6/Learnable Wiring/Assign trainable scores to 8 candidate connections per input./Select the highest-scoring connection./{$j=\arg\max_i\, w_i$}/One selected connection per input pin}{
- \node[left head,text=green] at (\x,14){\title};
+ \node[left head,text=leaf] at (\x,14){\title};
  \node[points] at (\x,13.35){\point{\first}\vspace{2mm}\point{\second}};
- \draw[green,thick,fill=green!3,rounded corners=4pt] (\x,5) rectangle ++(14.4,5.5);
+ \draw[leaf,thick,fill=leaf!3,rounded corners=4pt] (\x,5) rectangle ++(14.4,5.5);
  \node[formula] at (\x+7.2,9.35){\formula};
  \node at (\x+7.2,5.65){\note};}
 % Left card: the first entries of one table.
 \foreach \bit [count=\i] in {0,1,1,0,1,0}{
- \ifnum\bit=1\def\shade{green}\def\digit{white}\else\def\shade{green!12}\def\digit{ink}\fi
+ \ifnum\bit=1\def\shade{leaf}\def\digit{white}\else\def\shade{leaf!12}\def\digit{ink}\fi
  \node[fill=\shade,text=\digit,rounded corners=3pt,minimum size=1.1cm,inner sep=0pt,font=\bfseries\sizeat{20}]
  at ({3.65+1.3*\i},7.45){\bit};}
 \node at (12.75,7.45){$\cdots$};
 % Right card: eight candidates for one input pin, the fifth has the highest score.
-\node[block,draw=green,fill=green!12,text=green,font=\bfseries\sizeat{18},inner ysep=5pt] (pin) at (23.8,6.75){LUT};
+\node[block,draw=leaf,fill=leaf!12,text=leaf,font=\bfseries\sizeat{18},inner ysep=5pt] (pin) at (23.8,6.75){LUT};
 \foreach \i in {1,2,3,4,6,7,8}{
  \draw[dashed,semithick,ink!45] ({19.3+\i},8.45)--(pin.north);
  \fill[ink!35] ({19.3+\i},8.45) circle(.19);}
-\draw[green,line width=2.4pt] (24.3,8.45)--(pin.north);
-\fill[green] (24.3,8.45) circle(.24);
+\draw[leaf,line width=2.4pt] (24.3,8.45)--(pin.north);
+\fill[leaf] (24.3,8.45) circle(.24);
 \draw[rulegray] (1,4.5)--(31,4.5);
 \node[left head] at (1,3.5){Straight-Through Estimator (STE)};
 \node[points,text width=30cm] at (1,2.98){\point{\textbf{Forward:} Discrete binary values and connections.}%
  \point{\textbf{Backward:} Approximate gradients enable parameter updates.}};
-\slidefooter
-\end{tikzpicture}
-\begin{tikzpicture}
-\pagehead{From SAC to DWC}
-\tikzset{box/.style={draw=#1,thick,fill=#1!10,text=#1,rounded corners=4pt,font=\bfseries\sizeat{20},
- inner sep=0pt,minimum height=1.6cm,minimum width=5.4cm},
- wire/.style={flow,very thick,draw=#1,rounded corners=4pt},
- pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries\sizeat{17},inner xsep=9pt,inner ysep=5pt}}
+\end{tikzpicture}}
+\end{frame}
+
+\begin{frame}{From SAC to DWC}
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[dwc diagram]
+\path[use as bounding box] (1,1) rectangle (31,14.8);
 \node[box=ink,minimum width=4.8cm] (obs) at (3.4,10.6){Observation};
-\node[box=blue] (teacher) at (12,13.1){SAC Teacher};
-\node[box=green] (student) at (12,8.1){DWC Student};
-\node[box=blue,fill=white] (ta) at (20.3,13.1){Teacher Action};
-\node[box=green,fill=white] (sa) at (20.3,8.1){Student Action};
+\node[box=slate] (teacher) at (12,13.1){SAC Teacher};
+\node[box=leaf] (student) at (12,8.1){DWC Student};
+\node[box=slate,fill=white] (ta) at (20.3,13.1){Teacher Action};
+\node[box=leaf,fill=white] (sa) at (20.3,8.1){Student Action};
 \node[box=ink,minimum width=4.6cm] (loss) at (28.7,10.6){MSE Loss};
-\node[box=orange,minimum width=7cm] (rollout) at (12,3.95){Environment Rollout};
+\node[box=ochre,minimum width=7cm] (rollout) at (12,3.95){Environment Rollout};
 % Training: the same observation goes to both, and the error changes only the student.
 \draw[wire=ink] (obs.east)--++(1.2,0)|-(teacher.west);
 \draw[wire=ink] (obs.east)--++(1.2,0)|-(student.west);
-\draw[wire=blue] (teacher)--(ta);
-\draw[wire=green] (student)--(sa);
-\draw[wire=blue] (ta.east)-|(loss.north);
-\draw[wire=green] (sa.east)-|([xshift=-1.1cm]loss.south);
-\draw[wire=green,dashed] ([xshift=1.1cm]loss.south)|-(20.3,6.05)-|([xshift=1.3cm]student.south);
-\node[pill=green] at (20.3,6.05){Update};
+\draw[wire=slate] (teacher)--(ta);
+\draw[wire=leaf] (student)--(sa);
+\draw[wire=slate] (ta.east)-|(loss.north);
+\draw[wire=leaf] (sa.east)-|([xshift=-1.1cm]loss.south);
+\draw[wire=leaf,dashed] ([xshift=1.1cm]loss.south)|-(20.3,6.05)-|([xshift=1.3cm]student.south);
+\node[pill=leaf] at (20.3,6.05){Update};
 % DAgger: the student drives, and what it saw becomes new training data.
-\draw[wire=orange] ([xshift=-1.3cm]student.south)--([xshift=-1.3cm]rollout.north);
-\draw[wire=orange,dashed] (rollout.west)-|(obs.south);
-\node[pill=orange] at (3.4,6.6){DAgger};
-\foreach \y/\c/\who/\what in {4.65/blue/SAC Teacher/Frozen,3.9/green/DWC Student/Trainable,3.15/orange/DAgger/Data Collection}{
+\draw[wire=ochre] ([xshift=-1.3cm]student.south)--([xshift=-1.3cm]rollout.north);
+\draw[wire=ochre,dashed] (rollout.west)-|(obs.south);
+\node[pill=ochre] at (3.4,6.6){DAgger};
+\foreach \y/\c/\who/\what in {4.65/slate/SAC Teacher/Frozen,3.9/leaf/DWC Student/Trainable,3.15/ochre/DAgger/Data Collection}{
  \fill[\c,rounded corners=1.5pt] (20.1,\y-.08) rectangle ++(.4,.4);
  \node[small,anchor=mid west] at (20.7,\y){\textbf{\who} · \what};}
 \takeaway{Distill a trained SAC policy into an FPGA-compatible controller.}
-\slidefooter
-\end{tikzpicture}
+\end{tikzpicture}}
+\end{frame}
 \end{document}
