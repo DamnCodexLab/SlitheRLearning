@@ -14,12 +14,14 @@ leave the board connected.
 Keys in the window:
     g      go / stop. Nothing stops the snake at the tape or the border: watch it
     click  while stopped: go to that point only, as on the open floor of training
-    r      while stopped: forget the click and take the course's goal again
+    r      while stopped: forget the click and go to the disc again
     h      while stopped: swap head and tail, if the tracker has them the wrong way round
-The green circles are the waypoints from where the snake lies and the goal: policy.route_from
-picks them anew with every picture until go. The arrow is the heading the policy is told.
-Check both by eye before going: after that, head and tail stay the way they were. The thin
-green frame is where the border is taken to be; it follows the tape until go and must lie on it.
+The goal is the disc cut from an envelope, wherever it lies. The green circles are the
+waypoints from the snake to it, found anew with every picture until go; without circles the
+disc or a way to it was not found. The arrow is the heading the policy is told. Check both
+by eye before going: after that, head and tail stay the way they were and the goal stays
+where it was. The thin green frame is where the border is taken to be; it follows the tape
+until go and must lie on it.
     q      quit
 
 The wave fades out within a second after stopping, and also when the computer or
@@ -38,7 +40,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from .policy import ACTION_SECONDS, GOAL_RADIUS, ROUTES, WAYPOINT_RADIUS, CPGState, Policy, route_from
+from .policy import ACTION_SECONDS, GOAL_RADIUS, WAYPOINT_RADIUS, CPGState, Policy, route_from
 from .vision import Snake, Vision, open_camera
 
 # Stop when the snake is hidden this long. The policy is told how old each picture is, as a
@@ -191,7 +193,7 @@ def main(camera, policy, board, title):
         board.state()  # fails now rather than after pressing g
     say(f'{title}, camera {name}')
 
-    route, clicked, run, video = ROUTES[0][1:], False, None, None
+    route, clicked, run, video = None, False, None, None  # route: None until snake and disc are found
 
     def on_mouse(event, x, y, *_):
         nonlocal route, clicked
@@ -226,9 +228,13 @@ def main(camera, policy, board, title):
             now = time.perf_counter()
             if run:
                 snake = run.steady(snake, now)
-            elif snake and not clicked:
-                tail_to_head = snake.points[0] - snake.points[-1]
-                route = route_from(snake.points[0], tail_to_head / np.linalg.norm(tail_to_head))
+            elif not clicked:
+                goal = vision.goal()
+                if snake and goal is not None:
+                    tail_to_head = snake.points[0] - snake.points[-1]
+                    route = route_from(snake.points[0], tail_to_head / np.linalg.norm(tail_to_head), goal)
+                else:
+                    route = None
             ahead = policy.see(snake.points, state, taken, now) if snake else None
             if run:
                 why, decision = run.update(snake, now)
@@ -238,7 +244,7 @@ def main(camera, policy, board, title):
                     stop(why)
 
             view = vision.picture()
-            left = run.route if run else route
+            left = run.route if run else [] if route is None else route
             for i, point in enumerate(left):
                 radius = GOAL_RADIUS if i == len(left) - 1 else WAYPOINT_RADIUS
                 cv2.circle(view, to_px(point), round(radius * 100 / vision.to_cm.scale), (0, 200, 0), 2, cv2.LINE_AA)
@@ -263,9 +269,11 @@ def main(camera, policy, board, title):
             if key == ord('g') and board:
                 if run:
                     stop('key')
+                elif route is None:
+                    say('No way to go: the snake, the disc or a way between them was not found')
                 else:
                     run, vision.hold = Run(policy, board, route), True
-                    say(f'GO to {route.round(2).tolist()}')
+                    say(f'GO to {np.round(route, 2).tolist()}')
     finally:
         camera.close()
         cv2.destroyAllWindows()

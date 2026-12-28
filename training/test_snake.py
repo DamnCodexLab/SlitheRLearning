@@ -12,7 +12,7 @@ from stable_baselines3.common.vec_env import DummyVecEnv
 
 from envs import SnakeEnv
 from envs.arena import Arena
-from envs.config import ACTION_RANGES, FORWARD_GAITS, MAPS, REAL_MAP, STAGES, START_MARGIN
+from envs.config import ACTION_RANGES, COURSE_SECONDS, FORWARD_GAITS, MAPS, REAL_MAP, STAGES, START_MARGIN, WALK
 from envs.policy_io import action_to_params, get_observation, observation_parts
 from envs.reward import step_reward
 from gait import CPG
@@ -246,10 +246,10 @@ class EnvTests(unittest.TestCase):
                     if stage.metres:
                         left = np.linalg.norm(np.diff([xy[0], *env.route], axis=0), axis=1).sum()
                         self.assertTrue(stage.metres[0] - 0.05 < left < stage.metres[1] + 0.05)
-            # The full course on the real floor starts at the beginning of one of its routes.
+            # The full course on the real floor starts at the beginning of a walk through its ways.
             next(seed for seed in range(50) if env.reset(seed=seed) and env.scene == REAL_MAP)
-            shortest = min(np.linalg.norm(np.diff(route, axis=0), axis=1).sum() for route in MAPS[REAL_MAP][1])
-            self.assertGreater(env.remaining, shortest - 0.5)
+            self.assertTrue(WALK[0] - 0.5 < env.remaining < WALK[1])
+            self.assertAlmostEqual(env.limit, COURSE_SECONDS * env.remaining)
 
     def test_endings(self):
         for goal, tape, reason in (((0.65, 0.75), 1.5, 'success'), ((1.5, 0.75), 0.62, 'collision')):

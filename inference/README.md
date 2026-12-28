@@ -28,10 +28,11 @@ The same without an Arduino, on an FPGA: [fpga/dwc](../fpga/dwc/README.md#drive-
 2. Upload `arduino/cpg`. Copy a model to `inference/best_model.zip`.
 3. If the camera or the border moved: `python -m scripts.camera.arena --camera Innomaker`
 4. `python -m inference.run --camera Innomaker --port COM3`
-5. Lay the snake on the course, facing the way it is to go. The arrow must point the way it
-   would crawl; if it points backward, press `h`. The thin green frame must lie on the
-   border's tape; it follows the tape until you go. The green circles are the waypoints it
-   will take from where it lies; on an open floor click a point instead. Then press `g`.
+5. Lay the disc anywhere and the snake in a corridor, facing along it. The arrow must point
+   the way it would crawl; if it points backward, press `h`. The thin green frame must lie on
+   the border's tape; it follows the tape until you go. The green circles are the waypoints
+   it will take to the disc, the last one on the disc; without circles the disc was not
+   found. On an open floor click a point instead. Then press `g`.
 
 Without `--port` it only shows what the camera finds.
 
@@ -107,7 +108,7 @@ recordings and the scripts of that day are not in the repository.
 | `tracker.py` scales its pixel sizes by the picture's width, 800 pixels. A wider picture would change them by 1.19 although the snake is as large as before. | The tracker is told how many pixels the arena is wide (`arena_px`) and scales by that. |
 | Smoothing takes the jitter of a still snake from 1.08 mm to 0.49 mm. While crawling it lags 50, 125 and 242 ms at 30, 10 and 5 pictures a second, and the CPG's shape then fits the points to 8.1, 15.8 and 24.3 mm where it fits the unsmoothed ones to 6.1 mm. | Smoothing off, as in training. |
 | The corners of the border are fitted again once a second. That picture takes 84 ms where the others take 44 ms (computer otherwise idle; 271 and 128 ms with other work running, which matches the LED run). In 9 of 59 recordings the fit pulled a corner more than 5 pixels away, 46 at most, which is 12 cm. Why was not looked for. | The corners follow the tape until `g` is pressed and are held while the snake runs. The camera does not move during a run. The top view shows the border as a thin green frame, to check before going. |
-| Head and tail are swapped 10 times in 32,030 pictures without a hand, once in 107 s of recording, and stay swapped for 5 to 115 pictures. The full course allows 174 s. The tail's red and orange wires fall into the colour range of the head's tape (checked on the colours, not case by case). | While the snake runs, `run.py` keeps head and tail the way they were at go: a picture that fits the last one better turned round is turned round. A picture whose points are then still further than 17 cm, plus 0.2 m/s since the last one, from those of the last picture used is not used. |
+| Head and tail are swapped 10 times in 32,030 pictures without a hand, once in 107 s of recording, and stay swapped for 5 to 115 pictures. The full course allowed 174 s then. The tail's red and orange wires fall into the colour range of the head's tape (checked on the colours, not case by case). | While the snake runs, `run.py` keeps head and tail the way they were at go: a picture that fits the last one better turned round is turned round. A picture whose points are then still further than 17 cm, plus 0.2 m/s since the last one, from those of the last picture used is not used. |
 
 What the changes do was checked on recorded pictures only, not yet with the camera and the
 robot running:
@@ -162,9 +163,11 @@ below the envelope: check again when the light changes.
 3. The next map. `slant` was trained on for an afternoon and never laid. On the evening of
    2026-12-28 the team laid `maze` in an arena 120 cm high instead of 150; its numbers in
    `training/envs/config.py` are what the camera measured, and `policy.py` repeats them. The
-   model is trained on from where it is. The waypoints are set by hand, four routes that
-   lead to the goal, and `policy.route_from` picks the one the snake lies on; the snake must
-   face along it, and from the cells on the left no route leads out. The arena must be
-   calibrated again. To run on the old course, check out commit 9922598.
+   model is trained on from where it is. The team changed the tape once more that evening;
+   the eight pieces and a network of ways through them are in both files. The goal is the
+   disc wherever it lies: `Vision.goal` finds it by its colour and `policy.route_from` the
+   shortest way to it along the network, onward from the way the snake lies on and faces
+   along, never back. Both were tried on two pictures and made-up poses only, not with the
+   snake. The arena must be calibrated again. To run on the old course, check out commit 9922598.
 4. The same through the Pi and the FPGA. The Pi only passes pictures on; snake, lines and
    goal are found on the FPGA.

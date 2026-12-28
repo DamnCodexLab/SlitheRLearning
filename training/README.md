@@ -139,12 +139,15 @@ Stage 1 has no tape: the snake starts anywhere on the open floor, at least 35 cm
 border and facing anywhere, and the goal lies 40-120 cm from its head, within 120° of
 straight ahead. From stage 2 on the snake lies straight on the route of a map, its head a
 set distance before the goal. Every other episode runs the course of the real floor as it
-lies there: from the evening of 2026-12-28 that is `maze`, nine pieces of tape on a grid of
+lies there: from the evening of 2026-12-28 that is `maze`, eight pieces of tape on a grid of
 30 cm in an arena that became 120 cm high instead of 150, as the camera measured them in
-one picture. The snake is to reach the goal from wherever it lies, so the maze has four
-routes, one from the far end of each part the snake can leave, and an episode draws one.
-From the cells on the left there is none: the way out turns round the end of a tape within
-30 cm, tighter than the snake turns. `slant`, six pieces of slanted tape after a sketch by
+one picture. The snake is to reach the goal, a disc that may lie anywhere, from wherever it
+lies. So the maze has no routes but a network of ways, 16 nodes in the middle of its
+corridors and the 20 straight ways between them, and an episode walks it: from a point on
+one way along others, never back the way it came, to a goal that lies
+from 10 cm before its head to 6.3 m on, the longest way the robot finds on these ways. Two quarter turns the
+same way within 45 cm are left out: the model turns on a radius of 17-29 cm at the largest
+swing (8 draws with randomization), and the real snake's was not measured. `slant`, six pieces of slanted tape after a sketch by
 Aaron that were trained on for an afternoon, and the course that lay on the floor before,
 without its corridor along the top, stay as maps in simulation. The rest draw one of the
 five maps from [envs/config.py](envs/config.py), flip it, run a route forward or backward and end
@@ -160,7 +163,7 @@ border and tape by an extra 4 cm. All stages randomize friction and motor respon
 | 3 | One turn | 105–132 cm | 98 s |
 | 4 | Long way to one turn | 160–255 cm | 118 s |
 | 5 | Two turns | 290–363 cm | 118 s |
-| 6 | Full course | from the start of the route | 174 s |
+| 6 | Full course | from the start of the route | 50 s a metre |
 
 From stage 2 the time limits are twice the median time successful episodes took on the
 real course plus 15 s. On the open floor the limit follows the distance, so that wandering

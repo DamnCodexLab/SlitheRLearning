@@ -359,6 +359,21 @@ class Vision:
                 self.corners = (self.corners + share * change).astype(np.float32)
                 self.followed = True
 
+    def goal(self):
+        """Where the disc cut from an envelope lies in the last picture, in metres, or None.
+
+        Its colour in the top view was hue 16-18, saturation 110-132 and brightness above 250
+        in 166 pictures of 2026-12-28; the largest such patch of 40 cm2 or more is taken."""
+        hsv = cv2.cvtColor(self.flat, cv2.COLOR_BGR2HSV)
+        mask = cv2.morphologyEx(cv2.inRange(hsv, (12, 90, 120), (24, 255, 255)), cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+        count, _, stats, centres = cv2.connectedComponentsWithStats(mask)
+        if count < 2:
+            return None
+        largest = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+        if stats[largest, cv2.CC_STAT_AREA] * self.to_cm.scale ** 2 < 40.:
+            return None
+        return self.to_cm(centres[largest][None])[0] / 100
+
     def picture(self):
         """The top view with what the tracker found drawn on it, and the border where it is taken to be."""
         view = self.flat.copy()

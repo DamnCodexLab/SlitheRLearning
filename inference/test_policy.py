@@ -61,16 +61,33 @@ def full_course():
 
 class PolicyMatchesTraining(unittest.TestCase):
     def test_task(self):
-        lines, routes = config.MAPS[config.REAL_MAP]
-        self.assertEqual(len(robot.ROUTES), len(routes))
+        lines, _ = config.MAPS[config.REAL_MAP]
+        self.assertEqual(list(robot.NODES), list(config.NODES))
         for mine, theirs in (
-                (robot.ARENA_SIZE, config.ARENA_SIZE), (robot.LINES, lines), *zip(robot.ROUTES, routes),
+                (robot.ARENA_SIZE, config.ARENA_SIZE), (robot.LINES, lines), (robot.WAYS, config.WAYS),
+                (robot.U_TURN, config.U_TURN), *zip(robot.NODES.values(), config.NODES.values()),
                 (robot.LINE_WIDTH, config.LINE_WIDTH), (robot.WAYPOINT_RADIUS, config.WAYPOINT_RADIUS),
                 (robot.GOAL_RADIUS, config.GOAL_RADIUS), (robot.ACTION_SECONDS, config.ACTION_SECONDS),
                 (robot.ACTION_RANGES, config.ACTION_RANGES),
                 *((getattr(robot, name), getattr(policy_io, name))
                   for name in ('SAMPLES', 'SAMPLE_SECONDS', 'ACTIONS', 'WINDOW', 'SMOOTH', 'GAIN', 'LINE_SCALE'))):
             np.testing.assert_equal(mine, np.array(theirs) if isinstance(mine, np.ndarray) else theirs)
+
+    def test_route(self):
+        """From where training lays the snake to its goal, the robot finds a way no longer than
+        training's walk. A waypoint's radius is allowed: past a node the head has reached, two
+        ways of the same length differ by where the head lies."""
+        with SnakeEnv(stage=len(config.STAGES)) as env, mock.patch.object(snake_env, 'REAL_RATE', 1.):
+            for seed in range(100):
+                env.reset(seed=seed)
+                xy = env.sim.get_positions()
+                ahead = (xy[0] - xy[-1]) / np.linalg.norm(xy[0] - xy[-1])
+                route = robot.route_from(xy[0], ahead, env.route[-1])
+                np.testing.assert_allclose(route[-1], env.route[-1])
+                if len(route) > 1 and np.linalg.norm(xy[0] - route[0]) <= robot.WAYPOINT_RADIUS:
+                    route = route[1:]  # reached already, as training and run.py take it
+                metres = [np.linalg.norm(np.diff([xy[0], *way], axis=0), axis=1).sum() for way in (route, env.route)]
+                self.assertLess(metres[0], metres[1] + robot.WAYPOINT_RADIUS, f'seed {seed}: {route.tolist()} against {env.route}')
 
     def test_observation(self):
         """The same pictures and CPG states give the same observation, with uneven, late and missed pictures."""

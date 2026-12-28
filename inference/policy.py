@@ -18,19 +18,21 @@ import numpy as np
 # The task the model was trained on: training/envs/config.py
 ARENA_SIZE = np.array([2.13, 1.20])  # m
 LINES = np.array([
-    ((1.469, 0.309), (1.474, 0.907)), ((1.828, 0.000), (1.836, 0.669)), ((0.000, 0.893), (0.645, 0.899)),
-    ((1.272, 0.905), (1.837, 0.910)), ((0.626, 0.605), (0.633, 0.000)), ((0.976, 0.309), (1.469, 0.309)),
-    ((0.981, 0.608), (0.982, 0.909)), ((0.317, 0.605), (0.320, 0.896)), ((0.000, 0.310), (0.315, 0.309)),
+    ((1.469, 0.312), (1.472, 0.906)), ((1.272, 0.904), (1.834, 0.908)), ((0.626, 0.000), (0.629, 0.605)),
+    ((0.973, 0.308), (1.469, 0.312)), ((1.831, 0.299), (1.837, 0.669)), ((0.283, 0.898), (0.645, 0.901)),
+    ((0.299, 0.304), (0.305, 0.613)), ((0.981, 0.608), (0.981, 0.909)),
 ])
 LINE_WIDTH = 0.02
-# One route from the far end of every part of the maze the snake can leave: where the tail
-# lies at the start, the waypoints at the corners, then the goal.
-GOAL = (0.16, 1.05)
-ROUTES = [np.array(route) for route in (
-    ((1.98, 0.15), (1.98, 1.05), GOAL),
-    ((1.65, 0.15), (0.80, 0.15), (0.80, 1.05), GOAL),
-    ((1.65, 0.75), (1.65, 0.15), (0.80, 0.15), (0.80, 1.05), GOAL),
-    ((1.12, 0.45), (1.12, 1.05), GOAL))]
+# The ways through the maze: nodes in the middle of its corridors and the straight ways
+# between them. Training walks them; route_from finds the way from the snake to the goal.
+NODES = {name: np.array(point) for name, point in dict(
+    TL=(0.15, 1.05), J1=(0.80, 1.05), J2=(1.12, 1.05), TR=(1.98, 1.05), RC=(1.98, 0.79), BR=(1.98, 0.15),
+    BE=(1.65, 0.15), PK=(1.65, 0.79), CB=(0.80, 0.15), J3=(0.80, 0.46), J0=(0.80, 0.75), RM=(1.12, 0.46),
+    UR=(0.47, 0.75), BC=(0.47, 0.15), LB=(0.15, 0.15), LM=(0.15, 0.75)).items()}
+WAYS = tuple(way.split() for way in (
+         'TL J1', 'J1 J2', 'J2 TR', 'TR RC', 'RC BR', 'BR BE', 'BE CB', 'BE PK', 'PK RC', 'CB J3', 'J3 J0',
+         'J0 J1', 'J3 RM', 'RM J2', 'J0 UR', 'UR BC', 'BC LB', 'LB LM', 'LM TL', 'LM UR'))
+U_TURN = 0.45
 WAYPOINT_RADIUS = 0.10
 GOAL_RADIUS = 0.05
 ACTION_SECONDS = 2.0
@@ -95,20 +97,64 @@ def turned(vector, angle):
     return np.asarray(vector) @ np.array([[c, -s], [s, c]])
 
 
-def route_from(head, ahead):
-    """The waypoints left for a snake lying anywhere on the course, as training starts it on a
-    route: the rest of the route from the end of the leg its head lies on. Of the legs within
-    WAYPOINT_RADIUS of the nearest one, the one that points most the way the snake does.
-    head: m; ahead: the unit vector from tail to head
+def quarter_turn(leg, onward):
+    """1 for a turn to the left from one leg to the next, -1 to the right, 0 if they go about straight on."""
+    if abs(leg @ onward) > 0.5 * np.linalg.norm(leg) * np.linalg.norm(onward):
+        return 0.
+    return float(np.sign(leg[0] * onward[1] - leg[1] * onward[0]))
+
+
+def on_way(point, way):
+    """How far the point lies from a way, and how far along it from its first node, in metres."""
+    start, end = NODES[way[0]], NODES[way[1]]
+    along = (end - start) / np.linalg.norm(end - start)
+    at = float(np.clip((point - start) @ along, 0., np.linalg.norm(end - start)))
+    return float(np.linalg.norm(start + at * along - point)), at
+
+
+def route_from(head, ahead, goal):
+    """The waypoints from a snake to a goal, both anywhere in the maze: along the ways as
+    training walks them (training/envs/snake_env.py), never back the way it came and without
+    the U-turns training leaves out, the shortest such. If there is none, the shortest with
+    such U-turns, which training never tried. None if there is no way at all.
+    head, goal: m; ahead: the unit vector from tail to head
     """
-    legs = []
-    for route in ROUTES:
-        for i, (start, end) in enumerate(zip(route, route[1:])):
-            along = (end - start) / np.linalg.norm(end - start)
-            on = start + np.clip((head - start) @ along, 0., np.linalg.norm(end - start)) * along
-            legs.append((np.linalg.norm(on - head), along @ ahead, route[i + 1:]))
-    far = min(leg[0] for leg in legs)
-    return max((leg for leg in legs if leg[0] <= far + WAYPOINT_RADIUS), key=lambda leg: leg[1])[2]
+    # The way the snake lies on: of those within WAYPOINT_RADIUS of the nearest, the one, and
+    # the direction along it, that points most the way the snake does; of two such the nearer.
+    far = min(on_way(head, way)[0] for way in WAYS)
+
+    def fits(way):
+        along = NODES[way[1]] - NODES[way[0]]
+        return round(float(along @ ahead / np.linalg.norm(along)), 3), -on_way(head, way)[0]
+    first = max(((a, b) for way in WAYS if on_way(head, way)[0] <= far + WAYPOINT_RADIUS for a, b in (way, way[::-1])),
+                key=fits)
+    last = min(WAYS, key=lambda way: on_way(goal, way)[0])  # the way the goal lies on
+    if set(first) == set(last) and (goal - head) @ (NODES[first[1]] - NODES[first[0]]) > 0:
+        return np.array([goal])
+    best = [np.inf, None]
+
+    def walk(names, metres, turn, strict):
+        if metres >= best[0]:
+            return
+        leg = NODES[names[-1]] - NODES[names[-2]]
+        # No second turn this way.
+        tight = turn if strict and len(names) > 2 and np.linalg.norm(leg) < U_TURN else 0.
+        if names[-1] in last and names[-2] not in last:  # there: along the last way to the goal
+            if not tight or quarter_turn(leg, goal - NODES[names[-1]]) != tight:
+                best[:] = metres + np.linalg.norm(goal - NODES[names[-1]]), names[1:]
+                return
+        for a, b in WAYS:
+            if names[-1] not in (a, b) or names[-2] in (a, b):
+                continue
+            name = b if a == names[-1] else a
+            new = quarter_turn(leg, NODES[name] - NODES[names[-1]])
+            if name not in names[1:] and not (tight and new == tight):
+                walk(names + [name], metres + np.linalg.norm(NODES[name] - NODES[names[-1]]), new, strict)
+
+    for strict in (True, False):
+        if best[1] is None:
+            walk(list(first), np.linalg.norm(NODES[first[1]] - head), 0., strict)
+    return None if best[1] is None else np.array([NODES[name] for name in best[1]] + [goal])
 
 
 def nearest(point):

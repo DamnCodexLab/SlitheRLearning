@@ -30,23 +30,36 @@ CORRIDOR_X = 1.98
 # comes within WAYPOINT_RADIUS of the one ahead, the next takes its place; the last is the
 # goal and needs GOAL_RADIUS. The policy never sees the map itself, only what lies around the
 # snake, so one policy serves every map. Decisions, not measurements.
-GOAL = (0.16, 1.05)  # the envelope disc on the real floor, where the camera saw it
+#
+# The real course has no routes. The snake is to reach the goal, a disc cut from an envelope,
+# wherever the two lie, so the maze has a network of ways: nodes in the middle of its
+# corridors, at corners and junctions, and the straight ways between them, 12 cm or more from
+# the tape's centre line. An episode walks from a point on one way along others, never back
+# the way it came, and its goal lies WALK metres on.
+NODES = dict(
+    TL=(0.15, 1.05), J1=(0.80, 1.05), J2=(1.12, 1.05), TR=(1.98, 1.05), RC=(1.98, 0.79), BR=(1.98, 0.15),
+    BE=(1.65, 0.15), PK=(1.65, 0.79), CB=(0.80, 0.15), J3=(0.80, 0.46), J0=(0.80, 0.75), RM=(1.12, 0.46),
+    UR=(0.47, 0.75), BC=(0.47, 0.15), LB=(0.15, 0.15), LM=(0.15, 0.75))
+WAYS = tuple(way.split() for way in (
+         'TL J1', 'J1 J2', 'J2 TR', 'TR RC', 'RC BR', 'BR BE', 'BE CB', 'BE PK', 'PK RC', 'CB J3', 'J3 J0',
+         'J0 J1', 'J3 RM', 'RM J2', 'J0 UR', 'UR BC', 'BC LB', 'LB LM', 'LM TL', 'LM UR'))
+# Metres from where the tail may lie to the goal, the nearest and the farthest the robot can
+# be asked for: the snake is 0.34 m long and starts up to 0.15 m on, so the goal lies 0.1 m
+# or more before its head; and the longest way inference/policy.py finds between a snake and
+# a goal on these ways is 6.3 m from the head (16800 pairs tried, 2026-12-28). A decision.
+WALK = (0.6, 6.8)
+# Two quarter turns the same way need this much way between them, or the walk does not take
+# the second: the snake would turn round on a radius of half of it. Full steering turns the
+# model on a radius of 17-29 cm at the largest swing with randomization, 21 cm in the middle
+# (8 draws, 2026-12-28). On the real floor it was not measured.
+U_TURN = 0.45
 MAPS = dict(
-    # The course on the real floor from the evening of 2026-12-28: a maze of nine pieces of
-    # tape on a grid of 30 cm, laid by the team. These are their ends as the camera found them
-    # in one picture that evening, good to about 1 cm. The snake is to find the goal from
-    # wherever it lies, so there is a route from the far end of every part it can leave: the
-    # right corridor, the bottom, the pocket on the right and the room in the middle, each
-    # 14 cm or more from the tape's centre line. An episode draws one of them. Nothing leads
-    # out of the cells on the left (x below 0.63, y below 0.90): the way to the goal turns
-    # round the end of a tape within 30 cm, and the snake turns on a radius of 30-40 cm.
-    maze=((((1.469, 0.309), (1.474, 0.907)), ((1.828, 0.000), (1.836, 0.669)), ((0.000, 0.893), (0.645, 0.899)),
-           ((1.272, 0.905), (1.837, 0.910)), ((0.626, 0.605), (0.633, 0.000)), ((0.976, 0.309), (1.469, 0.309)),
-           ((0.981, 0.608), (0.982, 0.909)), ((0.317, 0.605), (0.320, 0.896)), ((0.000, 0.310), (0.315, 0.309))),
-          (((1.98, 0.15), (1.98, 1.05), GOAL),
-           ((1.65, 0.15), (0.80, 0.15), (0.80, 1.05), GOAL),
-           ((1.65, 0.75), (1.65, 0.15), (0.80, 0.15), (0.80, 1.05), GOAL),
-           ((1.12, 0.45), (1.12, 1.05), GOAL))),
+    # The course on the real floor from the evening of 2026-12-28: a maze of eight pieces of
+    # tape on a grid of 30 cm, laid by the team and changed once that evening. These are their
+    # ends as the camera found them in one picture of the cleared floor, good to about 1 cm.
+    maze=((((1.469, 0.312), (1.472, 0.906)), ((1.272, 0.904), (1.834, 0.908)), ((0.626, 0.000), (0.629, 0.605)),
+           ((0.973, 0.308), (1.469, 0.312)), ((1.831, 0.299), (1.837, 0.669)), ((0.283, 0.898), (0.645, 0.901)),
+           ((0.299, 0.304), (0.305, 0.613)), ((0.981, 0.608), (0.981, 0.909))), ()),
     # The four below exist in simulation only, one route each. `slant` was to be the real
     # course, after a sketch by Aaron, and was trained on for an afternoon: slanted tape and
     # one bent piece. `course` lay on the real floor until 2026-12-28, with a corridor along
@@ -62,7 +75,7 @@ MAPS = dict(
              (((0.25, 0.90), (1.84, 0.90), (1.84, 0.30), (0.25, 0.30)),)),
 )
 REAL_MAP = 'maze'
-# Every other episode runs the real course as it lies on the floor. The rest draw a map, flip
+# Every other episode walks the real course as it lies on the floor. The rest draw a map, flip
 # it left-right or bottom-top, run a route forward or backward and end it up to GOAL_SLIDE
 # short of its last point, so the goal is not always in the same place. Assumed, not tuned.
 REAL_RATE = 0.5
@@ -82,7 +95,7 @@ START_MARGIN = 0.04
 class Stage(NamedTuple):
     name: str
     metres: tuple   # route between head and goal at the start, (low, high); None: see STAGES
-    seconds: float  # time limit; None: see OPEN_FLOOR
+    seconds: float  # time limit; None: it follows the distance, see OPEN_FLOOR and COURSE_SECONDS
 
 
 # Stage 1 has no tape: the snake starts anywhere on the open floor, facing anywhere, and the
@@ -99,8 +112,12 @@ STAGES = {
     3: Stage('One turn', (1.05, 1.32), 98.),
     4: Stage('Long way to one turn', (1.60, 2.55), 118.),
     5: Stage('Two turns', (2.90, 3.63), 118.),
-    6: Stage('Full course', None, 174.),
+    6: Stage('Full course', None, None),
 }
+# The full course has ways of many lengths, so its limit follows them: this many seconds for
+# every metre from the centre of the snake to the goal. That gives the longest fixed route,
+# 3.5 m, the 174 s it had before. A decision.
+COURSE_SECONDS = 50.
 REVIEW_RATE = 0.1  # share of training episodes that repeat an earlier stage
 # Open floor: the snake cannot back up or stop and turns on a radius of 30-40 cm, so starts
 # and goals it cannot make are left out. Assumed.

@@ -7,12 +7,19 @@ import numpy as np
 from gait import CONTROL_DT, CPG
 from sim import Simulation, Tracker
 from .arena import Arena
-from .config import (ACTION_RANGES, ACTION_SECONDS, ARENA_SIZE, CENTRE_ONLY, GOAL_SLIDE, MAPS, OPEN_FLOOR,
+from .config import (ACTION_RANGES, ACTION_SECONDS, ARENA_SIZE, CENTRE_ONLY, COURSE_SECONDS, GOAL_SLIDE, MAPS, NODES, OPEN_FLOOR,
                      REAL_MAP, REAL_RATE, REVIEW_RATE, STAGES, START_MARGIN, START_SIDE, START_TAIL,
-                     START_YAW, WAYPOINT_RADIUS)
+                     START_YAW, U_TURN, WALK, WAYPOINT_RADIUS, WAYS)
 from .policy_io import (ACTIONS, SAMPLE_SECONDS, SAMPLES, WINDOW, action_to_params, body_direction,
                         get_observation, heading, turned)
 from .reward import step_reward
+
+
+def quarter_turn(leg, onward):
+    """1 for a turn to the left from one leg to the next, -1 to the right, 0 if they go about straight on."""
+    if abs(leg @ onward) > 0.5 * np.linalg.norm(leg) * np.linalg.norm(onward):
+        return 0.
+    return float(np.sign(leg[0] * onward[1] - leg[1] * onward[0]))
 
 
 class SnakeEnv(gym.Env):
@@ -68,6 +75,8 @@ class SnakeEnv(gym.Env):
         self.pictures = deque()
         self._sample()
         self.remaining = self._remaining()
+        if self.limit is None:  # the full course
+            self.limit = COURSE_SECONDS * self.remaining
         return self._get_obs(), self._info()
 
     def _arena(self, name, flip_x=False, flip_y=False):
@@ -102,6 +111,29 @@ class SnakeEnv(gym.Env):
             return None
         return centre - self.length / 2 * ahead, yaw, [goal]
 
+    @staticmethod
+    def _walk(rng, metres):
+        """A way through the real maze: from a point on one of its ways along others, never back
+        nor round a U-turn the snake cannot make, to a goal so many metres on. At a dead end it
+        starts anew with the same length, or long ways would be rarer than short ones."""
+        first = WAYS[rng.integers(len(WAYS))][::rng.choice((-1, 1))]
+        points = [np.array(NODES[first[1]]) + rng.uniform(0., 1.) * np.subtract(NODES[first[0]], NODES[first[1]])]
+        names, left, turn = list(first), metres, 0.
+        while True:
+            leg = NODES[names[-1]] - points[-1]
+            if np.linalg.norm(leg) >= left:
+                return np.array(points + [points[-1] + left * leg / np.linalg.norm(leg)])
+            left -= np.linalg.norm(leg)
+            points.append(np.array(NODES[names[-1]]))
+            tight = turn if len(points) > 2 and np.linalg.norm(leg) < U_TURN else 0.  # no second turn this way
+            ahead = [name for a, b in WAYS if names[-1] in (a, b) and names[-2] not in (a, b)
+                     for name in [b if a == names[-1] else a]
+                     if not tight or quarter_turn(leg, NODES[name] - points[-1]) != tight]
+            if not ahead:
+                return SnakeEnv._walk(rng, metres)
+            names.append(ahead[rng.integers(len(ahead))])
+            turn = quarter_turn(leg, NODES[names[-1]] - points[-1])
+
     def _on_route(self, rng, metres):
         """Tail, yaw and route on a map: the head lies `metres` before the goal, or without it at the start."""
         if rng.random() < REAL_RATE:
@@ -113,9 +145,11 @@ class SnakeEnv(gym.Env):
         self.scene = name + ' flipped' * (flip_x or flip_y) + ' backward' * backward
         self.arena = self._arena(name, flip_x, flip_y)
         routes = MAPS[name][1]
-        points = self._flip(routes[rng.integers(len(routes))], flip_x, flip_y)[::-1 if backward else 1].copy()
-        last = points[-1] - points[-2]
-        points[-1] -= slide * last / np.linalg.norm(last)
+        points = routes[rng.integers(len(routes))] if routes else self._walk(rng, rng.uniform(*WALK))
+        points = self._flip(points, flip_x, flip_y)[::-1 if backward else 1].copy()
+        if routes:  # a walk ends anywhere already, and its last leg may be shorter than the slide
+            last = points[-1] - points[-2]
+            points[-1] -= slide * last / np.linalg.norm(last)
         legs = np.linalg.norm(np.diff(points, axis=0), axis=1)
         along = np.append(0., np.cumsum(legs))  # metres from the route's start to each of its points
         if metres is None:
