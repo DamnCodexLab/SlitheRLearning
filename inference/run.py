@@ -2,7 +2,7 @@
 
 Camera -> vision.py -> policy.py -> gait -> arduino/cpg, which moves the servos.
 Every picture in which the snake is found goes into what the policy knows, together with
-the state of the gait on the board at that moment. Every 2 s the policy picks a new gait.
+the state of the gait on the board at that moment. Every second the policy picks a new gait.
 
 From the repository root, after calibrating the camera with scripts/camera/:
     python -m inference.run --camera Innomaker --port COM3
@@ -26,7 +26,7 @@ until go and must lie on it.
 
 The wave fades out within a second after stopping, and also when the computer or
 the cable fails. Every run is kept in runs_real/<time>/:
-    decisions.csv  what the policy saw and chose, every 2 s
+    decisions.csv  what the policy saw and chose, every second
     arena.mp4      the window
     log.txt        go, stop and why
 """

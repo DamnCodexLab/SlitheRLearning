@@ -216,7 +216,7 @@ to document which model you tested.
 
 The self-test compares stored inputs. This circuit instead drives the snake, without an
 Arduino. The computer finds the snake in the camera picture and sends an observation over
-the USB cable every 2 s. The FPGA does the rest:
+the USB cable every second. The FPGA does the rest:
 
 ```
 camera -> computer --USB--> policy -> gait generator -> 8 servos

@@ -1,12 +1,12 @@
 // The loop on the FPGA, as inference/run.py on a computer: a picture, the joints, and every
-// 2 s an observation for the policy. The policy circuit walks with the actions it finds.
+// second an observation for the policy. The policy circuit walks with the actions it finds.
 #include "snake.hpp"
 
 static volatile uint32_t *const reg = (volatile uint32_t *)0x80000000;
 static volatile uint32_t *const planes = (volatile uint32_t *)0x90000000;
 enum { ARRIVING = 1, COMPLETE = 2, BROKEN = 4, TO_POLICY = 8, TO_COMPUTER = 16, GO = 32, SWAP = 64 };
 constexpr uint32_t SECOND = 1000000;
-constexpr uint32_t ACTION = 2 * SECOND, LOST = 3 * SECOND;
+constexpr uint32_t ACTION = SECOND, LOST = 3 * SECOND;
 
 Counted command(unsigned bits, unsigned point) {
     reg[1] = point;

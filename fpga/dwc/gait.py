@@ -22,7 +22,7 @@ SIGN = [1] * 8        # +1: a longer pulse turns the part ahead left
 TRIM_DEG = [0., -3., -8., -8., 0., 4.5, 3., 0.]   # if a horn is not mounted exactly straight
 
 FRAME = 0.02          # s between servo pulses, CONTROL_DT in training
-RANGES = dict(freq=(0.5, 1.), amp=(30., 50.), phase=(25., 35.), bias=(-15., 15.))
+RANGES = dict(freq=(0.5, 1.), amp=(30., 50.), phase=(25., 35.), bias=(-25., 25.))
 START_PHASE = 45.     # deg between neighbours when the snake lies still
 MU, A = 10., 10.      # 1/s, how fast phases and amplitudes settle
 LIMIT_DEG = 55.       # joint range of the model
@@ -32,7 +32,7 @@ US_PER_DEG = 2000 / 180   # 500..2500 us = 180 deg
 
 DEG = 2 ** 13         # units of a servo angle
 TURN = 2 ** 25        # units of a phase
-TIMEOUT = 3               # s the snake walks on after a command, as on the Arduino; one comes every 2 s
+TIMEOUT = 3               # s the snake walks on after a command, as on the Arduino; one comes every second
 SECOND = 127 * 2 ** 17 // TIMEOUT   # units of time left: dwc_usb.sv writes the byte 0x7F for TIMEOUT
 ACTION = 32767 * 2 ** 9   # units of an action of 1
 ONE = 2 ** 16         # units of a factor

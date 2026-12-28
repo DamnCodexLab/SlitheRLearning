@@ -21,7 +21,7 @@ def pose(rng, amplitude=None):
     """Joints in cm, 8 x 2, head first, and the directions of the 9 modules, head first."""
     phase, lag = rng.uniform(0, 2 * np.pi), np.deg2rad(rng.uniform(25, 35))
     amplitude = rng.uniform(20, 50) if amplitude is None else amplitude
-    bend = np.deg2rad(0.625 * (amplitude * np.sin(phase - lag * np.arange(8)) + rng.uniform(-15, 15)))
+    bend = np.deg2rad(0.625 * np.clip(amplitude * np.sin(phase - lag * np.arange(8)) + rng.uniform(-25, 25), -55, 55))
     while True:
         direction = np.append(np.cumsum(bend[::-1])[::-1], 0.) + rng.uniform(-np.pi, np.pi)
         steps = PITCH * np.column_stack((np.cos(direction[1:8]), np.sin(direction[1:8])))

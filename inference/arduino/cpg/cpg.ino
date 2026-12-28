@@ -1,7 +1,7 @@
 // Moves the snake: runs the gait generator (CPG) and drives the eight servos.
 // Arduino Mega 2560, 8 MG90S, servo power from a separate 5-6 V / 3 A supply.
 //
-// With every picture inference/run.py asks for the state of the CPG, and every 2 s it sends
+// With every picture inference/run.py asks for the state of the CPG, and every second it sends
 // the gait the policy chose. The wave itself runs here, so a slow computer cannot make it stutter.
 //
 // Messages, 115200 baud. Each is 0xA5, a letter, its data and a checksum byte (the sum

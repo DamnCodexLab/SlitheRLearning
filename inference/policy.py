@@ -34,8 +34,8 @@ WAYS = tuple(way.split() for way in (
          'J0 J1', 'J3 RM', 'RM J2', 'J0 UR', 'UR BC', 'BC LB', 'LB LM', 'LM TL', 'LM UR'))
 WAYPOINT_RADIUS = 0.10
 GOAL_RADIUS = 0.05
-ACTION_SECONDS = 2.0
-ACTION_RANGES = dict(freq=(0.5, 1.), amp=(30., 50.), phase=(25., 35.), bias=(-15., 15.))
+ACTION_SECONDS = 1.0
+ACTION_RANGES = dict(freq=(0.5, 1.), amp=(30., 50.), phase=(25., 35.), bias=(-25., 25.))
 
 # What the policy sees: training/envs/policy_io.py, which says why
 SAMPLES = 10
