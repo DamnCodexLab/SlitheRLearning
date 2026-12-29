@@ -147,6 +147,14 @@
 % --------------------------------------------------------------
 \section{Introduction}
 
+\begin{figure}[H]
+\centering
+\captionsetup{font=small,labelfont=bf,skip=6pt}
+\resizebox{\linewidth}{!}{\input{snake-overview}}
+\caption{機器蛇的閉迴路控制架構。控制策略依據 76 維觀測向量選擇四個步態參數，步態產生器（CPG）再將它們轉換為八個關節的目標角度。系統結合相機追蹤結果與 CPG 狀態估計航向，並整合障礙物資訊、動作歷史與路徑點，形成下一次觀測。虛線表示僅在模擬訓練時使用的獎勵訊號。}
+\label{fig:snake-overview}
+\end{figure}
+
 \section{Methodology}
 
 本研究以俯視相機追蹤機器蛇，引導其沿膠帶標示的通道抵達目標圓片。即使機器蛇沿直線前進，蛇頭仍會左右擺動。若僅依蛇頭朝向判斷行進方向，便可能將擺動誤判為轉彎。
