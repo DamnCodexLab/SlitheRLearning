@@ -116,6 +116,110 @@
   The servo turns the joint so the body can bend.
 \end{frame}
 
+% Stage zero shows the complete workflow. Stages 1--4 highlight one card.
+\newcommand{\motionworkflow}[1]{%
+\begin{frame}{Policy training and deployment}
+  How we make the snake move?\par
+  \bigskip
+  \centering
+  \begin{tikzpicture}[line cap=round,line join=round]
+    \foreach \stage/\accent/\heading/\caption in {
+      1/leaf/Real2Sim/{Calibrate the\\simulation},
+      2/slate/Train SAC/{Learn a gait policy\\in MuJoCo},
+      3/ochre/Distill to FPGA/{Train and deploy\\the DWC},
+      4/forest/Sim2Real/{Steer the\\physical snake}}{
+      \begin{scope}[xshift={(\stage-1)*3.54cm}]
+        \colorlet{card}{\accent}
+        \ifnum#1>0 \ifnum#1=\stage\relax\else\colorlet{card}{black!32}\fi\fi
+        \draw[rounded corners=5pt,draw=card!55,fill=card!5] (-1.52,-1.8) rectangle (1.52,1.8);
+        \begin{scope}[yshift=.85cm,draw=card,line width=1pt]
+          \ifcase\stage\or
+            % Joint locations sampled along the measured body shape.
+            \draw plot[smooth] coordinates {(-.93,-.15) (-.53,.12) (0,0) (.5,-.15) (.93,.18)};
+            \foreach \x/\y in {-.93/-.15,-.53/.12,0/0,.5/-.15,.93/.18}
+              \fill[card] (\x,\y) circle (2pt);
+          \or
+            % A compact policy network.
+            \foreach \a in {-.22,.22}{\foreach \b in {-.38,0,.38}{
+              \draw[card!65] (-.74,\a)--(0,\b) (0,\b)--(.74,\a);}}
+            \foreach \x/\y in {-.74/-.22,-.74/.22,0/-.38,0/0,0/.38,.74/-.22,.74/.22}
+              \filldraw[fill=white,draw=card] (\x,\y) circle (2.5pt);
+          \or
+            % Lookup cells inside the FPGA package.
+            \draw[rounded corners=2pt] (-.55,-.38) rectangle (.55,.38);
+            \foreach \x in {-.32,0,.32}{\draw (\x,.38)--++(0,.14) (\x,-.38)--++(0,-.14);}
+            \foreach \y in {-.22,0,.22}{\draw (-.55,\y)--++(-.15,0) (.55,\y)--++(.15,0);}
+            \foreach \x in {-.26,0,.26}{\foreach \y in {-.12,.12}{\fill[card] (\x,\y) circle (1.7pt);}}
+          \or
+            \draw[very thick] plot[smooth] coordinates {(-.95,-.22) (-.56,.07) (-.12,-.07) (.28,.13)};
+            \draw (.75,.2) circle (.16); \fill[card] (.75,.2) circle (1.6pt);
+          \fi
+        \end{scope}
+        \node[text=card,font=\bfseries] at (0,-.05) {\heading};
+        \node[text=card,align=center,font=\small] at (0,-.99) {\caption};
+        \ifnum\stage<4 \draw[-{Stealth[length=2mm]},draw=black!40] (1.59,0)--(1.95,0);\fi
+      \end{scope}}
+  \end{tikzpicture}
+\end{frame}}
+\motionworkflow{0}
+\motionworkflow{1}
+\begin{frame}{Real2Sim: Bringing the snake into MuJoCo}
+  \begin{columns}[onlytextwidth,c]
+    \begin{column}{.43\textwidth}
+      \begin{itemize}
+        \item We generated a MuJoCo model from the CAD meshes of the ribs, couplers and wheels.
+        \bigskip
+        \item We loaded the model into MuJoCo and drove its eight joints in sequence to simulate a traveling wave.
+      \end{itemize}
+    \end{column}
+    \begin{column}{.54\textwidth}
+      \includegraphics[width=\linewidth]{images/snake-mujoco.png}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+
+\begin{frame}{Real2Sim: System Identification (SysID)}
+  \begin{enumerate}
+    \item \textbf{Body mass.} We weighed the eight-module snake with its wiring
+      and used its measured mass of 212\,g in MuJoCo.
+    \bigskip
+    \item \textbf{Pull tests for friction.} It took about 40 gram-force to start
+      rolling forward and 210 to slide sideways. We used these pulls to estimate
+      axle resistance and wheel--floor friction, respectively.
+  \end{enumerate}
+\end{frame}
+
+\begin{frame}{Real2Sim: System Identification (SysID)}
+  \begin{columns}[onlytextwidth]
+    \begin{column}{.56\textwidth}
+      \begin{enumerate}
+        \setcounter{enumi}{2}
+        \item \textbf{Joint motion and steering.} We used video of straight runs
+          and turns to calibrate joint swing and steering response in MuJoCo.
+        \bigskip
+        \item \textbf{Camera delay.} We flashed an LED and timed its detection
+          to set the simulated observation delay (0.10--0.70\,s).
+      \end{enumerate}
+    \end{column}
+    \begin{column}{.41\textwidth}
+      \centering
+      \IfFileExists{images/led-latency.jpg}{%
+        \includegraphics[width=\linewidth,height=4.6cm,keepaspectratio]{images/led-latency.jpg}%
+      }{%
+        \begin{tikzpicture}
+          \node[draw=rulegray,dashed,text=slate,align=center,
+            minimum width=.95\linewidth,minimum height=4cm] {LED latency test photo};
+        \end{tikzpicture}%
+      }
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\motionworkflow{2}
+\motionworkflow{3}
+\motionworkflow{4}
+
 \begin{frame}{Why DWC?}
 \centering
 \resizebox{\linewidth}{!}{%
