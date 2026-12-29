@@ -27,6 +27,7 @@ until go and must lie on it.
 The wave fades out within a second after stopping, and also when the computer or
 the cable fails. Every run is kept in runs_real/<time>/:
     decisions.csv  what the policy saw and chose, every second
+    pictures.csv   every picture while walking: the joints, the board's gait, the heading
     arena.mp4      the window
     log.txt        go, stop and why
 """
@@ -179,7 +180,8 @@ def main(camera, policy, board, title):
     """board: a Board or the same methods for another one, or None to only watch."""
     folder = HERE / 'runs_real' / time.strftime('%Y%m%d_%H%M%S')
     folder.mkdir(parents=True)
-    log, decisions = (open(folder / name, 'w', newline='', buffering=1) for name in ('log.txt', 'decisions.csv'))
+    log, decisions, pictures = (open(folder / name, 'w', newline='', buffering=1)
+                                for name in ('log.txt', 'decisions.csv', 'pictures.csv'))
 
     def say(text):
         print(text)
@@ -187,6 +189,8 @@ def main(camera, policy, board, title):
 
     csv.writer(decisions).writerow(['time', 'snake_age', 'late', 'waypoints_left', 'freq', 'amp', 'phase', 'bias']
                                    + [f'obs{i}' for i in range(policy.model.obs_dim)])
+    csv.writer(pictures).writerow(['taken', 'recognized'] + [f'{axis}{i}' for i in range(1, 9) for axis in 'xy']
+                                  + [f'phase{i}' for i in range(1, 9)] + ['amplitude', 'offset', 'heading'])
     capture, name = open_camera(camera)
     vision = Vision(name)
     if board:
@@ -236,6 +240,9 @@ def main(camera, policy, board, title):
                 else:
                     route = None
             ahead = policy.see(snake.points, state, taken, now) if snake else None
+            if run and snake:
+                csv.writer(pictures).writerow(np.round([taken, now, *snake.points.ravel(), *state.phi, state.r,
+                                                        state.offset, ahead], 4))
             if run:
                 why, decision = run.update(snake, now)
                 if decision:
