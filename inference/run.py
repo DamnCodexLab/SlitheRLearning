@@ -12,13 +12,14 @@ To see what the policy would do without moving, switch the servo supply off and
 leave the board connected.
 
 Keys in the window:
-    g      go / stop. Nothing stops the snake at the tape or the border: watch it
+    g      go / stop. The centre leaving the arena stops a run. Interior tape does not.
     click  while stopped: go to that point only, as on the open floor of training
     r      while stopped: forget the click and go to the disc again
     h      while stopped: swap head and tail, if the tracker has them the wrong way round
-The goal is the disc cut from an envelope, wherever it lies. The green circles are the
-waypoints from the snake to it, found anew with every picture until go; without circles the
-disc or a way to it was not found. The arrow is the heading the policy is told. Check both
+    p      on Mac, show or hide the placement guide while stopped
+    d      while stopped: toggle 30 cm subgoals and the original route
+The goal is the disc cut from an envelope, wherever it lies. The diamonds mark the
+waypoints, found anew with every picture until go. The arrow is the heading the policy is told. Check both
 by eye before going: after that, head and tail stay the way they were and the goal stays
 where it was. The thin green frame is where the border is taken to be; it follows the tape
 until go and must lie on it.
@@ -33,15 +34,20 @@ the cable fails. Every run is kept in runs_real/<time>/:
 """
 import argparse
 import csv
+import hashlib
 import struct
+import sys
 import threading
 import time
+from functools import lru_cache
 from pathlib import Path
 
 import cv2
 import numpy as np
 
-from .policy import ACTION_SECONDS, GOAL_RADIUS, WAYPOINT_RADIUS, CPGState, Policy, route_from
+from .policy import (ACTION_SECONDS, ARENA_SIZE, GOAL_RADIUS, NODES, SAMPLE_SECONDS, WAYPOINT_RADIUS,
+                     CPGState, Policy, route_from)
+from .tracker import RIB_MIDDLE
 from .vision import Snake, Vision, open_camera
 
 # Stop when the snake is hidden this long. The policy is told how old each picture is, as a
@@ -53,6 +59,60 @@ LOST_SECONDS = 3.
 JUMP, SPEED = 0.17, 0.2
 STILL = CPGState(np.zeros(8), 0., 0.)  # the gait when no board is connected: straight
 HERE = Path(__file__).parent
+SUBGOAL_SPACING = 0.30  # m, an experimental target spacing on long straight legs
+
+
+def spaced_route(head, route):
+    """Subdivide each straight leg evenly, preserving every original turn and the exact goal."""
+    points = []
+    for end in route:
+        count = max(1, int(np.linalg.norm(end - head) / SUBGOAL_SPACING + 0.5))
+        points.extend(head + (end - head) * i / count for i in range(1, count))
+        points.append(end)
+        head = end
+    return np.asarray(points)
+
+
+@lru_cache(maxsize=16)
+def label(text, colour):
+    """Render the Mac guide once per label, in OpenCV channel order."""
+    from PIL import Image, ImageDraw, ImageFont
+    font = ImageFont.truetype('/System/Library/Fonts/STHeiti Medium.ttc', 19)
+    box = Image.new('RGB', (int(font.getlength(text)) + 20, 32), colour)
+    ImageDraw.Draw(box).text((10, 4), text, font=font, fill='white')
+    return np.asarray(box)
+
+
+def placement(view, vision, snake, goal):
+    """Show the straight start on the top corridor. Only draw on the display copy."""
+    tracker = vision.tracker
+    tail = NODES['TL'] * 100
+    head = tail + [(tracker.n_joints - 1) * tracker.joint_pitch, 0.]
+    targets = np.array([tail, head, NODES['TR'] * 100])
+    pixels = vision.to_cm.to_px(targets)
+    if tracker.camera:
+        foot = np.array(tracker.camera[:2])
+        pixels[:2] = foot + (pixels[:2] - foot) * tracker.raised(RIB_MIDDLE)
+    positions = [None, None, goal] if snake is None else [snake.points[-1], snake.points[0], goal]
+    tail_px, head_px, disc_px = np.rint(pixels).astype(int)
+    for x in range(tail_px[0], head_px[0], 14):
+        cv2.line(view, (x, tail_px[1]), (x + 7, tail_px[1]), (255, 220, 80), 4)
+    cv2.arrowedLine(view, head_px + [16, 0], head_px + [80, 0], (190, 0, 160), 4, tipLength=.3)
+    cv2.rectangle(view, disc_px - 20, disc_px + 20, (0, 200, 255), 3)
+    for i, (name, point, target, px) in enumerate(zip(('尾巴放這裡', '蛇頭朝右', '黃片放這裡'),
+                                                   positions, targets, np.rint(pixels).astype(int))):
+        # 4 cm is a visual placement tolerance only. It never changes the route or the controls.
+        aligned = point is not None and np.linalg.norm(point * 100 - target) < 4.
+        colour = (58, 124, 0) if aligned else ((0, 94, 168) if i == 2 else (164, 71, 12))
+        tag = label(name, colour)
+        x, y = px
+        left = x - tag.shape[1] // 2
+        view[34:66, left:left + tag.shape[1]] = tag
+        cv2.arrowedLine(view, (x, 66), (x, y - 22), colour, 3, tipLength=.25)
+        if i != 2:
+            cv2.drawMarker(view, (x, y), colour, cv2.MARKER_CROSS, 24, 3)
+    hint = label('放好後標籤會變綠    g 開跑    h 對調頭尾    p 隱藏提示', (55, 41, 27))
+    view[-38:-6, 10:10 + hint.shape[1]] = hint
 
 
 class Camera:
@@ -131,6 +191,13 @@ class Run:
         policy.reset()  # as an episode of training starts: the policy knows nothing from before
         self.next = self.seen = time.perf_counter()
         self.snake = None
+        self.sent = self.recorded = 0
+        self.gap = False
+
+    def usable(self, reason=None):
+        # The last action needs a next decision or a terminal state, as in training/real.py.
+        terminal = not self.gap and reason in ('out_of_bounds', 'GOAL REACHED')
+        return self.recorded if terminal else max(0, self.recorded - 1)
 
     def steady(self, snake, now):
         """This picture's snake with head and tail as in the last picture used; None if it jumped.
@@ -153,12 +220,21 @@ class Run:
 
         Returns why the run ended, or None, and the decision made now, if any."""
         if snake:
+            if self.snake is not None and now - self.seen > SAMPLE_SECONDS:
+                self.gap = True
+            if not self.gap:
+                self.recorded = self.sent
             self.snake, self.seen = snake, now
         if now - self.seen > LOST_SECONDS:
             return 'the snake is hidden', None
         if self.snake is None:
             return None, None
         points = self.snake.points
+        # As in SnakeEnv, the centre is the mean of all eight servo axes.
+        # Check every recognized picture, before awarding a goal or sending a gait.
+        centre = points.mean(axis=0)
+        if np.any(centre < 0.) or np.any(centre > ARENA_SIZE):
+            return 'out_of_bounds', None
         if len(self.route) > 1 and np.linalg.norm(points[0] - self.route[0]) <= WAYPOINT_RADIUS:
             self.route.pop(0)  # reached: the next waypoint is the goal now
         if len(self.route) == 1 and np.linalg.norm(points[0] - self.route[0]) <= GOAL_RADIUS:
@@ -173,10 +249,13 @@ class Run:
             self.board.walk(**params)
         except OSError as error:
             return str(error), None
+        self.sent += 1
+        if snake and not self.gap:
+            self.recorded = self.sent
         return None, [now, now - self.seen, late, len(self.route), *params.values(), *observation]
 
 
-def main(camera, policy, board, title):
+def main(camera, policy, board, title, dense=True):
     """board: a Board or the same methods for another one, or None to only watch."""
     folder = HERE / 'runs_real' / time.strftime('%Y%m%d_%H%M%S')
     folder.mkdir(parents=True)
@@ -185,7 +264,7 @@ def main(camera, policy, board, title):
 
     def say(text):
         print(text)
-        log.write(f'{time.perf_counter():.3f} {text}\n')
+        log.write(f'{time.perf_counter():.6f} {text}\n')
 
     csv.writer(decisions).writerow(['time', 'snake_age', 'late', 'waypoints_left', 'freq', 'amp', 'phase', 'bias']
                                    + [f'obs{i}' for i in range(policy.model.obs_dim)])
@@ -198,21 +277,28 @@ def main(camera, policy, board, title):
     say(f'{title}, camera {name}')
 
     route, clicked, run, video = None, False, None, None  # route: None until snake and disc are found
+    guide = sys.platform == 'darwin'
+    goal = None
 
     def on_mouse(event, x, y, *_):
         nonlocal route, clicked
-        if event == cv2.EVENT_LBUTTONDOWN and run is None:
+        if event == cv2.EVENT_LBUTTONDOWN and run is None and not guide:
             route, clicked = vision.to_cm([x, y])[None] / 100, True
             say(f'Goal {route[0].round(2)}')
 
     def to_px(point):
         return vision.to_cm.to_px(np.asarray(point) * 100).astype(int).tolist()
 
+    walks = samples = 0
+
     def stop(why):
-        nonlocal run
+        nonlocal run, walks, samples
         board.stop()
+        walks += int(run.sent > 0)
+        samples += run.usable(why)
         run, vision.hold = None, False
         say(f'STOP: {why}')
+        print(f'{walks} walks, {samples} usable actions')
 
     cv2.namedWindow('snake')
     cv2.setMouseCallback('snake', on_mouse)
@@ -237,12 +323,14 @@ def main(camera, policy, board, title):
                 if snake and goal is not None:
                     tail_to_head = snake.points[0] - snake.points[-1]
                     route = route_from(snake.points[0], tail_to_head / np.linalg.norm(tail_to_head), goal)
+                    if dense and route is not None:
+                        route = spaced_route(snake.points[0], route)
                 else:
                     route = None
             ahead = policy.see(snake.points, state, taken, now) if snake else None
             if run and snake:
-                csv.writer(pictures).writerow(np.round([taken, now, *snake.points.ravel(), *state.phi, state.r,
-                                                        state.offset, ahead], 4))
+                csv.writer(pictures).writerow([taken, now, *snake.points.ravel(), *state.phi, state.r,
+                                               state.offset, ahead])
             if run:
                 why, decision = run.update(snake, now)
                 if decision:
@@ -251,15 +339,34 @@ def main(camera, policy, board, title):
                     stop(why)
 
             view = vision.picture()
+            guiding = guide and run is None and not clicked
             left = run.route if run else [] if route is None else route
-            for i, point in enumerate(left):
-                radius = GOAL_RADIUS if i == len(left) - 1 else WAYPOINT_RADIUS
-                cv2.circle(view, to_px(point), round(radius * 100 / vision.to_cm.scale), (0, 200, 0), 2, cv2.LINE_AA)
-            if ahead is not None:
+            for i, point in enumerate(left[:-1]):
+                x, y = to_px(point)
+                colour = (40, 170, 0) if i else (225, 85, 0)
+                cv2.drawMarker(view, (x, y), colour, cv2.MARKER_DIAMOND, 18, 3)
+                cv2.putText(view, str(i + 1), (x - 7, y + 33), cv2.FONT_HERSHEY_SIMPLEX, .65, colour, 2)
+            if len(left) and not guiding:
+                cv2.drawMarker(view, to_px(left[-1]), (0, 190, 255), cv2.MARKER_SQUARE, 30, 3)
+            mode = 'Direct goal' if clicked else '30 cm subgoals' if dense else 'Original route'
+            banner = f'{policy.model.obs_dim} inputs | {mode} | ' + (f'{len(left)-1} subgoals + goal' if len(left) else 'No route')
+            if not run:
+                banner += ' | d = change route spacing'
+            cv2.rectangle(view, (0, 0), (view.shape[1], 30), (55, 41, 27), -1)
+            cv2.putText(view, banner, (10, 22), cv2.FONT_HERSHEY_SIMPLEX, .65, (255, 255, 255), 2, cv2.LINE_AA)
+            if ahead is not None and not guiding:
                 tip = policy.centre + 0.2 * np.array([np.cos(ahead), np.sin(ahead)])
                 cv2.arrowedLine(view, to_px(policy.centre), to_px(tip), (255, 0, 255), 2, cv2.LINE_AA, tipLength=0.3)
-            cv2.putText(view, 'WALKING (g = stop)' if run else 'g = go, click = goal, r = course, h = swap head, q = quit',
-                        (10, view.shape[0] - 12), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 255) if run else (0, 120, 0), 2)
+            if guiding:
+                placement(view, vision, snake, goal)
+            else:
+                cv2.putText(view, 'WALKING (g = stop)' if run else 'g = go, click = goal, r = course, h = swap head, q = quit',
+                            (10, view.shape[0] - 12), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 255) if run else (0, 120, 0), 2)
+            count = samples + (run.usable() if run else 0)
+            status = f'{walks} walks complete | {count} usable actions'
+            if run and run.gap:
+                status += ' | tracking gap: stop and reset'
+            cv2.putText(view, status, (10, view.shape[0] - 40), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (150, 0, 0), 2)
             cv2.imshow('snake', view)
             if video is None:
                 video = cv2.VideoWriter(str(folder / 'arena.mp4'), cv2.VideoWriter_fourcc(*'mp4v'), 15, vision.size)
@@ -268,19 +375,26 @@ def main(camera, policy, board, title):
 
             key = cv2.waitKey(1) & 0xFF
             if key == ord('q'):
+                if run:
+                    stop('key')
                 break
             if key == ord('h') and run is None:
                 vision.tracker.flip_head()
+            if key == ord('p') and run is None and sys.platform == 'darwin':
+                guide = not guide
             if key == ord('r') and run is None:
                 clicked = False
+            if key == ord('d') and run is None and not clicked:
+                dense = not dense
             if key == ord('g') and board:
                 if run:
                     stop('key')
                 elif route is None:
                     say('No way to go: the snake, the disc or a way between them was not found')
                 else:
+                    say(f'{policy.model.obs_dim} inputs, {mode}')
                     run, vision.hold = Run(policy, board, route), True
-                    say(f'GO to {np.round(route, 2).tolist()}')
+                    say(f'GO to {np.asarray(route).tolist()}')
     finally:
         camera.close()
         cv2.destroyAllWindows()
@@ -289,6 +403,10 @@ def main(camera, policy, board, title):
         if board:
             board.stop()
             board.close()
+        say('CLOSED')
+        log.close()
+        decisions.close()
+        pictures.close()
         print(f'Saved in {folder}')
 
 
@@ -297,6 +415,9 @@ if __name__ == '__main__':
     parser.add_argument('--camera', default='0', help='index or part of the name')
     parser.add_argument('--port', help='for example COM3; without it only the camera runs')
     parser.add_argument('--model', type=Path, default=HERE / 'best_model.zip', help='.zip from training/models/')
+    parser.add_argument('--original-route', action='store_true', help='Start with the original waypoints, as with d')
     args = parser.parse_args()
+    digest = hashlib.sha256(args.model.read_bytes()).hexdigest()
     main(args.camera, Policy(args.model), Board(args.port) if args.port else None,
-         f'Model {args.model}, {"board " + args.port if args.port else "no board"}')
+         f'Model {args.model}, sha256={digest}, {"board " + args.port if args.port else "no board"}',
+         dense=not args.original_route)

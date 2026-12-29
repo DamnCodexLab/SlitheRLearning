@@ -157,8 +157,8 @@ def compile_firmware(out):
 def export(model, out, calibration=CALIBRATION):
     """model: a DiscreteController of fpga/dwc, whose circuit is put next to this one."""
     from fpga.dwc.usb_board import write_circuit
-    if model.obs_dim != 76:
-        raise SystemExit(f'This model takes {model.obs_dim} values; the observation has 76')
+    if model.obs_dim not in (76, 83):
+        raise SystemExit(f'This model takes {model.obs_dim} values; expected 76 or 83')
     camera = Camera(calibration)
     out.mkdir(parents=True)
     write_circuit(model, out, 100_000_000)      # dwc_usb.sv, gait.sv and their memory

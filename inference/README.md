@@ -30,11 +30,63 @@ The same without an Arduino, on an FPGA: [fpga/dwc](../fpga/dwc/README.md#drive-
 4. `python -m inference.run --camera Innomaker --port COM3`
 5. Lay the disc anywhere and the snake in a corridor, facing along it. The arrow must point
    the way it would crawl; if it points backward, press `h`. The thin green frame must lie on
-   the border's tape; it follows the tape until you go. The green circles are the waypoints
-   it will take to the disc, the last one on the disc; without circles the disc was not
-   found. On an open floor click a point instead. Then press `g`.
+   the border's tape. It follows the tape until you go. The numbered diamonds mark
+   the waypoints. Check the banner for a valid route before pressing `g`.
 
 Without `--port` it only shows what the camera finds.
+
+### Mac floor sessions (76 or 83 inputs)
+
+From the worktree root in the `slitherbot-sw` Conda environment, use the connected
+Mega's port. The example is the port seen on this Mac on 2026-12-29.
+
+```sh
+env -u DYLD_LIBRARY_PATH python -m inference.run --camera Innomaker --port /dev/cu.usbmodem1201
+```
+
+1. Match the camera border to the tape. The blue crosses mark the tail and head
+   of a straight start across the top corridor. Put the disc in the yellow box.
+   Labels turn green within 4 cm. These are placement hints only. Check the head
+   and the real disc before starting. Use `h` for reversed ends and `p` to toggle
+   the guide. With the guide hidden, clicking sets a single goal and `r` restores
+   the disc and route. The banner shows the model input count and route mode.
+   The default divides long legs into roughly 30 cm intervals, keeping all
+   original turns and the disc. Use `--original-route` to start with the original
+   waypoints, or toggle with `d` while stopped. Each walk logs its mode and exact points.
+2. Press `g` to start or stop a walk. Wait for motion to stop before resetting.
+   The loop sends stop if the mean of the eight axes leaves the arena, the head
+   reaches the disc's original position, or tracking is lost for 3 s. Camera
+   delay and the board's fade mean the robot can keep moving after detection.
+3. Count several walks in one window. Roughly 10 walks or 200 usable actions is
+   a starting target. Press `q` to close the session. No training runs here.
+4. To train once, replace SESSION with the folder name printed on exit. Several
+   names from the same policy can be passed together. The Mac training process
+   uses the Conda OpenMP library, separate from the camera process.
+
+```sh
+DYLD_LIBRARY_PATH="$CONDA_PREFIX/lib" python training/real.py SESSION
+```
+
+The first batch uses `training/models/real76/original.zip`, a copy of the
+original `inference/best_model.zip`. An update creates a separate candidate in
+`training/models/real76/` or `training/models/real83/`. Select it explicitly using `--model PATH` on both
+commands for the next batch. Keep earlier recordings for replay and pass only
+new session names. Leave out any session you want to reserve for evaluation.
+
+Use `--rays` on the training command to expand a 76-input model. The original
+inputs stay in place. Seven distances span right to left at 30° intervals,
+scaled to 0–1 and capped at 60 cm. They use the tracked centre and heading,
+the fixed tape map and the arena border. Tape moved on the floor requires an
+updated map. Old sessions use the picture known at each decision. The new
+input weights start at zero in the actor, critics and target critics. When
+continuing an 83-input model, the trainer and inference infer the size from
+the checkpoint. The Arduino still receives the same four gait parameters.
+
+The trainer uses the recorded actions and observations, route progress, elapsed
+time and steering change. Leaving the arena ends a walk with the usual penalty.
+Centre contact with interior tape costs 5 once per affected action and the
+walk continues. A manual stop drops the unfinished action. A tracking gap
+over 0.3 s cuts replay at the last complete action before the gap.
 
 ## When training changes
 
@@ -50,11 +102,10 @@ python -m unittest inference.test_policy    # in the training environment
 
 ## Where it stands
 
-2026-12-28. `policy.py`, `run.py` and `arduino/cpg` follow the
-[76 values](../training/README.md#change-the-task) training uses since 2026-12-27. A model
-with another observation is refused at the start. **Not yet run with the camera or the robot:** the loop was
-tried with a made-up snake and a made-up board only. `fpga/dwc` still builds the old
-observation and does not run with this folder at present.
+The Mac used the [76 values](../training/README.md#change-the-task) on the
+floor with the Arduino on 2026-12-29. The 83-input variant adds distances at
+the latest pose. Inference accepts only these two sizes. The FPGA build needs
+its own matching model and hardware validation.
 
 How the loop differs from training:
 
@@ -69,8 +120,7 @@ How the loop differs from training:
 
 Open:
 
-- **Nothing stops the snake at the tape or the border.** A person watches and presses `g`.
-  The run still ends by itself at the goal and when the snake is hidden for 3 s.
+- **Interior tape does not stop a walk.** Watch the robot and use `g` to stop it manually.
 - **The delay of this loop is not measured.** `scripts/sysid/latency.py` measured the old
   loop, which read every picture in turn.
 

@@ -89,6 +89,25 @@ CAMERA_TWEAKS = {
 
 def open_camera(camera):
     """Open a camera by index or part of its name. Returns it and its full name."""
+    if sys.platform == 'darwin':
+        # Keep the AVFoundation index paired with the name used for lens calibration.
+        for device in cv2.videoio_registry.enumerateDevices(cv2.CAP_AVFOUNDATION):
+            match = int(camera) == device.cam_idx if camera.isdigit() else camera.lower() in device.cam_name.lower()
+            if not match:
+                continue
+            cap = cv2.VideoCapture(device.cam_idx, cv2.CAP_AVFOUNDATION)
+            if not cap.isOpened():
+                raise SystemExit(f'Cannot open camera {device.cam_name}')
+            lens = find_lens(device.cam_name)
+            if lens:
+                width, height = lens.data['size']
+                cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
+                cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
+                if (cap.get(cv2.CAP_PROP_FRAME_WIDTH), cap.get(cv2.CAP_PROP_FRAME_HEIGHT)) != (width, height):
+                    cap.release()
+                    raise SystemExit(f'Cannot open the calibrated {width} x {height} camera mode')
+            return cap, device.cam_name
+        raise SystemExit(f'Camera not found: {camera}')
     names = list_cameras()
     if camera.isdigit():
         index = int(camera)

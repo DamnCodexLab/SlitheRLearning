@@ -80,6 +80,38 @@ The unit test can also run Warp on CPU, which does not exercise CUDA graphs.
 
 ### Checkpoints
 
+#### Continue stage 6 with seven obstacle distances
+
+From `training/`, use a trusted 76-input checkpoint and a fresh output folder.
+The task keeps the original waypoints and four gait actions. Seven extra
+distances span right to left in 30° increments, clipped at 60 cm. Each is
+computed from the latest tracked centre and heading on the current map.
+
+```sh
+python train.py --rays-from models/real76/original.zip --n-envs 16 --steps 100000
+```
+
+On Slurm, the existing job runs CPU MuJoCo workers and CUDA SAC.
+
+```sh
+sbatch --cpus-per-task=16 job/train.sh --rays-from models/real76/original.zip --steps 100000
+```
+
+`--rays-from` keeps the saved stage, step and update counts, actor, both critics,
+target critics and entropy coefficient. New input weights start at zero.
+The optimizer and replay buffer start fresh. For the first 10,000 additional
+steps, the inherited actor collects replay before gradients resume. The
+100,000 steps above are an example budget including that warm-up.
+An 83-input real checkpoint can also seed this mode without expanding it again.
+
+To continue a simulation run with its new replay, use `--resume` on its
+`latest.zip` or `final.zip` with the same worker count. The model determines
+the input size for training, evaluation and videos. For example, run
+`python train.py --resume models/<run>/latest.zip --n-envs 16 --steps 100000`.
+The optional Warp environment does not implement this observation.
+
+#### Start the curriculum again
+
 Use `--fine-tune models/<run>/best_model_stage_6.zip` to start a new run at
 stage 1 with a compatible model's actor, critics, target critics and entropy
 coefficient. The optimizers, replay buffer and curriculum start fresh.

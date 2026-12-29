@@ -5,7 +5,6 @@ resting body before and after each run to separate net turning from head swing.
 Each trial leaves a timestamped video index, joint positions and a result in data/.
 """
 import argparse
-import sys
 import threading
 import time
 from pathlib import Path
@@ -39,24 +38,6 @@ def previous_layout(bias):
         if result.exists() and load_table(result)['complete']:
             print(f'Cable reference: {photo.parent.name}', flush=True)
             return cv2.imread(str(photo))
-
-
-def camera_for_test(name):
-    if sys.platform != 'darwin':
-        return open_camera(name)
-    # FFmpeg and OpenCV can number the same macOS cameras in opposite orders.
-    if not hasattr(cv2.videoio_registry, 'enumerateDevices'):
-        raise SystemExit('On macOS use OpenCV with videoio_registry.enumerateDevices.')
-    for device in cv2.videoio_registry.enumerateDevices(cv2.CAP_AVFOUNDATION):
-        if name.lower() in device.cam_name.lower():
-            cap = cv2.VideoCapture(device.cam_idx, cv2.CAP_AVFOUNDATION)
-            cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1920)
-            cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 1080)
-            if (cap.get(cv2.CAP_PROP_FRAME_WIDTH), cap.get(cv2.CAP_PROP_FRAME_HEIGHT)) != (1920, 1080):
-                cap.release()
-                raise SystemExit('Cannot open the calibrated 1080p camera mode')
-            return cap, device.cam_name
-    raise SystemExit(f'Camera not found: {name}')
 
 
 def trajectory(points):
@@ -259,7 +240,7 @@ if __name__ == '__main__':
     if args.compare:
         compare(args.compare)
     else:
-        capture, name = camera_for_test(args.camera)
+        capture, name = open_camera(args.camera)
         camera = Camera(capture)
         board = None
         try:

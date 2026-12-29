@@ -45,6 +45,10 @@ WINDOW = 2.0
 SMOOTH = 0.5
 GAIN = 0.625       # the middle of motor_gain in training/sim/config.py
 LINE_SCALE = 0.3
+# Assumed for the 83-input policy. Seven rays in the forward half-plane,
+# capped at two corridor widths, from the latest tracked centre and heading.
+RAY_ANGLES = np.deg2rad(np.arange(-90, 91, 30))
+RAY_RANGE = 0.60  # m
 JOINT_LIMIT = 55.  # deg, where the model and the board clip a command
 
 
@@ -159,15 +163,52 @@ def nearest(point):
     return best, towards
 
 
+def ray_distances(centre, heading, lines):
+    """Right to left, distance to the border or a rounded tape edge, scaled to [0, 1]."""
+    angles = heading + RAY_ANGLES
+    direction = np.column_stack((np.cos(angles), np.sin(angles)))
+    if np.any(centre <= 0.) or np.any(centre >= ARENA_SIZE):
+        return np.zeros(len(angles))
+    wall = np.where(direction > 0., ARENA_SIZE - centre, -centre)
+    with np.errstate(divide='ignore'):
+        distance = np.where(direction != 0., wall / direction, np.inf).min(axis=1)
+
+    # The long sides of each tape in its local frame. A ray can enter a
+    # rounded end even if it misses both sides, so check both end discs too.
+    radius = LINE_WIDTH / 2
+    segment = lines[:, 1] - lines[:, 0]
+    lengths = np.linalg.norm(segment, axis=1)
+    along = segment / lengths[:, None]
+    normal = np.column_stack((-along[:, 1], along[:, 0]))
+    offset = centre - lines[:, 0]
+    x = (offset * along).sum(axis=1)
+    y = (offset * normal).sum(axis=1)
+    if np.any((x - x.clip(0., lengths)) ** 2 + y ** 2 <= radius ** 2):
+        return np.zeros(len(angles))
+    dy = direction @ normal.T
+    with np.errstate(divide='ignore', invalid='ignore'):
+        t = (np.copysign(radius, y) - y) / dy
+        at = x + t * (direction @ along.T)
+    enters = (np.abs(y) > radius) & (t >= 0.) & (at >= 0.) & (at <= lengths)
+    distance = np.minimum(distance, np.where(enters, t, np.inf).min(axis=1, initial=RAY_RANGE))
+
+    ends = lines.reshape(-1, 2) - centre
+    forward = direction @ ends.T
+    side = direction[:, 0, None] * ends[:, 1] - direction[:, 1, None] * ends[:, 0]
+    chord = radius ** 2 - side ** 2
+    entry = forward - np.sqrt(np.maximum(chord, 0.))
+    caps = np.where((chord >= 0.) & (entry >= 0.), entry, np.inf)
+    return np.minimum(distance, caps.min(axis=1, initial=RAY_RANGE)) / RAY_RANGE
+
+
 class Policy:
     """A trained model with the memory it needs. Call reset before every run."""
 
     def __init__(self, path):
         self.model = SacActor(path)
         size = SAMPLES * 6 + ACTIONS * len(ACTION_RANGES) + 4
-        if self.model.obs_dim != size:
-            raise SystemExit(f'This model takes {self.model.obs_dim} values, inference/policy.py makes {size}: '
-                             'it was trained with another observation')
+        if self.model.obs_dim not in (size, size + len(RAY_ANGLES)):
+            raise SystemExit(f'This model takes {self.model.obs_dim} inputs, expected {size} or {size + len(RAY_ANGLES)}')
         self.reset()
 
     def reset(self):
@@ -211,6 +252,8 @@ class Policy:
             self.actions,
             turned(np.array([route[0], route[min(1, len(route) - 1)]]) - self.centre, pictures[-1, 1]),
         )
+        if self.model.obs_dim == 83:
+            parts += (ray_distances(self.centre, pictures[-1, 1], LINES),)
         return np.concatenate([np.ravel(part) for part in parts]).astype(np.float32)
 
     def decide(self, observation):

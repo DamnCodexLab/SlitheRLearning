@@ -12,7 +12,7 @@ inference/test_policy.py passes, and train a new policy.
 import numpy as np
 
 from sim.config import RANDOMIZATION
-from .config import ACTION_RANGES
+from .config import ACTION_RANGES, ARENA_SIZE, LINE_WIDTH
 
 # The camera's pictures come unevenly, 5 to 30 a second, so the policy does not get them one
 # by one. It gets SAMPLES looks back, SAMPLE_SECONDS apart, each the newest picture that was
@@ -34,6 +34,10 @@ SMOOTH = 0.5
 # Share of a commanded angle that a joint reaches: the middle of what the model draws from.
 GAIN = float(np.mean(RANDOMIZATION['motor_gain']))
 LINE_SCALE = 0.3      # m, about the width of a corridor on the real course
+# Assumed for the 83-input policy. Seven rays in the forward half-plane,
+# capped at two corridor widths, from the latest tracked centre and heading.
+RAY_ANGLES = np.deg2rad(np.arange(-90, 91, 30))
+RAY_RANGE = 0.60  # m
 
 
 def action_to_params(action):
@@ -82,7 +86,45 @@ def turned(vector, angle):
     return np.asarray(vector) @ np.array([[c, -s], [s, c]])
 
 
-def observation_parts(pictures, now, actions, centre, waypoints):
+def ray_distances(centre, heading, lines):
+    """Right to left, distance to the border or a rounded tape edge, scaled to [0, 1]."""
+    angles = heading + RAY_ANGLES
+    direction = np.column_stack((np.cos(angles), np.sin(angles)))
+    if np.any(centre <= 0.) or np.any(centre >= ARENA_SIZE):
+        return np.zeros(len(angles))
+    wall = np.where(direction > 0., ARENA_SIZE - centre, -centre)
+    with np.errstate(divide='ignore'):
+        distance = np.where(direction != 0., wall / direction, np.inf).min(axis=1)
+
+    # The long sides of each tape in its local frame. A ray can enter a
+    # rounded end even if it misses both sides, so check both end discs too.
+    radius = LINE_WIDTH / 2
+    segment = lines[:, 1] - lines[:, 0]
+    lengths = np.linalg.norm(segment, axis=1)
+    along = segment / lengths[:, None]
+    normal = np.column_stack((-along[:, 1], along[:, 0]))
+    offset = centre - lines[:, 0]
+    x = (offset * along).sum(axis=1)
+    y = (offset * normal).sum(axis=1)
+    if np.any((x - x.clip(0., lengths)) ** 2 + y ** 2 <= radius ** 2):
+        return np.zeros(len(angles))
+    dy = direction @ normal.T
+    with np.errstate(divide='ignore', invalid='ignore'):
+        t = (np.copysign(radius, y) - y) / dy
+        at = x + t * (direction @ along.T)
+    enters = (np.abs(y) > radius) & (t >= 0.) & (at >= 0.) & (at <= lengths)
+    distance = np.minimum(distance, np.where(enters, t, np.inf).min(axis=1, initial=RAY_RANGE))
+
+    ends = lines.reshape(-1, 2) - centre
+    forward = direction @ ends.T
+    side = direction[:, 0, None] * ends[:, 1] - direction[:, 1, None] * ends[:, 0]
+    chord = radius ** 2 - side ** 2
+    entry = forward - np.sqrt(np.maximum(chord, 0.))
+    caps = np.where((chord >= 0.) & (entry >= 0.), entry, np.inf)
+    return np.minimum(distance, caps.min(axis=1, initial=RAY_RANGE)) / RAY_RANGE
+
+
+def observation_parts(pictures, now, actions, centre, waypoints, lines=None):
     """Everything the policy sees, in order, about [-1, 1] except distances in metres.
 
     Use only what the real robot also knows: these arguments, never the simulation.
@@ -93,18 +135,22 @@ def observation_parts(pictures, now, actions, centre, waypoints):
     actions: the last ACTIONS actions, oldest first
     centre: mean of the recognized servo axes in the newest picture, in arena metres
     waypoints: the one ahead and the one after it, in arena metres; twice the goal at the end
+    lines: tape segments for the seven extra distances, or None for the original 76 inputs
     """
     pictures = np.asarray(pictures)
     # Newest look first. While no picture is as old as a look back asks for, it gets the oldest.
     at = np.searchsorted(pictures[:, 0], now - SAMPLE_SECONDS * np.arange(SAMPLES) + 1e-9) - 1
     time, ahead, metres, *towards = pictures[np.maximum(at, 0)].T
     back = ahead - pictures[-1, 1]
-    return dict(
+    parts = dict(
         samples=np.column_stack((np.cos(back), np.sin(back), metres / LINE_SCALE, *towards,
                                  (now - time) / (SAMPLES * SAMPLE_SECONDS))),
         actions=actions,
         waypoints=turned(np.asarray(waypoints) - centre, pictures[-1, 1]),
     )
+    if lines is not None:
+        parts['rays'] = ray_distances(centre, pictures[-1, 1], lines)
+    return parts
 
 
 def get_observation(*args):

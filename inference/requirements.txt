@@ -1,4 +1,5 @@
 numpy
 opencv-python
 pyserial
+pillow; sys_platform == "darwin"    # placement labels
 pygrabber; sys_platform == "win32"   # camera names

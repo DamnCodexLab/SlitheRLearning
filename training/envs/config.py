@@ -199,3 +199,6 @@ TIME_COST = 0.50
 # Assumed cost per squared change in normalized bias. A full reversal costs 4 cm of progress.
 STEERING_CHANGE_COST = 0.10
 END_REWARD = dict(success=100., collision=-50., out_of_bounds=-50.)  # a timeout adds nothing
+# Real runs continue on interior tape. Assumed cost once per affected decision,
+# independent of camera frame rate, equivalent to half a metre of progress.
+REAL_TAPE_COST = 5.

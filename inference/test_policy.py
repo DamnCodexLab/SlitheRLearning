@@ -52,9 +52,9 @@ class BoardCPG:
         return robot.CPGState(out[:8], out[8], out[9]), np.clip(out[10:], -55, 55)
 
 
-def full_course():
+def full_course(rays=False):
     """An environment that keeps going through walls, long enough for 40 actions."""
-    env = SnakeEnv(stage=len(config.STAGES))
+    env = SnakeEnv(stage=len(config.STAGES), rays=rays)
     env.arena.failure = env._arena(config.REAL_MAP).failure = lambda *_: None
     return env
 
@@ -70,7 +70,8 @@ class PolicyMatchesTraining(unittest.TestCase):
                 (robot.GOAL_RADIUS, config.GOAL_RADIUS), (robot.ACTION_SECONDS, config.ACTION_SECONDS),
                 (robot.ACTION_RANGES, config.ACTION_RANGES),
                 *((getattr(robot, name), getattr(policy_io, name))
-                  for name in ('SAMPLES', 'SAMPLE_SECONDS', 'ACTIONS', 'WINDOW', 'SMOOTH', 'GAIN', 'LINE_SCALE'))):
+                  for name in ('SAMPLES', 'SAMPLE_SECONDS', 'ACTIONS', 'WINDOW', 'SMOOTH', 'GAIN', 'LINE_SCALE',
+                               'RAY_ANGLES', 'RAY_RANGE'))):
             np.testing.assert_equal(mine, np.array(theirs) if isinstance(mine, np.ndarray) else theirs)
 
     def test_route(self):
@@ -91,12 +92,17 @@ class PolicyMatchesTraining(unittest.TestCase):
 
     def test_observation(self):
         """The same pictures and CPG states give the same observation, with uneven, late and missed pictures."""
+        for size in (76, 83):
+            with self.subTest(inputs=size):
+                self.compare_observation(size)
+
+    def compare_observation(self, size):
         rng = np.random.default_rng(0)
         with mock.patch.object(robot, 'SacActor') as actor:
-            actor.return_value.obs_dim = 76
+            actor.return_value.obs_dim = size
             policy = robot.Policy('any.zip')
         # The real course as it lies on the floor is the one map policy.py knows.
-        with full_course() as env, mock.patch.object(snake_env, 'REAL_RATE', 1.):
+        with full_course(rays=size == 83) as env, mock.patch.object(snake_env, 'REAL_RATE', 1.):
             np.testing.assert_allclose(env.sim.joint_limits, [[-robot.JOINT_LIMIT, robot.JOINT_LIMIT]] * 8, atol=1e-4)
             look = env.tracker.observe
 
@@ -108,6 +114,7 @@ class PolicyMatchesTraining(unittest.TestCase):
                 return seen
             env.tracker.observe = observe
             expected, _ = env.reset(seed=0)
+            env.limit = 40 * config.ACTION_SECONDS  # the random route may end sooner
             for step in range(40):
                 seen = policy.observe(env.sim.time, env.route)
                 np.testing.assert_allclose(seen, expected, atol=1e-5, err_msg=f'observation at step {step}')
@@ -121,6 +128,7 @@ class PolicyMatchesTraining(unittest.TestCase):
         rng = np.random.default_rng(0)
         with full_course() as env:
             env.reset(seed=0)
+            env.limit = 40 * config.ACTION_SECONDS
             board = BoardCPG()
             for step in range(40):
                 state, servos = board.read()

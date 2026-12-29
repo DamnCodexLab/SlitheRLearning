@@ -26,7 +26,7 @@ from fpga.cv_process import export, scene
 from inference import policy as robot, vision
 
 HERE = Path(__file__).parent
-SCALE = np.ones(76) / 3000
+SCALE = np.ones(83) / 3000
 
 
 def pointer(array):
@@ -219,10 +219,10 @@ class Firmware(unittest.TestCase):
         self.assertEqual((export.MARGIN, 1 / robot.LINE_SCALE), (vision.MARGIN, 1 / 0.3))
 
     def test_observation(self):
-        """The same pictures and states of the gait give the 76 values of inference/policy.py."""
+        """The same pictures and gait give the same history, waypoints and rays as inference/policy.py."""
         rng, code = np.random.default_rng(0), load(FOLDER)
         with mock.patch.object(robot, 'SacActor') as actor:
-            actor.return_value.obs_dim = 76
+            actor.return_value.obs_dim = len(SCALE)
             reference = robot.Policy('any.zip')
         code.policy_reset()
         t, phase, centre, turn = 4294.0, 0., np.array([1.0, 0.6]), 2.5     # the clock of the FPGA turns over at 4295 s
@@ -245,7 +245,7 @@ class Firmware(unittest.TestCase):
                 continue
             next_action = t + 2.
             route = [rng.uniform(0, 1.2, 2), rng.uniform(0, 1.2, 2)]
-            seen, now = np.zeros(76, np.float32), clock[1] + 5000
+            seen, now = np.zeros(len(SCALE), np.float32), clock[1] + 5000
             code.observe(ctypes.c_uint(now % 2**32), pointer(np.float32(route)), pointer(seen))
             np.testing.assert_allclose(seen, reference.observe(now / 1e6, route), atol=2e-3)
             action = rng.uniform(-1, 1, 4).astype(np.float32)

@@ -21,8 +21,9 @@ class SnakeEnv(gym.Env):
     """Training enables review of earlier stages and practice recovering from off-route starts."""
     metadata = {'render_modes': ['human'], 'render_fps': 50}
 
-    def __init__(self, stage=1, review=False, randomize=True, render_mode=None):
+    def __init__(self, stage=1, review=False, randomize=True, render_mode=None, rays=False):
         self.render_mode = render_mode
+        self.rays = rays
         self.review = review
         self.set_stage(stage)
         self.arenas = {}
@@ -251,7 +252,8 @@ class SnakeEnv(gym.Env):
 
     def _get_obs(self):
         return get_observation(self.pictures, self.sim.time, self.actions, self.centre,
-                               (self.route[0], self.route[min(1, len(self.route) - 1)]))
+                               (self.route[0], self.route[min(1, len(self.route) - 1)]),
+                               self.arena.lines if self.rays else None)
 
     def _info(self):
         return dict(distance=self.distance, route_distance=self.remaining, time=self.sim.time,

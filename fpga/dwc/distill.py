@@ -50,9 +50,9 @@ def load_teacher(path):
     return model, digest
 
 
-def environment(stage, randomize):
+def environment(stage, randomize, teacher):
     from envs import SnakeEnv
-    return SnakeEnv(stage, randomize=randomize)
+    return SnakeEnv(stage, randomize=randomize, rays=teacher.observation_space.shape == (83,))
 
 
 def check_spaces(teacher, env):
@@ -69,7 +69,7 @@ def teacher_action(teacher, obs):
 
 def collect(teacher, stage, randomize, seeds, behavior=None):
     observations, targets = [], []
-    with environment(stage, randomize) as env:
+    with environment(stage, randomize, teacher) as env:
         check_spaces(teacher, env)
         for seed in seeds:
             obs, _ = env.reset(seed=int(seed))
@@ -192,7 +192,7 @@ def compare(teacher, student, stage, randomize, seeds, out):
     teacher_episodes, student_episodes, pairs = [], [], []
     teacher_obs, teacher_actions, student_obs, student_actions, student_targets = [], [], [], [], []
     traces = {}
-    with environment(stage, randomize) as env:
+    with environment(stage, randomize, teacher) as env:
         check_spaces(teacher, env)
         for seed in seeds:
             t, to, ta, _, tp = rollout(env, lambda o: teacher_action(teacher, o), seed, teacher)
@@ -291,7 +291,7 @@ def main():
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
     teacher, digest = load_teacher(args.teacher)
-    with environment(args.stage, not args.nominal) as env:
+    with environment(args.stage, not args.nominal, teacher) as env:
         check_spaces(teacher, env)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=False)

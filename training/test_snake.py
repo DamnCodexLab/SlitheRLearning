@@ -12,7 +12,7 @@ from stable_baselines3.common.vec_env import DummyVecEnv
 
 from envs import SnakeEnv
 from envs.arena import Arena
-from envs.config import ACTION_RANGES, COURSE_SECONDS, FORWARD_GAITS, MAPS, REAL_MAP, STAGES, START_MARGIN, WALK
+from envs.config import ACTION_RANGES, ACTION_SECONDS, COURSE_SECONDS, FORWARD_GAITS, MAPS, REAL_MAP, STAGES, START_MARGIN, WALK
 from envs.policy_io import action_to_params, get_observation, observation_parts
 from envs.reward import step_reward
 from gait import CPG
@@ -205,18 +205,19 @@ class TaskTests(unittest.TestCase):
             np.testing.assert_array_equal(env.actions[-1], action)  # the newest comes last
             np.testing.assert_array_equal(env.actions[0], 0.)
             np.testing.assert_array_equal(obs, get_observation(*arguments()))
-            # Two seconds on: looks back 0.3 s apart, each the newest picture there was by then,
-            # and beyond the start of the episode the first picture.
-            late = observation_parts(*arguments())['samples'][:, 5] * 3. - 0.3 * np.arange(10)
-            self.assertTrue(np.all(late[:7] > -1e-9) and np.all(late[:7] < env.tracker.gap + 1e-9))
-            np.testing.assert_allclose(late[7:] + 0.3 * np.arange(7, 10), 2.)
+            # Each sample uses the newest available picture, padded with the first at reset.
+            lookback = 0.3 * np.arange(10)
+            age = observation_parts(*arguments())['samples'][:, 5] * 3.
+            late = age[lookback <= ACTION_SECONDS] - lookback[lookback <= ACTION_SECONDS]
+            self.assertTrue(np.all(late > -1e-9) and np.all(late < env.tracker.gap + 1e-9))
+            np.testing.assert_allclose(age[lookback > ACTION_SECONDS], ACTION_SECONDS)
 
     def test_heading(self):
         # A held gait swings the body by several degrees; the heading stays near the way it crawls.
         with SnakeEnv(randomize=False) as env:
             env.reset(seed=1)
             start = env.pictures[-1][1]
-            for _ in range(3):
+            for _ in range(round(6. / ACTION_SECONDS)):  # hold for the same six seconds at either action rate
                 env.step(np.array([0., 0., 0., 0.]))
             body = np.array([direction for _, direction, _ in env.fit]) - start
             self.assertGreater(np.ptp(body), np.deg2rad(8.))
