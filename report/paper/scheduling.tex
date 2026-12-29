@@ -1,0 +1,142 @@
+% Timing diagrams and state machines. Styles are shared with architecture.tex.
+
+\newcommand{\systemSchedule}{%
+\begin{tikzpicture}[schematic]
+\tikzset{bar/.style={draw=##1,fill=##1!9,line width=.72pt},tline/.style={gridline,densely dashed}}
+\node[tag] at (0,6.65) {A \quad ONE ACCEPTED FRAME \quad / \quad event order};
+\foreach \y/\name in {4.29/CPU,3.15/UART,2.01/Gait}{
+  \node[anchor=east] at (2.06,\y){\name};
+  \draw[gridline,thin] (2.22,\y) -- (16.7,\y);
+}
+\foreach \x/\name in {2.35/marker,7.42/JPEG done,11.76/decision due,15.07/reply}{
+  \draw[tline] (\x,1.53) -- (\x,5.88) node[above,font=\pinsize]{\name};
+}
+\node[tag] at (.08,6.05){Vision};
+\draw[bar=wire] (2.35,5.04) rectangle (7.42,5.82) node[midway]{Decode + map};
+\draw[bar=ram] (8.35,5.04) rectangle (10.8,5.82) node[midway]{Plane scans};
+\draw[gridline,densely dashed] (7.96,5.1) -- (7.96,4.75);
+\node[lab,anchor=west] at (7.96,4.89){last mask write};
+\draw[bar=ram] (.08,5.04) rectangle (1.81,5.82) node[midway]{Clear};
+\draw[c] (1.81,5.43) -- (2.35,5.43);
+\draw[bar=ctrl] (2.35,3.9) rectangle (5.67,4.68) node[midway]{Read gait state};
+\draw[bar=ctrl] (5.67,3.9) rectangle (7.42,4.68) node[midway]{Wait};
+\draw[bar=ctrl] (7.42,3.9) rectangle (11.76,4.68) node[midway]{Track + observe};
+\draw[bar=ctrl] (11.76,3.9) rectangle (15.07,4.68) node[midway]{Update action};
+\draw[bar=wire] (2.35,2.76) rectangle (5.67,3.54) node[midway]{EVALUATE $\rightleftarrows$};
+\draw[bar=wire] (11.76,2.76) rectangle (15.07,3.54) node[midway]{WALK $\rightleftarrows$};
+\draw[bar=ram] (2.35,1.62) rectangle (16.65,2.4) node[midway]{Independent CPG and servo loop};
+\draw[d] (2.35,1.26) -- (16.78,1.26) node[above left,font=\pinsize]{time};
+\node[tag] at (0,.73) {B \quad STEADY WALK \quad / \quad nominal periods};
+\foreach \x/\name in {2.35/0,5.18/20,8.01/40,13.76/1980,16.59/2000}{
+  \draw[wire] (\x,-.59) -- (\x,.05) node[above,font=\pinsize]{\name};
+}
+\draw[d] (2.35,-.28) -- (9.56,-.28);
+\draw[d] (12.14,-.28) -- (16.95,-.28);
+\node at (10.8,-.28){$\cdots$};
+\node[anchor=east] at (2.06,-.28){ms};
+\draw[{Stealth}-{Stealth},ram] (2.35,-.88) -- (5.18,-.88) node[midway,below,font=\pinsize]{1 gait frame};
+\draw[{Stealth}-{Stealth},wire] (2.35,-1.59) -- (16.59,-1.59) node[midway,above,font=\pinsize]{1 action interval};
+\end{tikzpicture}%
+}
+
+\newcommand{\jpegStateMachine}{%
+\begin{tikzpicture}[schematic]
+\node[st] (idle) at (1.65,5.52) {IDLE};
+\node[st] (quant) at (7.34,5.52) {QUANT};
+\node[st] (code) at (13.53,5.52) {CODE};
+\node[st] (sym) at (13.53,2.34) {SYMBOL};
+\node[st] (val) at (7.34,2.34) {VALUE};
+\node[st] (fin) at (1.65,2.34) {FINISH};
+\draw[tr] (idle) -- node[cond,above]{marker} (quant);
+\draw[tr] (quant) -- node[cond,above]{byte 128} (code);
+\draw[tr] (code) -- node[cond,right]{$b\ge27$, bank free} (sym);
+\draw[tr] (sym) -- node[cond,above]{read symbol} (val);
+\draw[tr] (val.north) -- (7.34,3.39) -| node[cond,pos=.23]{more symbols} ([xshift=-.88cm]code.south);
+\draw[tr] (val) -- node[cond,above]{last block ends} (fin);
+\draw[tr] (fin) -- node[cond,right]{done} (idle);
+\draw[tr] (quant.north) -- ++(0,.68) -| node[cond,pos=.25]{early marker} (idle.north);
+\draw[tr] (code.north) -- ++(0,1.39) -| node[cond,pos=.29]{$b<27$ and early marker} ([xshift=-.78cm]idle.north);
+\draw[tr] (code.north east) to[out=30,in=-30,looseness=3.4] node[cond,right]{wait} (code.south east);
+\draw[tr] (quant.south east) to[out=-60,in=-120,looseness=1.15] node[cond,below]{loading} (quant.south west);
+
+\draw[tr] (fin.south east) to[out=-60,in=-120,looseness=1.72] node[cond,below]{wait for done} (fin.south west);
+\draw[tr] (.03,5.52) -- (idle);
+\node[cond,anchor=west] at (-.07,5.89){reset};
+\end{tikzpicture}%
+}
+
+\newcommand{\dwcStateMachine}{%
+\begin{tikzpicture}[schematic]
+\tikzset{st/.default=2.46}
+\foreach \x/\id/\name in {1.87/idle/IDLE,6.12/rx/RECEIVE,10.48/check/CHECK,14.92/fetch/FETCH}{
+  \node[st] (\id) at (\x,10.68) {\name};
+}
+\foreach \x/\id/\name in {1.87/high/HIGH,6.12/low/LOW,10.48/wait/WAIT,14.92/input/INPUT}{
+  \node[st] (\id) at (\x,8.17) {\name};
+}
+\node[st] (tab) at (8.26,5.45) {TABLE};
+\node[st=3] (al) at (10.48,2.87) {ACTION\_LOW};
+\node[st=3] (ah) at (6.12,2.87) {ACTION\_HIGH};
+\node[st] (state) at (6.12,.12) {STATE};
+\node[st] (sum) at (10.48,.12) {SUM};
+\node[st] (done) at (14.92,.12) {DONE};
+\draw[tr] (idle) -- node[cond,above]{rx = 0} (rx);
+\draw[tr] (rx) -- node[cond,above]{store} (check);
+\draw[tr] (check) -- node[cond,above]{$V$} (fetch);
+\draw[tr] (check.north) -- ++(0,.67) -| node[cond,pos=.26]{$\neg V$ (next byte or discard)} (idle.north);
+\draw[tr] (fetch) -- node[cond,right]{prime read} (input);
+\draw[tr] (input) -- node[cond,above]{$m=0$} (wait);
+\draw[tr] (wait) -- node[cond,above]{read} (low);
+\draw[tr] (low) -- node[cond,above]{compare} (high);
+\draw[tr] (high.north) -- ++(0,.73) -| node[cond,pos=.25]{$n<5$} ([xshift=-.76cm]input.north);
+\draw[tr] ([yshift=2.7mm]input.east) -- ++(.76,0) -- ++(0,-.54) -- ([yshift=-2.7mm]input.east);
+\node[cond] at (16.73,8.91){$m=1$\\$n<5$};
+\draw[tr] (high.south) |- node[cond,pos=.72,above]{$n=5$} (tab.west);
+\draw[tr] ([xshift=-.45cm]input.south) -- ++(0,-.64) -| node[cond,pos=.3]{$m=1,\ n=5$} (tab.north);
+\draw[tr] (tab.east) -| node[cond,pos=.29,above]{$n=7,\ m=0$} ([xshift=.47cm]input.south);
+\draw[tr] ([xshift=-.32cm]tab.south) -- ++(0,-.64) -| node[cond,pos=.73,left]{$n<7$} (5.62,5.16) -- ([yshift=-.29cm]tab.west);
+\draw[tr] ([xshift=.48cm]tab.south) -- ++(0,-.7) -| node[cond,pos=.46,right]{$n=7,\ m=1$} (al.north);
+\draw[tr] (al) -- (ah);
+\draw[tr] (ah.north) -- ++(0,.4) -| node[cond,pos=.23]{$m=0$} ([xshift=-1cm]al.north);
+\draw[tr] (ah) -- node[cond,right]{$m=1,\ a=4$} (state);
+\draw[tr] ([xshift=1.12cm]ah.south) -- ++(0,-.58) -| node[cond,pos=.24,above]{$m=1,\ a<4$} (16.96,7.32) -| ([xshift=1cm]input.south);
+\draw[tr] (state.north west) to[out=150,in=210,looseness=3.3] node[cond,left]{$m=0$} (state.south west);
+\draw[tr] (state) -- node[cond,above]{$m=1$} (sum);
+\draw[tr] (sum) -- node[cond,above]{send} (done);
+\draw[tr] (done.south) -- ++(0,-.62) -| (-.05,10.68) -- (idle.west);
+\draw[tr] (.83,11.68) -- node[cond,left]{init} ([xshift=-1.04cm]idle.north);
+\end{tikzpicture}%
+}
+
+\newcommand{\gaitStateMachine}{%
+\begin{tikzpicture}[schematic]
+\foreach \x/\id/\name in {1.8/0/Fetch instruction,6.13/1/Decode and read $X$,10.46/2/Latch $X$ and read $Y$,14.79/3/Latch $Y$,14.79/4/Subtract,10.46/5/Multiply,6.13/6/Accumulate,1.8/7/Write back}{
+  \pgfmathsetmacro{\h}{ifthenelse(\id<4,4.73,2.03)}
+  \node[st=3.32,minimum height=1.32cm] (z\id) at (\x,\h) {C\id\\[-1pt]\pinsize\name};
+}
+\foreach \a/\b in {0/1,1/2,2/3,3/4,4/5,5/6,7/0}{\draw[tr] (z\a) -- (z\b);}
+\draw[tr] (z6) -- node[cond,above]{$\neg H$} (z7);
+\draw[tr] (z6.south east) to[out=-63,in=-117,looseness=1.53] node[cond,below]{$H$: count down} (z6.south west);
+\draw[tr] (1.8,6.21) -- node[cond,right]{init} (z0);
+\node[cond,anchor=west] at (2.03,3.39){next instruction};
+\draw[c] ([yshift=-.37cm]z6.east) -- (8.36,1.66) -- (8.36,1.09) -- (12.73,1.09) -- (12.73,.83);
+\node[ctl=5.3] at (12.73,.33) {Pulse enable: C6, PULSE, $P\ge0$};
+\end{tikzpicture}%
+}
+
+\newcommand{\servoTiming}{%
+\begin{tikzpicture}[schematic]
+\foreach \x in {2.55,9.62,16.69}{\draw[gridline,densely dashed] (\x,-.2) -- (\x,2.63);}
+\foreach \y/\i in {1.54/0,.13/1}{\node[anchor=east] at (2.27,\y+.33){servo[\i]};}
+\draw[wire,line width=1pt] (2.35,1.54) -- (2.55,1.54) -- (2.55,2.19) -- (6.79,2.19) -- (6.79,1.54) -- (16.69,1.54);
+\draw[wire,line width=1pt] (2.35,.13) -- (9.62,.13) -- (9.62,.78) -- (13.05,.78) -- (13.05,.13) -- (16.69,.13);
+\draw[gridline,densely dashed] (6.79,1.33) -- (6.79,2.63);
+\draw[gridline,densely dashed] (13.05,-.2) -- (13.05,1.24);
+\node[lab] at (4.67,2.53){pulse 0};
+\node[lab] at (8.2,2.53){low};
+\node[lab] at (11.34,1.11){pulse 1};
+\node[lab] at (14.87,1.11){low};
+\draw[{Stealth}-{Stealth},ink] (2.55,-.4) -- (9.62,-.4) node[lab,midway]{pulse + remaining time};
+\draw[d] (9.62,-.4) -- (16.69,-.4) node[lab,midway]{next joint};
+\end{tikzpicture}%
+}

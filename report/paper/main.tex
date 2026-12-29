@@ -149,11 +149,261 @@
 
 \section{Methodology}
 
+本研究以俯視相機追蹤機器蛇，引導其沿膠帶標示的通道抵達目標圓片。即使機器蛇沿直線前進，蛇頭仍會左右擺動。若僅依蛇頭朝向判斷行進方向，便可能將擺動誤判為轉彎。
+
+為估計行進方向（以下稱航向），處理器依步態參數與關節相位推算蛇身形狀，再旋轉模型，使八個關節的位置與影像中的觀測結果最吻合。對齊後，七段連桿的平均方向即為蛇身方向。本研究以最近兩秒的影像估計轉向趨勢，將第 $k$ 張影像的蛇身方向角 $\alpha_k$ 表示為
+\[
+  \alpha_k \simeq \bar{\alpha} + \omega t_k + c_s\sin\phi_k + c_c\cos\phi_k .
+\]
+以最新影像的時間為零點，$t_k$ 為第 $k$ 張影像的相對時間，$\phi_k$ 為第一個關節的相位，表示該關節在一次擺動週期中的位置。$\omega t_k$ 描述轉向造成的角度變化，正弦與餘弦兩項則描述週期性擺動。處理器以最小平方法估計各係數。為避免觀測資料不足時估得過大的轉向速度或擺幅，計算時會在誤差平方和中加入 $0.5(\omega^2+c_s^2+c_c^2)$。在 $t=0$ 時扣除擺動的影響，常數項 $\bar{\alpha}$ 即為估計的航向。
+
+出發前，處理器依起點、目標及通道的連接方式選出沿途要經過的 waypoint。行進時，處理器將航向變化、障礙物位置、前三次動作與前方兩個 waypoint 的座標整理成觀測向量 (observation vector)。控制策略 (policy) 據此決定擺動頻率、振幅、相鄰關節的相位差，以及控制轉彎的角度偏移量。步態產生器 (central pattern generator, CPG) 再依這四個參數持續計算八個關節的目標角度。
+
+本研究先在模擬環境中以 Soft Actor-Critic (SAC) 訓練控制策略，再以知識蒸餾 (knowledge distillation) 訓練 DWC (Differentiable Weightless Controller)。DWC 以 LUT (lookup table) 儲存各種輸入組合對應的輸出。兩個模型接收相同的觀測向量，DWC 的訓練目標是使其輸出的四個步態參數與 SAC 的輸出之間的均方誤差最小。訓練完成後，各 LUT 的輸入來源與內容便已確定，因此第~\ref{sec:dwc} 節的 FPGA 電路只需執行整數比較與 LUT 運算。
+
 \section{File Structure}
 
-\section{System Architecture}
+\clearpage
+\begingroup
+\captionsetup{font=small,labelfont=bf,skip=6pt}
+\setlength{\intextsep}{10pt}
+\input{architecture}
+\input{scheduling}
 
+\section{System Architecture}
+\label{sec:arch}
+\subsection{系統架構與軟硬體分工}
+
+圖~\ref{fig:system} 顯示 Nexys A7-100T 如何根據相機影像控制機器蛇。Raspberry Pi 移除 JPEG 中不需要的標頭，將影像切成封包，經乙太網路送至 FPGA。實作於 FPGA 內的處理器 MicroBlaze V 根據影像中的關節位置與目前的步態估計航向，再將觀測向量送至 DWC。步態控制器將 DWC 輸出的四個參數轉換為八路伺服馬達控制訊號。
+
+\begin{figure}[H]
+\centering
+\systemArchitecture
+\caption{頂層模組 \texttt{cv\_top} 的 datapath 以實線表示，控制訊號以虛線表示。DWC 透過雙埠記憶體寫入步態參數，並讀回步態狀態。圖中省略除錯、按鍵及時脈配線。}
+\label{fig:system}
+\end{figure}
+
+影像處理時，每一格都依相同規則檢查周圍的格子，因此電路能同時處理一整列。處理器則根據每次的結果決定下一步要搜尋的區域及停止時機。由於每 2 秒才需計算一組新的步態參數，本系統採用 Sequential DWC，讓兩層 LUT 依序使用同一組電路。
+
+板上的 100 MHz 時脈直接驅動 DWC 與步態控制器。鎖相迴路 (PLL) 另產生 50 MHz 及 80 MHz 時脈，前者供網路接收端使用，後者供影像電路與處理器使用。接收端每組合出一個位元組，80 MHz 端便先同步資料到達的訊號，再讀取資料。處理器與 DWC 則透過晶片內的串列介面 (UART) 通訊，兩端各自同步接收訊號。
+
+建置電路時，\texttt{cv\_process/export.py} 讀入模型 \texttt{model.npz} 與相機校正資料，產生座標對照表並編譯韌體。它呼叫 \texttt{usb\_board.py} 的 \texttt{write\_circuit}，將 DWC 的表格寫入 \texttt{program0.hex} 至 \texttt{program2.hex}，將步態控制器的指令與初始值寫入 \texttt{gait.hex}。
+
+\clearpage
+\subsection{JPEG 解碼與地面座標換算}
+
+若儲存一張 $1920\times1080$ 的 24-bit RGB 影像，約需 6.22 MB 的記憶體。追蹤關節時，處理器只需知道蛇身、蛇頭標記與目標圓片各自位於場地中的哪些位置。因此，電路在解碼時將像素位置換算成地面座標，並為這三類物件各建立一張 binary mask。每張 mask 將場地劃分為小格。若某格偵測到對應的顏色，該格的值為 1，否則為 0。
+
+\begin{figure}[H]
+\centering
+\pixelPipeline
+\caption{從 JPEG 解碼到寫入 mask 的 datapath。上半部將每對像素轉為一組 RGB 值，下半部同時計算顏色與地面座標，讓同一對像素的兩項結果在同一週期到達輸出暫存器。綠色方塊為記憶體，連線上的數字表示位元數。}
+\label{fig:stream}
+\end{figure}
+
+如圖~\ref{fig:stream} 所示，解碼器從接收端讀取壓縮資料。接收端先將每個封包的 1,024 位元組影像資料寫入 ring buffer，通過 CRC 檢查後才開放讀取。當接收端備妥資料（\texttt{head\_valid}）且解碼器要求讀取（\texttt{take}）時，兩者傳遞 9 個位元。最高位元區分畫面起始標記與一般資料，其餘八個位元為資料內容。
+
+JPEG 以一組係數描述每個 $8\times8$ 像素區塊內亮度或顏色的變化。Huffman 解碼器讀出係數後，電路依 JPEG 的 zigzag 順序將係數排回區塊，乘上量化表中對應的數值，再沿欄、列各執行一次 IDCT，將頻率係數轉回像素值。相鄰兩級採用 double buffering，上游寫入下一個區塊時，下游可同時從另一個 buffer 讀取前一個區塊。在 4:2:2 格式下，水平相鄰的兩個像素共用色度資訊。電路將兩者的亮度取平均，再與色度合併轉為一組 RGB 值。
+
+電路接著同時判斷顏色與位置。色彩分類電路以交叉相乘比較色相與飽和度是否符合條件，省去除法器。座標換算電路則根據像素對編號 \texttt{pair} 與列號 \texttt{line} 查詢校正表。表中每隔 32 個像素記錄一組地面座標，依列、欄編號的奇偶分成四組記憶體。電路同時讀取像素周圍的四個校正點，先沿水平、再沿垂直方向做線性內插 (bilinear interpolation)，求得地面座標。兩條路徑均採四級 pipeline，每個週期可接收一對像素。若多對像素落在同一格且符合相同色彩條件，該格仍只記為 1。
+
+\clearpage
+\subsection{Binary mask 的平行運算與關節定位}
+
+蛇身的綠色條紋在 mask 中彼此分離，因此定位關節前，須先判斷哪些條紋屬於同一段蛇身。圖~\ref{fig:planes} 的 \texttt{planes} 模組除了儲存三張 binary mask，另以 A、B、C 三張 mask 暫存運算結果。每張 mask 有 320 列，每列 512 格，每格代表地面上邊長 5 mm 的正方形。處理器透過 memory-mapped I/O (MMIO) 送出 16 位元命令，指定運算方式與要讀寫的 mask，也可一次讀取連續 32 格。
+
+\begin{figure}[H]
+\centering
+\imagePlanes
+\caption{Mask 運算與統計電路。電路同時讀取目前一列及其上、下兩列，再以左右位移取得相鄰格子的值。每列結果同時寫回 mask 並送入統計電路。暫存器下方的三角形表示時脈輸入。}
+\label{fig:planes}
+\end{figure}
+
+韌體先以 dilation 擴大綠色區域，讓相鄰條紋連成一片，再以 erosion 縮小區域，去除電線等細長物體，並將處理結果存入 A。為估計蛇身兩端的位置，韌體從區域內任一格向外搜尋，取最後到達的一格作為一端，再從該端重複搜尋，找出另一端。
+
+中線追蹤從第二次搜尋找到的端點開始。韌體以 mask $B$ 記錄已搜尋的區域，起初僅含該端點。電路交替使用兩種擴張方式，一次只考慮上下左右四格，下一次再納入四個斜對角。每次擴張後，只保留 A 內的格子，得到更新後的 mask $B'$。電路將 $B'$ 寫回 B，同時統計這一步新增的格子，即 $B'\land\neg B$。令 $n_y$ 為第 $y$ 列新增的格數，$s_y$ 為這些格子的水平座標總和。若有新增格子，處理器在 $\texttt{busy}=0$ 時讀取累加結果，計算新增區域的中心座標
+\[
+  (\bar x,\bar y)=\frac{1}{\sum_y n_y}\left(\sum_y s_y,\ \sum_y y n_y\right).
+\]
+
+每次新增的格子大致橫跨蛇身，依序連接各次的中心點便可估計蛇身中線。韌體將中線平滑後等距取樣，起步前依紅色標記辨別頭尾，行進時則參考前一張影像。最後，韌體沿中線尋找間距與八個關節相符的綠色條紋。若條紋不清楚，則由中線長度與關節間距估計各關節位置。
+
+\clearpage
+\subsection{Sequential DWC 推論電路}
+\label{sec:dwc}
+
+處理器根據八個關節的位置求出蛇身中心，再利用場地地圖算出最近的膠帶或邊界與蛇身中心的距離及方向。每次決策時，處理器從目前時間往前每隔 0.3 秒選取一筆紀錄，共取十筆。歷史資料不足時，沿用最早的一筆。每筆包含六個數值，分別是當時與目前航向之差的餘弦及正弦、最近障礙物的距離、指向該障礙物的單位向量之 $x$ 與 $y$ 分量，以及距今經過的時間。加上前三次決策的四個步態參數及前方兩個 waypoint 的相對座標，DWC 共接收 $10\times6+3\times4+2\times2=76$ 個輸入值。
+
+處理器將每個輸入除以對應的比例因子，取最接近的整數並限制在 $[-32767,32767]$，得到量化值 $q$。每個輸入有 63 個候選門檻，第一層只比較模型選定的門檻 $t$。若 $q\ge t$，結果為 1，否則為 0。每個六輸入 LUT (LUT6) 以六個比較結果組成位址，從 64 位元的真值表選出一個位元。第二層以第一層的六個輸出組成位址，共用同一組 LUT 讀取電路。
+
+\begin{figure}[H]
+\centering
+\dwcDatapath
+\caption{DWC 兩層 LUT 共用的 datapath。L1 與 L2 分別表示第一層與第二層。$n$ 表示目前讀到真值表的第幾個位元組，從 0 起算。圖中各處的 \texttt{code} 來自同一記憶體讀取埠，控制器依目前狀態決定其用途。}
+\label{fig:dwc}
+\end{figure}
+
+圖~\ref{fig:dwc} 的三個 block RAM (BRAM) 依使用順序存放輸入編號、門檻、真值表與步態參數對照表（下稱動作表）。程式計數器 (PC) 提供埠 A 的讀取位址，每次讀出八個資料位元及一個標記位元。埠 B 依輸入編號讀取觀測值。為讓無號比較器處理負數，電路使用 $q+32768$ 表示輸入，並以 $\max(t-1,-32768)+32768$ 表示門檻。門檻預先減一，便能用硬體的「大於」比較完成原本的「大於或等於」判斷。
+
+每張真值表占八個位元組。位址的高三位選擇位元組，低三位選擇其中一個位元。第一層的結果依序移入 256 位元暫存器，供第二層讀取。第二層每 64 個輸出決定一個步態參數。若其中有 $k$ 個 1，電路便從動作表取出編號 $k$ 的 16 位元數值。由於表內編號由 64 遞減至 0，計數器只需從 $k$ 開始，每讀完一筆加一。計數到 64 時，電路恰好讀到編號 $k$ 的資料。
+
+\clearpage
+\subsection{步態生成與伺服控制電路}
+\label{sec:gait}
+
+DWC 每 2 秒才更新一次步態參數，但每個關節的角度在這段時間內仍須隨蛇身擺動而改變。因此，步態控制器每 20 ms 更新一次各關節的相位，據此計算目標角度。令 $\phi_i$ 為第 $i$ 個關節的相位，$r$ 與 $b$ 分別為八個關節共用的振幅與轉向偏移量，則第 $i$ 個關節的目標角度為
+\[
+  \theta_i = r\sin\phi_i+b,\qquad i=1,\ldots,8.
+\]
+頻率決定蛇身擺動的快慢。每個關節也會根據相鄰關節的相位調整自身相位，使兩者的相位差逐漸接近指定值。當 DWC 改變步態參數時，控制器會分多次調整振幅與轉向偏移量，避免關節角度突然改變。
+
+\begin{figure}[H]
+\centering
+\gaitDatapath
+\caption{步態控制器的 fixed-point 運算電路。控制器透過記憶體埠 A 讀取指令及讀寫變數，DWC 則使用埠 B。累加器的符號位可用來判斷是否保留前次結果，以及何時結束伺服脈波。}
+\label{fig:gait}
+\end{figure}
+
+八個關節的計算方式相同，因此可依序使用圖~\ref{fig:gait} 的減法器、乘法器與累加器。\texttt{gait.py} 將一輪運算拆成多個步驟，每一步由一條微指令 (microinstruction) 指定要讀取的數值與執行的運算。電路每次執行 $P\gets K(P)+(X-Y)F$，其中 $P$ 為累加器的值，$X$ 與 $Y$ 從記憶體讀出。係數 $F$ 以有號定點數表示，小數部分占 16 位元。依指令及 $P$ 的正負，$K(P)$ 可保留 $P$ 或設為 0，因此能將計算結果限制在指定範圍內。
+
+計算正弦值時，電路以相位的高九位作為下一條指令的位址，從 512 條預存指令中選出含有對應正弦值的指令。一般行進時，控制器將角度限制在 $\pm55^\circ$，每輪最多改變 $12^\circ$。加上各關節的校正值後，再將角度換算成控制訊號維持高電位的時間，即脈波寬度。脈波越寬，後續等待時間越短，因而維持固定的更新週期。
+
+\clearpage
 \section{Hardware Scheduling}
+\subsection{影像處理、策略決策與步態更新的時序}
+
+圖~\ref{fig:time} 顯示影像處理、策略決策與步態更新如何配合。每張影像的處理時間取決於封包何時抵達，以及追蹤蛇身需要多少次運算。處理器每 2 秒根據這段期間累積的觀測資料決定下一組步態參數。步態控制器則每 20 ms 更新一次關節角度，因此同一組參數約可使用 100 次。
+
+\begin{figure}[H]
+\centering
+\systemSchedule
+\caption{上圖顯示處理器收到一張影像並更新步態參數時的執行順序。各區段長度未按比例繪製，每段 UART 通訊均包含指令與回覆。下圖比較兩種更新週期。決策與步態更新可在不同時間開始。}
+\label{fig:time}
+\end{figure}
+
+處理器送出 \texttt{next\_picture} 後，控制電路開始清除前一張影像的三張 mask，並等待下一張影像（\texttt{armed}）。解碼器讀到畫面起始標記時，控制電路將 \texttt{arriving} 設為 1，允許有效像素進入座標換算電路。解碼失敗時，\texttt{broken} 設為 1。若解碼成功，以最後一對 RGB 像素輸出為第 0 個週期，解碼器在第 1 個週期送出 \texttt{done}，控制電路在第 2 個週期將 \texttt{complete} 設為 1。最後一對像素若符合色彩條件，到第 5 個週期才寫入 mask。此時處理器尚未發出第一筆 mask 運算命令。
+
+為讓步態資料盡量接近拍攝當時的狀態，韌體偵測到 \texttt{arriving} 或 \texttt{complete} 後，即送出 \texttt{EVALUATE} 讀取八個相位、振幅與轉向偏移量。因此，讀取步態與影像解碼可以同時進行。若回覆開頭與結尾的版本號不同，表示讀取期間步態可能已更新，韌體便沿用前一次的資料。影像解碼成功後，韌體才開始追蹤蛇身。
+
+啟動前，韌體依每張影像更新目標位置與路線。確認蛇身與路線後，按下啟動鍵便會送出第一筆 \texttt{WALK}，其後每 2 秒送出新的觀測向量。抵達目標、手動停止、連續 3 秒未偵測到蛇身，或重試後仍未成功傳送 \texttt{WALK} 時，韌體會送出 \texttt{STOP}。即使通訊中斷，步態控制器也會在約 3 秒未收到新 \texttt{WALK} 後，逐步降低振幅與轉向偏移量。
+
+\clearpage
+\subsection{JPEG 解碼與 mask 運算所需時間}
+
+JPEG 中不同符號的編碼長度不一，每個區塊的符號數也隨影像內容改變，因此前端解碼器無法以固定速度提供係數。後端 IDCT 則依固定順序處理每個區塊。為避免前端覆寫後端仍在使用的係數，圖~\ref{fig:jpegfsm} 的 FSM (finite state machine) 會在解碼前檢查輸入資料是否足夠，以及存放係數的 buffer 是否可供寫入。
+
+\begin{figure}[H]
+\centering
+\jpegStateMachine
+\caption{JPEG 解碼器前端的 FSM。$b$ 為目前可用的位元數。IDLE 等待畫面起始標記。若在 QUANT 載入量化表或在 CODE 等待更多位元時提早遇到下一張影像的標記，控制器會回報錯誤並返回 IDLE，保留該標記供下一週期讀取。}
+\label{fig:jpegfsm}
+\end{figure}
+
+控制器先在 \texttt{QUANT} 載入兩張量化表，共 128 位元組。當輸入 buffer 至少有 27 個位元，且係數 buffer 可用時，\texttt{CODE} 判斷下一個符號的編碼長度，\texttt{SYMBOL} 查詢 Huffman 表，\texttt{VALUE} 還原係數並移除已使用的位元。若無須等待，每個符號需三個週期。最後一個區塊解碼後，控制器在 \texttt{FINISH} 等待最後一對像素輸出。
+
+若要估計解碼一張影像至少需要多少時間，可先計算 IDCT 必須處理的區塊數。在 4:2:2 格式下，每 $16\times8$ 個像素包含兩個亮度區塊與兩個色度區塊。每個區塊都要經過兩級 IDCT，每級需 32 個週期。由於兩級可同時處理不同區塊，資料供應充足時，每 32 個週期即可完成一個區塊。因此在 80 MHz 下，解碼一張影像所需的時間滿足
+\[
+  T_{\mathrm{decode}}\ \ge\ \frac{(1920/16)(1080/8)\times4\times32}{80\times10^6}
+  =25.92\ \mathrm{ms}.
+\]
+此下限只計入 IDCT 所需的運算時間。實際解碼還需考慮第一個區塊通過兩級電路所需的額外時間，以及等待輸入資料或 buffer 可用的時間。
+
+圖~\ref{fig:planes} 的 mask 運算電路每次依序讀取 320 列，最後補上一列零值，供最下列計算相鄰格子的值。在模擬中，從 \texttt{start} 變為 1 到 \texttt{busy} 回到 0 共需 328 個週期，即 $4.10~\mu\mathrm{s}$，其中包含啟動及最後一列通過統計電路的時間。清除三張 mask另需 $2^{14}$ 個週期，即 $204.8~\mu\mathrm{s}$。沿蛇身搜尋時，若連續兩次擴張都沒有新增格子，或已擴張 1,024 次，搜尋便結束。因此，單次 mask 運算時間固定，追蹤整條蛇身所需的時間則隨影像內容改變。
+
+\clearpage
+\subsection{Sequential DWC 的 FSM 與 datapath}
+
+圖~\ref{fig:dwcfsm} 的 FSM 透過 14 個狀態控制圖~\ref{fig:dwc} 的 datapath。UART 收發資料時，FSM 暫停，直到 $\texttt{go}=1$ 才繼續執行。$m$ 為記憶體的標記位元。$n$ 在組合位址時記錄輸入編號（0 至 5），讀取 LUT 時記錄位元組編號（0 至 7）。$a$ 記錄已傳送的步態參數個數，每送出一個參數的高位元組便加一。
+
+\begin{figure}[H]
+\centering
+\dwcStateMachine
+\caption{Sequential DWC 的 FSM。接收線為高電位時，控制器保持在初始狀態 IDLE。$V$ 表示命令已辨識、封包已收齊，且所有位元組總和的低八位元為零。}
+\label{fig:dwcfsm}
+\end{figure}
+
+控制器在 \texttt{RECEIVE} 寫入收到的位元組，在 \texttt{CHECK} 累加其數值。封包通過檢查後，\texttt{FETCH} 預讀第一個輸入編號。第一層在 \texttt{INPUT} 取得編號後，經 \texttt{WAIT} 等待記憶體輸出，再由 \texttt{LOW} 與 \texttt{HIGH} 比較低、高位元組。若高位元組相同，才由低位元組決定結果。第二層在 \texttt{INPUT} 直接選取第一層的輸出。因此，第一層每個輸入需四個週期，第二層只需一個。兩層都在取得六個位元後進入 \texttt{TABLE} 讀取 LUT。
+
+真值表末尾的標記表示已統計完一組 64 個輸出。\texttt{ACTION\_LOW} 與 \texttt{ACTION\_HIGH} 交替讀取動作表的低、高位元組，僅在計數為 64 時傳送。高位元組的標記代表表格結束。四組完成後，\texttt{STATE} 讀出步態資料與分隔位元組，\texttt{SUM} 開始傳送 checksum。控制器在 \texttt{DONE} 等待傳輸完成，才將 PC 歸零並返回待機。
+
+\clearpage
+\subsection{DWC 推論與通訊延遲分析}
+\label{sec:cost}
+
+一次命令往返的時間包含請求傳輸、DWC 推論與結果回傳。UART 每秒傳輸一百萬位元，每個位元組含起始與停止位元共需 $10~\mu\mathrm{s}$（1 Mbaud，8N1）。每筆請求含一個命令、256 個 16 位元欄位及一個 checksum。\texttt{WALK} 將 76 個觀測值放在最後 76 欄，其餘欄位以 $q=0$ 編碼。表~\ref{tab:commands} 的三種命令皆執行推論，但寫入步態記憶體的內容不同。
+
+\begin{table}[H]
+\centering\small
+\caption{DWC 命令及其對步態控制器的影響。}
+\label{tab:commands}
+\begin{tabular*}{.91\linewidth}{@{\extracolsep{\fill}}lll@{}}
+\toprule
+命令 & 代碼 & 對步態控制器的作用\\
+\midrule
+\texttt{EVALUATE} & \texttt{0xA4} & 讀取步態狀態，保留原有動作\\
+\texttt{WALK} & \texttt{0xA6} & 寫入四個步態參數，重新啟動行進計時器\\
+\texttt{STOP} & \texttt{0xA5} & 將行進計時器的高位元組清零，使機器蛇逐漸停止\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+以下以每層 256 個 LUT6、四個步態參數為例，依記憶體讀取次數計算推論時間。每個位址存放一個位元組及一個標記。第一層每個 LUT6 有六個輸入，各需一個位元組記錄輸入編號、兩個位元組記錄門檻，加上真值表的八個位元組，共占 $6\times3+8=26$ 個位址。第二層不需門檻，每個 LUT6 占 14 個位址。讀取命令後 PC 歸零，輸入資料與 checksum 共占 $512+1=513$ 個位址。扣除兩層 LUT、四張動作表與一個分隔用的位元組後，三個 BRAM 尚餘
+\[
+3\times4096-513-256(26+14)-4\times65\times2-1=1014\ \text{個位址。}
+\]
+為使 PC 在讀完動作表後能直接接續讀取步態記憶體，匯出程式在第一層開頭補入 $1014/26=39$ 個輸出恆為零的 LUT6。電路依序讀取 $39+256=295$ 個 LUT6，但暫存器只保留最後 256 個結果，因此補入的表不影響模型輸出。
+
+\begin{table}[H]
+\centering\small
+\caption{100 MHz 下 DWC 從進入 FETCH 到回傳完成（DONE 中 $\texttt{go}=1$）的時間，不含接收請求。}
+\label{tab:dwctime}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular*}{.91\linewidth}{@{\extracolsep{\fill}}llrr@{}}
+\toprule
+階段 & 計算方式 & 週期數 & 時間 ($\mu$s)\\
+\midrule
+預讀第一個輸入編號 & $1$ & 1 & 0.01\\
+第一層 & $295(6\times4+8)$ & 9,440 & 94.40\\
+第二層 & $256(6+8)$ & 3,584 & 35.84\\
+四張動作表 & $4\times65\times2$ & 520 & 5.20\\
+\midrule
+推論運算小計 & 前四項合計 & 13,545 & 135.45\\
+步態資料、分隔與 checksum & $48+2+1$ & 51 & 0.51\\
+等待 UART 回傳 & $59\times10\times100$ & 59,000 & 590.00\\
+\midrule
+合計 & & \textbf{72,596} & \textbf{725.96}\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+回覆包含四個 16 位元步態參數、兩個分隔位元組、十二筆 32 位元步態資料及一個 checksum，共 59 位元組。由表~\ref{tab:dwctime} 可知，推論本身需 $135.45~\mu\mathrm{s}$，等待 UART 回傳則需 $590~\mu\mathrm{s}$。以相同規模的測試模型進行 RTL 模擬，從 \texttt{FETCH} 起算，第 71,596 個週期進入 \texttt{DONE} 時才開始傳送 checksum，至第 72,596 個週期完成回傳，與計算結果一致。加上連續傳送 514 位元組請求所需的 5.14 ms，一次命令往返約需 5.87 ms，未計入韌體讀取狀態與位元組之間的額外等待時間。
+
+\clearpage
+\subsection{步態微指令排程與伺服輸出週期}
+
+步態控制器有獨立的 FSM，即使 DWC 在等待 UART 傳輸，伺服輸出仍會持續更新。圖~\ref{fig:gaitfsm} 以三位元計數器記錄一條微指令的八個執行階段。
+
+\begin{figure}[H]
+\centering
+\gaitStateMachine
+\caption{步態控制器的 FSM。當指令為 PULSE 或 PAUSE 且 $P\ge0$ 時，$H=1$，控制器重複執行 C6。其餘指令依序執行八個階段。最後一條指令 LAST 在 C7 將 PC 歸零。}
+\label{fig:gaitfsm}
+\end{figure}
+
+C0 讀取指令，C1 解碼並送出 $X$ 的位址。由於記憶體採同步讀取，C2 才能取得 $X$，並同時送出 $Y$ 的位址，C3 再取得 $Y$。圖~\ref{fig:gait} 的差值、乘積與累加結果依序在 C4、C5、C6 結束時存入暫存器。若指令要求寫回，C7 將累加器的 $P[40:16]$ 寫回記憶體。
+
+脈波寬度由 C6 的重複次數決定。執行倒數指令時，每經過一次 C6，累加器的值 $P$ 便減少一次。若指令為 \texttt{PULSE} 且遞減前 $P\ge0$，僅指定關節輸出高電位。\texttt{PAUSE} 使用相同的倒數方式，但所有輸出均為低電位。兩者都在讀到 $P<0$ 時進入 C7。如圖~\ref{fig:pwm} 所示，脈波越寬，後續等待時間越短。
+
+\begin{figure}[H]
+\centering
+\servoTiming
+\caption{相鄰兩路伺服訊號。兩脈波之間的時間包含倒數等待、結果寫回與下一路的指令讀取及運算。八路依序執行，同一路訊號每隔約 20 ms 出現一次上升緣。}
+\label{fig:pwm}
+\end{figure}
+
+每輪更新含 392 條程式指令與八條正弦表指令，至少需 $400\times8=3{,}200$ 個週期。100 MHz 下的 20 ms 共含 $2{,}000{,}000$ 個週期，扣除上述時間後，其餘週期分配給八路倒數。測試平台 \texttt{dwc\_usb\_tb} 送出一筆 \texttt{WALK} 後，第一路輸出在第 1,991、2,001,991 與 4,001,991 個週期出現上升緣，兩次間隔均為 20 ms。模擬結果符合預期的更新週期。電路能否在 100 MHz 下穩定運作，仍須檢查佈線後的靜態時序分析結果。
+\endgroup
+\clearpage
 
 \section{Results}
 
