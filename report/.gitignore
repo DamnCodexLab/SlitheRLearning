@@ -2,3 +2,6 @@
 *.toc
 *.nav
 *.synctex.gz
+*.xdv
+*.fls
+*.fdb_latexmk
