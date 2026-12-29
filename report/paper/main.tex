@@ -412,53 +412,74 @@ Actor 則最小化
 
 \section{System Architecture}
 \label{sec:arch}
-\subsection{系統架構與軟硬體分工}
+\subsection{Top-level Architecture}
 
-圖~\ref{fig:system} 顯示 Nexys A7-100T 如何根據相機影像控制機器蛇。Raspberry Pi 移除 JPEG 中不需要的標頭，將影像切成封包，經乙太網路送至 FPGA。實作於 FPGA 內的處理器 MicroBlaze V 根據影像中的關節位置與目前的步態估計航向，再將觀測向量送至 DWC。步態控制器將 DWC 輸出的四個參數轉換為八路伺服馬達控制訊號。
+如圖~\ref{fig:system} 所示，Raspberry Pi 透過乙太網路將 JPEG 資料送至 Nexys A7-100T。解碼器還原每對像素的顏色與影像位置。Pixel mapper 判斷顏色並換算地面座標，將結果寫入三張二值地圖（mask），分別標記蛇身、蛇頭與目標。
 
+\begingroup
+\setlength{\intextsep}{4pt}
 \begin{figure}[H]
   \centering
   \systemArchitecture
-  \caption{頂層模組 \texttt{cv\_top} 的 datapath 以實線表示，控制訊號以虛線表示。DWC 透過雙埠記憶體寫入步態參數，並讀回步態狀態。圖中省略除錯、按鍵及時脈配線。}
+  \caption{\texttt{cv\_top} 頂層架構。實線為資料路徑，虛線為控制訊號，斜線旁標示匯流排位寬。乙太網路接收器透過跨時脈域同步（CDC）將資料送入接收緩衝區。}
   \label{fig:system}
 \end{figure}
+\endgroup
 
-影像處理時，每一格都依相同規則檢查周圍的格子，因此電路能同時處理一整列。處理器則根據每次的結果決定下一步要搜尋的區域及停止時機。由於每秒只需計算一組新的步態參數，本系統採用 Sequential DWC，讓兩層 LUT 依序使用同一組電路。
+MicroBlaze V 要求下一張影像時，電路清空三張地圖，Frame selector 只讓下一張影像的有效像素對通過。解碼成功後，Mask accelerator 依處理器指令每週期平行處理一列 512 格。處理器依格數與座標總和追蹤八個關節，結合步態狀態建立觀測向量。DWC 每秒更新一次步態參數，兩層 LUT 共用同一組電路。CPG 將四個參數轉為八路伺服馬達控制訊號。
 
-板上的 100 MHz 時脈直接驅動 DWC 與步態控制器。鎖相迴路 (PLL) 另產生 50 MHz 及 80 MHz 時脈，前者供網路接收端使用，後者供影像電路與處理器使用。接收端每組合出一個位元組，80 MHz 端便先同步資料到達的訊號，再讀取資料。處理器與 DWC 則透過晶片內的串列介面 (UART) 通訊，兩端各自同步接收訊號。
+板上 100 MHz 時脈驅動 DWC 與 CPG。鎖相迴路（PLL）另提供接收端 50 MHz、影像電路與處理器 80 MHz。接收端每組成一個位元組，80 MHz 端先同步到達訊號再讀取資料。處理器與 DWC 透過晶片內的 UART 通訊，各自同步接收訊號。
 
 建置電路時，\texttt{cv\_process/export.py} 讀入模型 \texttt{model.npz} 與相機校正資料，產生座標對照表並編譯韌體。它呼叫 \texttt{usb\_board.py} 的 \texttt{write\_circuit}，將 DWC 的表格寫入 \texttt{program0.hex} 至 \texttt{program2.hex}，將步態控制器的指令與初始值寫入 \texttt{gait.hex}。
 
 \clearpage
-\subsection{JPEG 解碼與地面座標換算}
+\subsection{Ethernet Interface}
+\label{sec:ethernet}
+
+如圖~\ref{fig:ethernet} 所示，RMII 接收器在 $50\,\mathrm{MHz}$ 時脈下每個週期接收兩個位元，每四個週期組成一個位元組，同時送往封包解析器與 CRC-32 電路。解析器檢查目的位址、封包類型、影像編號與封包序號，將每包 $1{,}024$ 個 JPEG 資料位元組暫存於環形緩衝區。
+
+\begin{figure}[H]
+  \centering
+  \ethernetInterface
+  \caption{乙太網路接收資料路徑。實線表示資料，虛線表示控制訊號。緩衝區每筆儲存九個位元，最高位區分影像起始標記（MARK）與一般資料（DATA）。}
+  \label{fig:ethernet}
+\end{figure}
+
+傳送端以 32 位元循環冗餘檢查（CRC-32）計算標頭與資料的檢查碼，填入封包末尾的 FCS（Frame Check Sequence）欄位。FPGA 逐位元組計算 CRC，將 FCS 一併納入。若最終餘數為 \texttt{0xDEBB20E3}，CRC OK 即為 1。
+
+封包通過檢查後，解析器送出 KEEP，緩衝區才將該包資料開放給 JPEG 解碼器讀取。若檢查失敗，DROP 使寫入指標退回上一個已驗證封包的末端，捨棄本包資料。緩衝區以 Valid 表示輸出有效，解碼器以 Take 通知緩衝區移至下一筆。
+
+\subsection{Image Processing}
+\subsubsection{JPEG 解碼與地面座標換算}
 
 若儲存一張 $1920\times1080$ 的 24-bit RGB 影像，約需 6.22 MB 的記憶體。追蹤關節時，處理器只需知道蛇身、蛇頭標記與目標圓片各自位於場地中的哪些位置。因此，電路在解碼時將像素位置換算成地面座標，並為這三類物件各建立一張 binary mask。每張 mask 將場地劃分為小格。若某格偵測到對應的顏色，該格的值為 1，否則為 0。
+
+如圖~\ref{fig:stream} 所示，解碼器從接收緩衝區讀取壓縮資料。JPEG 以一組係數描述每個 $8\times8$ 像素區塊內亮度或顏色的變化。Huffman 解碼器讀出係數後，電路依 JPEG 的 zigzag 順序將係數排回區塊，乘上量化表中對應的數值，再沿欄、列各執行一次 IDCT，將頻率係數轉回像素值。相鄰兩級採用 double buffering，上游寫入下一個區塊時，下游可同時從另一個 buffer 讀取前一個區塊。在 4:2:2 格式下，水平相鄰的兩個像素共用色度資訊。電路將兩者的亮度取平均，再與色度合併轉為一組 RGB 值。
 
 \begin{figure}[H]
   \centering
   \pixelPipeline
-  \caption{從 JPEG 解碼到寫入 mask 的 datapath。上半部將每對像素轉為一組 RGB 值，下半部同時計算顏色與地面座標，讓同一對像素的兩項結果在同一週期到達輸出暫存器。綠色方塊為記憶體，連線上的數字表示位元數。}
+  \caption{JPEG 解碼與 mask 寫入電路。(a) 解碼器為每對像素產生一組 RGB 值與影像座標。(b) 顏色決定寫入哪張 mask，地面座標 $(x,y)$ 決定寫入哪一格。Pair valid 表示這對像素有效且屬於本次接收的影像。此訊號延遲三個週期後，與顏色比對及邊界檢查的結果共同決定是否寫入。}
   \label{fig:stream}
 \end{figure}
 
-如圖~\ref{fig:stream} 所示，解碼器從接收端讀取壓縮資料。接收端先將每個封包的 1,024 位元組影像資料寫入 ring buffer，通過 CRC 檢查後才開放讀取。當接收端備妥資料（\texttt{head\_valid}）且解碼器要求讀取（\texttt{take}）時，兩者傳遞 9 個位元。最高位元區分畫面起始標記與一般資料，其餘八個位元為資料內容。
-
-JPEG 以一組係數描述每個 $8\times8$ 像素區塊內亮度或顏色的變化。Huffman 解碼器讀出係數後，電路依 JPEG 的 zigzag 順序將係數排回區塊，乘上量化表中對應的數值，再沿欄、列各執行一次 IDCT，將頻率係數轉回像素值。相鄰兩級採用 double buffering，上游寫入下一個區塊時，下游可同時從另一個 buffer 讀取前一個區塊。在 4:2:2 格式下，水平相鄰的兩個像素共用色度資訊。電路將兩者的亮度取平均，再與色度合併轉為一組 RGB 值。
-
 電路接著同時判斷顏色與位置。色彩分類電路以交叉相乘比較色相與飽和度是否符合條件，省去除法器。座標換算電路則根據像素對編號 \texttt{pair} 與列號 \texttt{line} 查詢校正表。表中每隔 32 個像素記錄一組地面座標，依列、欄編號的奇偶分成四組記憶體。電路同時讀取像素周圍的四個校正點，先沿水平、再沿垂直方向做線性內插 (bilinear interpolation)，求得地面座標。兩條路徑均採四級 pipeline，每個週期可接收一對像素。若多對像素落在同一格且符合相同色彩條件，該格仍只記為 1。
 
-\clearpage
-\subsection{Binary mask 的平行運算與關節定位}
+\subsubsection{Binary mask 的平行運算與關節定位}
 
-蛇身的綠色條紋在 mask 中彼此分離，因此定位關節前，須先判斷哪些條紋屬於同一段蛇身。圖~\ref{fig:planes} 的 \texttt{planes} 模組除了儲存三張 binary mask，另以 A、B、C 三張 mask 暫存運算結果。每張 mask 有 320 列，每列 512 格，每格代表地面上邊長 5 mm 的正方形。處理器透過 memory-mapped I/O (MMIO) 送出 16 位元命令，指定運算方式與要讀寫的 mask，也可一次讀取連續 32 格。
+蛇身的綠色條紋在 mask 中彼此分離，因此定位關節前，須先判斷哪些條紋屬於同一段蛇身。圖~\ref{fig:planes} 的 Mask accelerator（\texttt{planes}）除了儲存三張 binary mask，另以 A、B、C 三張 mask 暫存運算結果。每張 mask 有 320 列，每列 512 格，每格代表地面上邊長 5 mm 的正方形。處理器透過 memory-mapped I/O (MMIO) 送出 16 位元命令，指定運算方式與要讀寫的 mask，也可一次讀取連續 32 格。
 
 \begin{figure}[H]
   \centering
   \imagePlanes
-  \caption{Mask 運算與統計電路。電路同時讀取目前一列及其上、下兩列，再以左右位移取得相鄰格子的值。每列結果同時寫回 mask 並送入統計電路。暫存器下方的三角形表示時脈輸入。}
+  \caption{(a) MicroBlaze V 透過 MMIO 下達命令並讀回統計值。加速器每週期處理一列 512 格。(b) 各欄平行執行四或八鄰域擴張。New only 只影響計數，寫回結果不變。}
   \label{fig:planes}
 \end{figure}
 
+\subsection{System Controller}
+\label{sec:controller}
+
+MicroBlaze V 透過 MMIO 控制 Mask accelerator，依每次運算的統計結果決定下一筆命令。以下以蛇身定位為例，說明韌體如何使用圖~\ref{fig:planes} 的硬體取得關節座標。
 韌體先以 dilation 擴大綠色區域，讓相鄰條紋連成一片，再以 erosion 縮小區域，去除電線等細長物體，並將處理結果存入 A。為估計蛇身兩端的位置，韌體從區域內任一格向外搜尋，取最後到達的一格作為一端，再從該端重複搜尋，找出另一端。
 
 中線追蹤從第二次搜尋找到的端點開始。韌體以 mask $B$ 記錄已搜尋的區域，起初僅含該端點。電路交替使用兩種擴張方式，一次只考慮上下左右四格，下一次再納入四個斜對角。每次擴張後，只保留 A 內的格子，得到更新後的 mask $B'$。電路將 $B'$ 寫回 B，同時統計這一步新增的格子，即 $B'\land\neg B$。令 $n_y$ 為第 $y$ 列新增的格數，$s_y$ 為這些格子的水平座標總和。若有新增格子，處理器在 $\texttt{busy}=0$ 時讀取累加結果，計算新增區域的中心座標
@@ -469,7 +490,7 @@ JPEG 以一組係數描述每個 $8\times8$ 像素區塊內亮度或顏色的變
 每次新增的格子大致橫跨蛇身，依序連接各次的中心點便可估計蛇身中線。韌體將中線平滑後等距取樣，起步前依紅色標記辨別頭尾，行進時則參考前一張影像。最後，韌體沿中線尋找間距與八個關節相符的綠色條紋。若條紋不清楚，則由中線長度與關節間距估計各關節位置。
 
 \clearpage
-\subsection{Sequential DWC 推論電路}
+\subsection{Policy Inference}
 \label{sec:dwc}
 
 處理器根據八個關節的位置求出蛇身中心，再利用場地地圖算出最近的膠帶或邊界與蛇身中心的距離及方向。每次決策時，處理器從目前時間往前每隔 0.3 秒選取一筆紀錄，共取十筆。歷史資料不足時，沿用最早的一筆。每筆包含六個數值，分別是當時與目前航向之差的餘弦及正弦、最近障礙物的距離、指向該障礙物的單位向量之 $x$ 與 $y$ 分量，以及距今經過的時間。再加上三次動作、兩個中繼點的相對座標、步態相位的正弦與餘弦及蛇身中心位移，共有 $10\times6+3\times4+2\times2+2+2=80$ 個輸入值。
@@ -479,16 +500,16 @@ JPEG 以一組係數描述每個 $8\times8$ 像素區塊內亮度或顏色的變
 \begin{figure}[H]
   \centering
   \dwcDatapath
-  \caption{DWC 兩層 LUT 共用的 datapath。L1 與 L2 分別表示第一層與第二層。$n$ 表示目前讀到真值表的第幾個位元組，從 0 起算。圖中各處的 \texttt{code} 來自同一記憶體讀取埠，控制器依目前狀態決定其用途。}
+  \caption{DWC 的兩層共用同一組查表電路。第一層（L1）將查表結果存入暫存器，供第二層（L2）選取。第二層每產生 64 個位元，就以其中 1 的個數 $k$ 選出一個步態參數。}
   \label{fig:dwc}
 \end{figure}
 
-圖~\ref{fig:dwc} 的三個 block RAM (BRAM) 依使用順序存放輸入編號、門檻、真值表與步態參數對照表（下稱動作表）。程式計數器 (PC) 提供埠 A 的讀取位址，每次讀出八個資料位元及一個標記位元。埠 B 依輸入編號讀取觀測值。為讓無號比較器處理負數，電路使用 $q+32768$ 表示輸入，並以 $\max(t-1,-32768)+32768$ 表示門檻。門檻預先減一，便能用硬體的「大於」比較完成原本的「大於或等於」判斷。
+圖~\ref{fig:dwc} 依功能分開畫出真值表與步態參數對照表（下稱動作表）。實作時，兩者與輸入編號、門檻依使用順序存入三個 block RAM (BRAM)。程式計數器 (PC) 提供埠 A 的讀取位址，每次讀出八個資料位元及一個標記位元。埠 B 依輸入編號讀取觀測值。為讓無號比較器處理負數，電路使用 $q+32768$ 表示輸入，並以 $\max(t-1,-32768)+32768$ 表示門檻。門檻預先減一，便能用硬體的「大於」比較完成原本的「大於或等於」判斷。
 
 每張真值表占八個位元組。位址的高三位選擇位元組，低三位選擇其中一個位元。第一層的結果依序移入 256 位元暫存器，供第二層讀取。第二層每 64 個輸出決定一個步態參數。若其中有 $k$ 個 1，電路便從動作表取出編號 $k$ 的 16 位元數值。由於表內編號由 64 遞減至 0，計數器只需從 $k$ 開始，每讀完一筆加一。計數到 64 時，電路恰好讀到編號 $k$ 的資料。
 
 \clearpage
-\subsection{步態生成與伺服控制電路}
+\subsection{Gait Generation}
 \label{sec:gait}
 
 DWC 每秒更新一次步態參數，但每個關節的角度在這段時間內仍須隨蛇身擺動而改變。因此，步態控制器每 20 ms 更新一次各關節的相位，據此計算目標角度。令 $\phi_i$ 為第 $i$ 個關節的相位，$r$ 與 $b$ 分別為八個關節共用的振幅與轉向偏移量，則第 $i$ 個關節的目標角度為
@@ -500,7 +521,7 @@ DWC 每秒更新一次步態參數，但每個關節的角度在這段時間內�
 \begin{figure}[H]
   \centering
   \gaitDatapath
-  \caption{步態控制器的 fixed-point 運算電路。控制器透過記憶體埠 A 讀取指令及讀寫變數，DWC 則使用埠 B。累加器的符號位可用來判斷是否保留前次結果，以及何時結束伺服脈波。}
+  \caption{八個關節共用的步態運算電路。上方的多工器選擇將乘積加到累加器原值或零。執行脈波指令時，電路以同一條運算路徑倒數，直到 $P$ 變成負數，結束指定關節的脈波。}
   \label{fig:gait}
 \end{figure}
 

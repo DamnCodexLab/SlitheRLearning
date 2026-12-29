@@ -32,196 +32,558 @@
 }
 
 \newcommand{\systemArchitecture}{%
-\begin{tikzpicture}[schematic]
-\draw[region] (0,0) rectangle (16.9,8.75);
-\node[tag] at (6.35,8.39) {NEXYS A7-100T \quad / \quad cv\_top};
-\node[box=3.2] (rx) at (2.1,6.9) {\textbf{Ethernet RX}\\RMII 50 MHz};
-\node[box=3.5] (jpg) at (8.15,6.9) {\textbf{JPEG decoder}\\80 MHz};
-\node[box=3.3] (pix) at (14.55,6.9) {\textbf{Pixel mapper}\\80 MHz};
-\node[mem=3.3] (pl) at (14.55,4.15) {\textbf{Image planes}\\80 MHz};
-\node[box=3.5] (cpu) at (8.15,4.15) {\textbf{MicroBlaze V}\\80 MHz};
-\node[box=3.5] (dw) at (8.15,1.3) {\textbf{Sequential DWC}\\100 MHz};
-\node[box=3.3] (gt) at (14.55,1.3) {\textbf{Gait controller}\\100 MHz};
-\node (pi) at (2.1,9.5) {Camera + Pi};
-\draw[d] (pi) -- node[lab,right,pos=.7]{RXD [1:0]} (rx);
-\draw[d] (rx) -- node[lab,above]{head [8:0]} node[lab,below]{head\_valid} (jpg);
-\draw[c] ([xshift=-1.36cm]jpg.south) -- ++(0,-.38) -| node[sig,pos=.27]{take} (rx.south);
-\draw[d] (jpg) -- node[lab,above]{RGB [23:0]} node[lab,below]{pair, line} (pix);
-\draw[d] (pix) -- node[lab,right]{3 flags\\$x,y$ (9 each)} (pl);
-\draw[c] ([yshift=3mm]cpu.east) -- node[sig,above]{start, cmd, point} ([yshift=3mm]pl.west);
-\draw[d] ([yshift=-3mm]pl.west) -- node[lab,below]{cells, statistics} ([yshift=-3mm]cpu.east);
-\draw[c] (pl.west) -- node[sig]{busy} (cpu.east);
-\draw[d] ([xshift=-8mm]cpu.south) -- node[lab,left]{request\\UART} ([xshift=-8mm]dw.north);
-\draw[d] ([xshift=8mm]dw.north) -- node[lab,right]{reply\\UART} ([xshift=8mm]cpu.south);
-\draw[d] ([yshift=2.7mm]dw.east) -- node[lab,above]{actions} ([yshift=2.7mm]gt.west);
-\draw[d] ([yshift=-2.7mm]gt.west) -- node[lab,below]{gait state} ([yshift=-2.7mm]dw.east);
-\draw[d] (gt.south) -- (14.55,-.53) node[below]{8 servo outputs};
-\node[ctl=3.2] (frame) at (2.1,4.15) {\textbf{Frame control}\\80 MHz};
-\draw[c] (jpg.south) -- ++(0,-.82) -| node[sig,pos=.28]{done, failed} (frame.north);
-\draw[c] ([yshift=2.7mm]cpu.west) -- node[sig,above]{next\_picture} ([yshift=2.7mm]frame.east);
-\draw[c] (6.33,4.42) -- (6.33,5.37) -| node[sig,pos=.44]{next\_picture (clear)} ([xshift=-1.12cm]pl.north);
-\fill[ctrl] (6.33,4.42) circle (1.45pt);
-\draw[c] ([yshift=-2.7mm]frame.east) -- node[sig,below]{frame status} ([yshift=-2.7mm]cpu.west);
-\draw[d] (.53,1.7) -- (1.72,1.7) node[right]{Data bus};
-\draw[c] (.53,.97) -- (1.72,.97) node[right]{Control};
+\begingroup
+\definecolor{ocean}{HTML}{235C83}
+\definecolor{pine}{HTML}{106354}
+\definecolor{amber}{HTML}{A55413}
+\begin{tikzpicture}[
+  every node/.style={font=\schematicfont\fontsize{8}{9}\selectfont,
+    text=ink,align=center,inner sep=0pt},
+  panel/.style={fill=##1!3,draw=##1!58,line width=.55pt},
+  title/.style={text=##1,font=\schematicfont\bfseries\fontsize{8.6}{9.6}\selectfont},
+  part/.style={draw=##1,fill=white,line width=.74pt},
+  data/.style={draw=##1,line width=.85pt,-{Stealth[length=2mm,width=1.65mm]}},data/.default=ocean,
+  control/.style={draw=amber,line width=.65pt,dash pattern=on 2.6pt off 1.35pt,
+    -{Stealth[length=1.85mm,width=1.45mm]}},
+  pin/.style={text=##1,font=\schematicfont\fontsize{7}{8}\selectfont},pin/.default=ocean]
+% Edge-triggered interface, bus width and memory-bank symbols.
+\newcommand{\edgepin}[3]{\draw[##1,line width=.7pt]
+  (##2-.105,##3)--(##2,##3+.14)--(##2+.105,##3);}
+\newcommand{\widthmark}[4]{%
+  \draw[##1,line width=.7pt] (##2-.075,##3-.11)--(##2+.075,##3+.11);
+  \node[pin=##1] at (##2,##3+.26) {##4};}
+\newcommand{\bankicon}[3]{%
+  \begin{scope}[shift={(##2,##3)},scale=.80]
+  \foreach \i in {0,1,2}{
+    \draw[draw=##1,line width=.55pt,fill=##1!12]
+      (-.58+.095*\i,-.32+.095*\i) rectangle ++(.97,.46);}
+  \foreach \x in {-.15,.095,.34}{\draw[##1,thin] (\x,-.13)--++(0,.46);}
+  \draw[##1,thin] (-.39,.1)--++(.97,0);
+  \end{scope}}
+% Each region points to its detailed diagram or subsection.
+\draw[panel=ocean] (0,9.27) rectangle (5.27,12.48);
+\draw[panel=ocean] (7.30,12.48)--(16.88,12.48)--(16.88,3.96)
+  --(12.40,3.96)--(12.40,9.27)--(7.30,9.27)--cycle;
+\draw[panel=ocean] (0,3.96) rectangle (9.94,7.52);
+\draw[panel=pine] (0,0) rectangle (10.24,3.12);
+\draw[panel=pine] (11.34,0) rectangle (16.88,3.12);
+\foreach \x/\y/\w/\col/\name in {
+  0/12.48/5.27/ocean/Ethernet interface,
+  7.30/12.48/9.58/ocean/Image processing,
+  0/7.52/3.78/ocean/System controller,
+  0/3.12/6.44/pine/Policy inference,
+  11.34/3.12/5.54/pine/Gait generation}{
+  \fill[\col!12] (\x+.015,\y-.015) rectangle ++(\w-.03,-.69);
+  \node[title=\col,anchor=west] at (\x+.22,\y-.36) {\name};}
+\node[pin,anchor=east] at (5.07,12.12) {\hyperref[fig:ethernet]{Fig.~\ref*{fig:ethernet}}};
+\node[pin,anchor=east] at (16.66,12.12) {\hyperref[fig:stream]{Fig.~\ref*{fig:stream}}};
+\node[pin] at (5.30,7.16) {\hyperref[sec:controller]{Sec.~\ref*{sec:controller}}};
+\node[pin=pine,anchor=east] at (6.18,2.76) {\hyperref[fig:dwc]{Fig.~\ref*{fig:dwc}}};
+\node[pin=pine,anchor=east] at (16.65,2.76) {\hyperref[fig:gait]{Fig.~\ref*{fig:gait}}};
+
+% Ethernet and image datapath. Center the blocks on the stream.
+\draw[part=ocean] (1.00,9.79) rectangle (2.30,11.29);
+\node[title=ocean] at (1.65,10.94) {RMII};
+\node[pin] at (1.65,10.62) {RX};
+\draw[ocean,line width=.68pt] (1.20,10.14)--++(.10,0)--++(0,.24)--++(.22,0)
+  --++(0,-.24)--++(.18,0)--++(0,.24)--++(.22,0)--++(0,-.24)--++(.18,0);
+\edgepin{ocean}{1.23}{9.79}
+\draw[part=ocean] (3.40,9.79) rectangle (4.88,11.29);
+\node[title=ocean,font=\schematicfont\bfseries\fontsize{7.8}{9}\selectfont] at (4.14,10.94) {RX buffer};
+\bankicon{ocean}{4.14}{10.32}
+\edgepin{ocean}{3.63}{9.79}
+\draw[data] (.08,10.54)--(1.00,10.54);
+\widthmark{ocean}{.50}{10.54}{2}
+\node[pin] at (.50,10.26) {RXD};
+\draw[data] (2.30,10.54)--(3.40,10.54);
+\node[pin] at (2.85,10.78) {CDC};
+
+\draw[part=ocean] (7.76,9.79) rectangle (9.56,11.29);
+\node[title=ocean] at (8.66,10.54) {JPEG\\decoder};
+\edgepin{ocean}{8.00}{9.79}
+\draw[data] (4.88,11.04)--(7.76,11.04);
+\node[pin] at (6.32,11.28) {JPEG stream};
+\draw[control] (4.88,10.54)--(7.76,10.54);
+\node[pin=amber] at (6.32,10.76) {Valid};
+\draw[control] (7.76,10.04)--(4.88,10.04);
+\node[pin=amber] at (6.32,10.26) {Take};
+
+\draw[part=ocean] (13.40,9.79) rectangle (15.88,11.29);
+\node[title=ocean] at (14.64,10.54) {Pixel mapper};
+\edgepin{ocean}{13.65}{9.79}
+\foreach \y/\lab/\w in {11.04/RGB/24,10.54/{Pair, line}/{10+11}}{
+  \draw[data] (9.56,\y)--(13.40,\y);
+  \widthmark{ocean}{12.54}{\y}{\w}
+  \node[pin] at (10.99,\y+.22) {\lab};}
+\draw[fill=amber!6,draw=amber,line width=.72pt]
+  (11.74,9.75)--(12.00,9.75) arc(-90:90:.27)--(11.74,10.29)--cycle;
+\draw[control] (9.56,10.14)--(11.74,10.14);
+\node[pin=amber] at (10.49,9.91) {Pair valid};
+\draw[control] (12.27,10.02)--(13.40,10.02);
+\node[pin=amber] at (12.84,10.23) {EN};
+
+% The two inputs of the AND gate select valid pairs in the requested frame.
+\node[ellipse,draw=amber,fill=amber!5,line width=.74pt,minimum width=2.32cm,
+  minimum height=1.60cm,title=amber] (selector) at (2.03,5.54) {Frame\\selector};
+\draw[control] (8.66,9.79)--(8.66,8.91)--(4.06,8.91)--(4.06,0 |- selector.44)--(selector.44);
+\node[pin=amber] at (6.29,9.12) {Start, done, error};
+\draw[control] (selector.18)--(4.52,0 |- selector.18)--(4.52,8.34)--(11.27,8.34)--(11.27,9.90)--(11.74,9.90);
+\node[pin=amber] at (7.61,8.56) {Frame selected};
+
+% The memory and writeback loop are detailed in the accelerator figure.
+\draw[part=ocean] (13.05,4.56) rectangle (16.23,6.78);
+\node[title=ocean] at (14.64,6.24) {Mask accelerator};
+\node[pin] at (14.64,5.71) {512 cells / cycle};
+\node[pin] at (14.64,5.15) {\hyperref[fig:planes]{Fig.~\ref*{fig:planes}}};
+\edgepin{ocean}{13.32}{4.56}
+\draw[control] (14.22,9.79)--(14.22,6.78);
+\draw[data] (15.50,9.79)--(15.50,6.78);
+\node[pin=amber,anchor=east] at (14.05,8.41) {Mask write\\enables};
+\node[pin,anchor=east] at (15.36,8.41) {Cell\\$(x,y)$};
+
+% Interface names label the interconnects instead of subdividing the CPU.
+\draw[part=ocean] (6.66,4.56) rectangle (9.54,6.78);
+\node[title=ocean] at (8.10,5.67) {MicroBlaze V};
+\coordinate (request) at (6.07,0 |- selector.-5);
+\draw[control] (6.66,0 |- request)--(selector.-5);
+\node[pin=amber] at (4.98,5.71) {Next frame};
+\fill[amber] (request) circle (1.3pt);
+\draw[control] (request)--(6.07,7.78)--(13.48,7.78)--(13.48,6.78);
+\node[pin=amber] at (10.79,8.00) {Clear masks};
+\draw[control] (selector.-37)--(6.66,0 |- selector.-37);
+\node[pin=amber] at (4.98,4.70) {Frame status};
+\node[pin,font=\schematicfont\bfseries\fontsize{7.5}{8}\selectfont] at (11.295,7.08) {MMIO};
+\draw[data] (13.05,6.46)--(9.54,6.46);
+\node[pin] at (11.295,6.68) {Mask bits};
+\draw[control] (9.54,5.89)--(13.05,5.89);
+\node[pin=amber] at (11.295,6.11) {Mask command};
+\draw[control] (13.05,5.32)--(9.54,5.32);
+\node[pin=amber] at (11.295,5.54) {Busy};
+\draw[data] (13.05,4.79)--(9.54,4.79);
+\node[pin] at (11.295,5.01) {Count, $\sum x$, $\sum y$};
+
+% Policy / gait interface. Only the shared RAM crosses the functional boundary.
+\draw[part=pine] (.58,.46) rectangle (3.48,1.96);
+\node[title=pine] at (2.03,1.61) {DWC memory};
+\foreach \x in {1.21,1.80,2.39}{
+  \draw[pine,fill=pine!9,line width=.60pt] (\x,.78) rectangle ++(.46,.57);
+  \foreach \y in {.97,1.16}{\draw[pine,thin] (\x,\y)--++(.46,0);}}
+\edgepin{pine}{.84}{.46}
+\draw[part=pine] (6.66,.46) rectangle (9.54,1.96);
+\node[title=pine] at (8.10,1.21) {Sequential DWC};
+\edgepin{pine}{6.93}{.46}
+\draw[data] (7.37,4.56)--(7.37,1.96);
+\draw[data=pine] (8.83,1.96)--(8.83,4.56);
+\node[pin,font=\schematicfont\bfseries\fontsize{7.5}{8}\selectfont] at (8.10,3.55) {UART};
+\node[pin,anchor=east] at (7.18,3.55) {Observation};
+\node[pin=pine,anchor=west] at (9.02,3.55) {Action, gait state};
+\draw[data=pine] (6.66,1.55)--(3.48,1.55);
+\node[pin=pine] at (5.07,1.80) {Address};
+\draw[data=pine] (3.48,.87)--(6.66,.87);
+\node[pin=pine] at (5.07,.62) {Code, data};
+\draw[part=pine] (11.69,.46) rectangle (13.35,1.96);
+\node[title=pine] at (12.52,1.61) {Gait RAM};
+\draw[pine,fill=pine!8,line width=.65pt] (11.92,.80) rectangle (13.12,1.32);
+\draw[pine,line width=.65pt] (12.52,.80)--(12.52,1.32);
+\node[pin=pine] at (12.22,1.06) {B};
+\node[pin=pine] at (12.82,1.06) {A};
+\edgepin{pine}{11.96}{.46}
+\edgepin{pine}{13.08}{.46}
+\draw[part=pine] (14.54,.46) rectangle (15.89,1.96);
+\node[title=pine] at (15.215,1.63) {CPG};
+\draw[pine,line width=.75pt] (14.69,1.06)--++(.09,0)--++(0,.26)--++(.15,0)--++(0,-.26)
+  --++(.22,0)--++(0,.26)--++(.31,0)--++(0,-.26)--++(.28,0);
+\node[pin=pine] at (15.215,.82) {PWM};
+\foreach \a/\b/\w in {9.54/11.69/9,13.35/14.54/36}{
+  \draw[draw=pine,line width=.85pt,Stealth-Stealth] (\a,1.21)--(\b,1.21);
+  \pgfmathsetmacro{\midbus}{(\a+\b)/2}
+  \widthmark{pine}{\midbus}{1.21}{\w}}
+\draw[data=pine] (15.89,1.21)--(16.86,1.21);
+\widthmark{pine}{16.36}{1.21}{8}
+\node[pin=pine] at (16.36,.93) {Servo};
+\end{tikzpicture}%
+\endgroup%
+}
+
+% Ethernet receive path. The ring buffer releases only verified packets.
+\newcommand{\ethernetInterface}{%
+\begin{tikzpicture}[
+every node/.style={align=center,font=\pinsize,text=wire,inner sep=0pt},
+blk/.style={draw=wire,fill=wire!5,line width=.85pt},
+lbl/.style={font=\schematicfont\bfseries\fontsize{10}{11}\selectfont},
+bus/.style={draw=wire,line width=1pt,-{Stealth[length=2.1mm]}},
+en/.style={draw=ctrl,dash pattern=on 2.8pt off 1.6pt,line width=.75pt,-{Stealth[length=1.8mm]}},
+sig/.style={text=ctrl,font=\schematicfont\fontsize{9}{10}\selectfont}]
+\draw[blk] (1.5,2.35) rectangle (3.48,3.66);
+\node[lbl] at (2.49,3.03) {RMII\\receiver};
+\draw[wire] (1.72,2.35)--++(.1,.14)--++(.1,-.14);
+\draw[bus] (.03,3.02)--(1.5,3.02);
+\node at (.71,3.34) {RXD[1:0]};
+\draw[blk] (5.42,1.78) rectangle (7.61,3.66);
+\node[lbl] at (6.515,3.02) {Packet\\parser};
+\draw[bus] (3.48,3.02)--(5.42,3.02);
+\node at (4.45,3.34) {Byte [7:0]};
+\draw[blk] (1.5,.49) rectangle (3.48,1.39);
+\node[lbl] at (2.49,.94) {CRC-32};
+\draw[bus] (4.39,3.02)--(4.39,1.86)--(2.49,1.86)--(2.49,1.39);
+\fill[wire] (4.39,3.02) circle(1.45pt);
+\draw[en] (3.48,.94)--(6.51,.94)--(6.51,1.78);
+\node[sig] at (4.92,1.21) {CRC OK};
+\draw[blk] (10.7,.35) rectangle (13.52,3.66);
+\fill[wire!13] (10.72,1.7) rectangle (13.5,2.36);
+\node[lbl] at (12.11,2.03) {Ring buffer};
+\node at (12.11,1.41) {128K $\times$ 9 BRAM};
+\draw[wire] (10.94,.35)--++(.1,.14)--++(.1,-.14);
+\draw[bus] (7.61,3.02)--(10.7,3.02);
+\node at (9.155,3.34) {JPEG byte [7:0]};
+\draw[en] (7.61,2.02)--(10.7,2.02);
+\node[sig] at (9.155,2.31) {RX event [1:0]};
+\node[sig] at (9.155,1.46) {MARK / DATA\\KEEP / DROP};
+\draw[blk] (15.27,.35) rectangle (16.92,3.66);
+\node[lbl] at (16.095,2.04) {JPEG\\decoder};
+\draw[bus] (13.52,3.02)--(15.27,3.02);
+\node at (14.4,3.34) {Data [7:0]};
+\draw[bus] (13.52,2.26)--(15.27,2.26);
+\node at (14.4,2.54) {Frame start};
+\draw[en] (13.52,1.48)--(15.27,1.48);
+\node[sig] at (14.4,1.77) {Valid};
+\draw[en] (15.27,.71)--(13.52,.71);
+\node[sig] at (14.4,1) {Take};
 \end{tikzpicture}%
 }
 
+% The decoder in (a) supplies both inputs to the parallel paths in (b).
 \newcommand{\pixelPipeline}{%
-\begin{tikzpicture}[schematic]
-\node[tag] at (0,7.65) {A \quad JPEG 4:2:2 \quad / \quad 80 MHz};
-\node[box=2.6] (b) at (1.4,6.55) {Bit buffer\\48 bits};
-\node[box=3.15] (h) at (5.65,6.55) {Huffman\\decoder};
-\node[box=3.45] (q) at (10.3,6.55) {Zigzag address\\dequantization};
-\node[mem=3.05] (co) at (15.15,6.55) {Coefficient\\banks A / B};
-\draw[d] (b) -- node[lab,above]{prefix} (h);
-\draw[d] (h) -- node[lab,above]{value} (q);
-\draw[d] (q) -- node[lab,above]{16} (co);
-\draw[c] (h.south) -- ++(0,-.43) -| node[sig,pos=.25]{bits used} (b.south);
-\node[box=3.05] (v) at (15.15,4.25) {Column IDCT};
-\node[mem=3.45] (i) at (10.3,4.25) {Intermediate\\banks A / B};
-\node[box=3.15] (r) at (5.65,4.25) {Row IDCT\\clamp to 8 bits};
-\node[mem=2.6] (s) at (1.4,4.25) {Y, Cb, Cr\\banks A / B};
-\draw[d] (co) -- node[lab,right]{$8\times16$} (v);
-\draw[d] (v) -- node[lab,above]{$2\times18$} (i);
-\draw[d] (i) -- node[lab,above]{$8\times18$} (r);
-\draw[d] (r) -- node[lab,above]{$2\times8$} (s);
-\draw[gridline] (3.4,3.12) -- (16.75,3.12);
-\node[tag] at (3.52,2.77) {B \quad PIXEL PAIR TO FLOOR CELL};
-\node[box=2.6] (conv) at (1.4,1.5) {Pair average\\YCbCr to RGB};
-\node[box=3.15] (diff) at (5.65,1.5) {Max, min\\channel differences};
-\node[box=3.45] (col) at (10.3,1.5) {Hue, saturation\\brightness tests};
-\node[mem=3.15] (map) at (5.65,-.42) {4 map banks};
-\node[box=3.45] (bi) at (10.3,-.42) {Bilinear\\interpolation};
-\node[reg=3.05,minimum height=2.24cm] (res) at (15.15,.54) {Output register\\3 color flags\\$x[8:0], y[8:0]$};
-\draw[d] (s) -- node[lab,right]{2Y, Cb, Cr} (conv);
-\draw[d] (conv) -- node[lab,above]{24} (diff);
-\draw[d] (diff) -- (col);
-\draw[d] (col.east) -- (res.west |- col);
-\draw[d] (1.4,-.42) -- node[lab,above]{pair, line} (map);
-\draw[d] (map) -- node[lab,above]{$4\times32$} (bi);
-\draw[d] (bi.east) -- (res.west |- bi);
-\draw[c] (12.8,-1.26) -| node[sig,pos=.23]{valid, in bounds} (res.south);
+\begin{tikzpicture}[schematic,
+  every node/.style={align=center,font=\pinsize,text=wire,inner sep=0pt},
+  unit/.style={box=##1,font=\diagsize\bfseries,inner sep=1.5pt,minimum height=1.32cm},
+  store/.style={unit=##1,draw=ram,fill=ram!6,text=ram},
+  heading/.style={tag,font=\diagsize\bfseries},
+  bus/.style={d,-{Stealth[length=2mm]}},
+  en/.style={c,-{Stealth[length=1.8mm]}}]
+% Quantization bytes and scan bytes share the receive port.
+\node[heading] at (0,9.18) {(a) \quad JPEG decoder \enspace (4:2:2, 80 MHz)};
+\node[store=1.62,minimum height=3.51cm] (rx) at (.84,6.835) {Ring\\buffer};
+\node[unit=2.42] (huff) at (4.70,7.93) {Huffman\\decoder\\{\pinsize\mdseries 48-bit buffer}};
+\node[store=2.42] (quant) at (4.70,5.74) {Quantization\\tables\\{\pinsize\mdseries $128\times 8$ bits}};
+\node[unit=2.20,minimum height=3.51cm] (deq) at (8.86,6.835) {Zigzag\\lookup\\[6pt]Dequantizer};
+\node[unit=1.88] (idct) at (12.38,7.93) {2-D IDCT\\{\pinsize\mdseries Columns}\\{\pinsize\mdseries then rows}};
+\node[unit=2.28] (pair) at (15.76,7.93) {Pixel pair\\{\pinsize\mdseries Average luma}\\{\pinsize\mdseries YCbCr to RGB}};
+\draw[bus] (rx.east |- huff)--node[lab,above]{Byte [7:0]} (huff);
+\draw[bus] (2.57,7.93) node[dot]{} |- (quant);
+\draw[bus] (huff)--node[lab,above]{Value [11:0]} node[lab,below]{Pos. [5:0]} (deq.west |- huff);
+\draw[bus] (huff)--node[lab,right]{Index [6:0]} (quant);
+\draw[bus] (quant)--node[lab,above]{Scale [7:0]} (deq.west |- quant);
+\draw[bus] (deq.east |- idct)--node[lab,above]{Coeff.} node[lab,below]{[15:0]} (idct);
+\draw[bus] (idct)--node[lab,above]{$Y_0,Y_1$} node[lab,below]{$C_b,C_r$} (pair);
+\node[unit=2.28] (counter) at (15.76,5.74) {Pair / line\\counters};
+\draw[en] (idct.south) -- (12.38,5.74) --node[sig,above]{Samples ready} (counter);
+\draw[bus] (counter.north)--node[lab,left]{Pair, line} (pair.south);
+\draw[gridline] (0,4.62)--(16.91,4.62);
+
+% Color and position are aligned at the mask write port.
+\node[heading] at (0,4.16) {(b) \quad Pixel pair to binary masks};
+\node[unit=1.68,minimum height=3.98cm] (src) at (.87,1.67) {JPEG\\decoder\\{\pinsize\mdseries (a)}};
+\node[unit=2.38] (diff) at (5.04,3) {Min / max\\{\pinsize\mdseries RGB differences}};
+\node[unit=2.09] (hsv) at (9.06,3) {HSV\\thresholds};
+\node[store=2.38] (lut) at (5.04,.34) {Calibration\\map\\{\pinsize\mdseries 4 banks}};
+\node[unit=2.09] (interp) at (9.06,.34) {Bilinear\\{\pinsize\mdseries interpolation}};
+\node[store=1.90,minimum height=3.98cm] (masks) at (15.95,1.67) {Masks\\[5pt]{\pinsize\mdseries Body}\\{\pinsize\mdseries Head}\\{\pinsize\mdseries Goal}\\[5pt]{\pinsize\mdseries $512\times 320$}};
+\draw[bus] (src.east |- diff)--node[lab,above]{RGB [23:0]} (diff);
+\draw[bus] (diff)--node[lab,above]{Max, range} node[lab,below]{RGB, $\Delta$} (hsv);
+\draw[bus] (src.east |- lut)--node[lab,above]{Pair [9:0]} node[lab,below,pos=.43]{Line [10:0]} (lut);
+\draw[bus] (lut)--node[lab,above]{4 nodes} node[lab,below]{$4\times32$ bits} (interp);
+\draw[bus] (3.53,.34) node[dot]{} -- (3.53,-.98)
+  --node[lab,above]{Offsets (pair [3:0], line [4:0])} (9.06,-.98) -- (interp.south);
+% The mask enables share the same valid and bounds checks.
+\node[ctl=2.38,minimum height=.66cm,text=ctrl] (delay) at (5.04,1.67) {3-cycle delay};
+\draw[en] (src.east)--node[sig,above]{Pair valid} (delay);
+\draw[wire,line width=.85pt,fill=wire!4] (11.92,2.47)--(12.17,2.47)
+  arc[start angle=-90,end angle=90,radius=.53]--(11.92,3.53)--cycle;
+\node at (12.22,3) {\small\&};
+\node at (12.32,3.77) {$\times 3$};
+\draw[bus] (hsv.east |- 0,3.31)--node[lab,above]{3 matches} (11.92,3.31);
+\draw[en] (delay.east)--(10.58,1.67)--(10.58,3.00)--(11.92,3.00);
+\node[ctl=1.64,minimum height=.66cm,text=ctrl] (bounds) at (11.57,1.4) {In bounds};
+\draw[bus] (11.57,.34) node[dot]{} --(bounds);
+\draw[en] (bounds.north)--(11.57,2.69)--(11.92,2.69);
+\draw[wire,line width=.85pt,fill=white] (13.10,-.32) rectangle (13.65,3.66);
+\draw[wire] (13.24,-.32)--++(.135,.16)--++(.135,-.16);
+\node[rotate=90,font=\pinsize\bfseries] at (13.375,1.67) {Output register};
+\draw[bus] (interp)--(13.10,.34);
+\node[lab,anchor=west] at (11.70,.64) {Cell $x,y$};
+\draw[en] (12.70,3)--(13.10,3);
+\draw[en] (13.65,3)--node[sig,above]{Write} node[sig,below]{enables} (15,3);
+\draw[bus] (13.65,.34)--node[lab,above]{$x$ [8:0]} node[lab,below]{$y$ [8:0]} (15,.34);
 \end{tikzpicture}%
 }
 
+% Row-wide RTL and one bit slice of the masked dilation datapath in planes.sv.
 \newcommand{\imagePlanes}{%
-\begin{tikzpicture}[schematic]
-\node[mem=3.3] (colors) at (1.85,7.25) {Green / red / disc\\$16\times32$ bits per row};
-\node[mem=3.3] (work) at (1.85,4.85) {Work planes A, B, C\\512 bits per row};
-\node[box=2.15,minimum height=3.37cm] (mux) at (5.6,6.05) {Plane\\MUXes\\[4pt]source\\mask};
-\draw[d] (colors.east) -- (mux.west |- colors);
-\draw[d] (work.east) -- (mux.west |- work);
-\draw[d] (1.85,8.62) -- node[lab,right]{flags, $x,y$} (colors);
-\node[reg=3.2,minimum height=1.45cm] (rows) at (9.65,7.04) {Above / here / below\\$3\times512$};
-\node[reg=3.2] (mask) at (9.65,4.95) {Aligned mask};
-\draw[d] (mux.east |- rows) -- node[lab,above]{512} (rows);
-\draw[d] (mux.east |- mask) -- node[lab,above]{512} (mask);
-\node[box=3.52] (shift) at (14.85,7.04) {Shift by $\pm 1$ and OR\\4 / 8 neighbors};
-\node[box=3.52] (logic) at (14.85,4.95) {Invert, AND mask\\or seed one cell};
-\draw[d] (rows) -- (shift);
-\draw[d] (shift) -- node[lab,right]{grown} (logic);
-\draw[d] (mask) -- (logic);
-\node[reg=2.9] (wr) at (1.85,2.83) {Result [511:0]};
-\draw[d] (logic.south) -- (14.85,3.8) -| (wr.north);
-\draw[d] (wr.west) -- (-.17,2.83) |- ([yshift=-.28cm]work.west);
-\node[box=3.52] (count) at (14.85,2.45) {Counted bits\\all or newly set};
-\draw[d] (14.85,3.8) node[dot]{} -- (count);
-\draw[d] (rows.north) -- (9.65,8.26) -| (16.94,2.45) -- (count);
-\node[lab] at (13.49,8.26) {here [511:0]};
-\node[box=3.2] (tree) at (9.65,2.45) {9-level adder tree\\3 register stages};
-\draw[d] (count) -- node[lab,above]{512} (tree);
-\node[reg=3.2] (acc) at (9.65,.38) {Accumulators};
-\draw[d] (tree) -- node[lab,right]{$n,\ \sum x$, first $x$} (acc);
-\draw[d] (acc) -- (16.55,.38) node[lab,midway,above]{count, $\sum x,\sum y$, sample};
-\node[ctl=3.3] (ct) at (1.85,.38) {Command register\\row counter};
-\draw[c] (ct.north) -- node[sig,right]{write enable} (wr.south);
-\draw[c] ([yshift=2mm]ct.east) -| node[sig,pos=.68,right]{from, with} (mux.south);
-\draw[c] ([yshift=-2mm]ct.east) -- node[sig,above]{row index} ([yshift=-2mm]acc.west);
+\begin{tikzpicture}[schematic,
+  every node/.style={align=center,text=wire,font=\schematicfont\fontsize{8}{9}\selectfont,inner sep=0pt},
+  nameplate/.style={font=\schematicfont\bfseries\fontsize{8}{9}\selectfont},
+  heading/.style={tag,font=\diagsize\bfseries},
+  ff/.style={reg=##1,minimum height=.62cm,inner sep=1.2pt},
+  bus/.style={d,line width=.85pt,-{Stealth[length=1.75mm]}},
+  en/.style={c,line width=.70pt,-{Stealth[length=1.60mm]}},
+  note/.style={inner sep=1.6pt},
+  select/.style={note,text=ctrl},
+  logic/.style={draw=wire,fill=wire!4,line width=.78pt}]
+\newcommand{\rowbus}[2]{%
+  \draw[wire,line width=.7pt] (##1-.075,##2-.10)--(##1+.075,##2+.10);
+  \node at (##1,##2+.25) {512};}
+\node[heading] at (0,10.08) {(a) \quad Mask accelerator};
+% The source shift register and the mask delay share the same read enable.
+\node[mem=2.12,minimum height=3.46cm,text=ram] (ram) at (1.10,7.67)
+  {{\pinsize\bfseries Mask RAM}\\[6pt]Body, head, goal\\[4pt]Work A, B, C};
+\node[ff=1.80] (above) at (4.97,9.04) {Above};
+\node[ff=1.80] (here) at (4.97,8.06) {Here};
+\node[ff=1.80] (below) at (4.97,7.08) {Below};
+\draw[bus] (ram.east |- below)--node[note,above]{Source row} (below);
+\draw[bus] (below)--(here);
+\draw[bus] (here)--(above);
+\node[ff=1.50] (next) at (4.19,6.20) {Mask next};
+\node[ff=1.05] (mask) at (5.91,6.20) {Mask};
+\draw[bus] (ram.east |- next)--node[note,above]{Mask} (next);
+\draw[bus] (next)--(mask);
+% The 512 column circuits use overlapping neighborhoods of the same rows.
+\draw[logic] (7.56,5.79) rectangle (9.61,9.39);
+\node[nameplate] at (8.585,9.07) {Cell array (b)};
+\foreach \y/\i in {8.40/0,7.70/1,6.52/511}{
+  \draw[wire,fill=white,line width=.65pt] (7.85,\y-.26) rectangle (9.32,\y+.26);
+  \node at (8.585,\y) {Cell \i};}
+\node at (8.585,7.14) {$\vdots$};
+\foreach \src/\y in {above/9.04,here/8.06,below/7.08,mask/6.20}{
+  \draw[bus] (\src.east)--(7.56,\y);
+  \rowbus{6.91}{\y}}
+% Full writeback and the bits selected for counting are latched on the same edge.
+\node[ff=1.52,nameplate,minimum height=.83cm] (result) at (11.32,8.70) {Result};
+\node[ff=1.52,nameplate,minimum height=.83cm] (counted) at (11.32,6.55) {Counted};
+\foreach \dst/\y in {result/8.70,counted/6.55}{
+  \draw[bus] (9.61,\y)--(\dst.west);
+  \rowbus{10.07}{\y}}
+\draw[bus] (result.north)--(11.32,9.84)--node[note,above,pos=.35]{Writeback [511:0] to A, B or C} (1.10,9.84)--(ram.north);
+\node[box=1.58,inner sep=1pt] (tree) at (13.37,6.55) {{\bfseries Adder tree}\\9 levels};
+\node[ff=1.65,minimum height=1.0cm] (acc) at (16.03,6.55) {Frame\\sums};
+\draw[bus] (counted)--(tree);
+\draw[bus] (tree)--(acc);
+\node at (14.72,6.81) {$n_y,\,s_y$};
+% One processor issues the command and reads the accumulated statistics via MMIO.
+\node[box=16.82,minimum height=.68cm,font=\pinsize\bfseries] (cpu) at (8.45,3.83) {MicroBlaze V};
+\node[ctl=4.42,minimum height=.66cm,text=ctrl] (ctrl) at (2.25,5.17) {Command register \& row counter};
+\draw[en] (.52,0 |- cpu.north)--node[select,right]{Start, command} (.52,0 |- ctrl.south);
+\draw[en] (3.24,0 |- ctrl.south)--node[select,right]{Busy} (3.24,0 |- cpu.north);
+\draw[en] (ram.south |- ctrl.north)--node[select,right]{Bank, row} (ram.south);
+\draw[en] (4.46,5.36)--node[select,above]{Mode, new only} (8.585,5.36)--(8.585,5.79);
+\draw[en] (4.46,4.98)--(15.54,4.98)--(15.54,6.05);
+\node[select] at (12.10,5.21) {Aligned row index $y$};
+\draw[bus] (acc.south)--(acc.south |- cpu.north);
+\node[note,anchor=east] at (15.91,4.55) {Count, $\sum x$, $\sum y$};
+\begin{scope}[yshift=-.80cm]
+\draw[gridline] (0,4.02)--(16.90,4.02);
+
+% Masked dilation: OR the cross, optionally include the diagonals, then apply the mask.
+\node[heading] at (0,3.67) {(b) \quad Masked dilation \quad (cell $x$ of 512)};
+\foreach \i in {-1,0,1}{
+  \foreach \j in {-1,0,1}{
+    \ifnum\numexpr\i*\j\relax=0
+      \draw[wire,fill=wire!12,line width=.6pt] (1.92+.66*\i,1.87+.66*\j) rectangle ++(.66,.66);
+    \else
+      \draw[ctrl,dashed,line width=.7pt,fill=ctrl!4] (1.92+.66*\i,1.87+.66*\j) rectangle ++(.66,.66);
+    \fi}}
+\fill[wire] (2.25,2.20) circle (1.5pt);
+\foreach \x/\lab in {1.59/{x-1},2.25/x,2.91/{x+1}}
+  \node at (\x,.94) {$\lab$};
+\foreach \y/\lab in {2.86/Above,2.20/Here,1.54/Below}
+  \node[anchor=east] at (1.15,\y) {\lab};
+\newcommand{\orgate}[2]{%
+  \begin{scope}[shift={(##1,##2)}]
+  \draw[logic] (-.55,-.38) .. controls (.10,-.38) and (.31,-.33) .. (.55,0)
+    .. controls (.31,.33) and (.10,.38) .. (-.55,.38)
+    .. controls (-.39,.13) and (-.39,-.13) .. cycle;
+  \node[nameplate] at (0,0) {OR};
+  \end{scope}}
+\newcommand{\andgate}[2]{%
+  \begin{scope}[shift={(##1,##2)}]
+  \draw[logic] (0,-.38)--(.62,-.38) arc[start angle=-90,end angle=90,radius=.38]--(0,.38)--cycle;
+  \node[nameplate] at (.45,0) {AND};
+  \end{scope}}
+\orgate{5.16}{2.40}
+\orgate{5.16}{1.39}
+\draw[bus] (3.24,2.40)--node[note,above]{Cross} node[note,below]{5 bits} (4.73,2.40);
+\draw[bus] (3.24,1.39)--node[note,above]{Corners} node[note,below]{4 bits} (4.73,1.39);
+\orgate{7.12}{1.56}
+\draw[bus] (5.71,1.39)--(6.65,1.39);
+\draw[bus] (5.71,2.40)--(8.22,2.40);
+\draw[bus] (6.13,2.40) node[dot]{}--(6.13,1.73)--(6.65,1.73);
+\draw[logic,rounded corners=5pt] (8.22,1.17) rectangle (8.90,2.79);
+\node[font=\schematicfont\bfseries\fontsize{7}{8}\selectfont] at (8.56,1.98) {Mux};
+\node at (8.56,2.40) {0};
+\node at (8.56,1.56) {1};
+\draw[bus] (7.67,1.56)--(8.22,1.56);
+\draw[en] (8.56,.44)--(8.56,1.17);
+\node[select] at (8.56,.23) {8-neighbor mode};
+\andgate{10.42}{1.81}
+\draw[bus] (8.90,1.98)--node[note,above]{Grown} (10.42,1.98);
+\draw[bus] (9.99,.94)--(9.99,1.64)--(10.42,1.64);
+\node at (9.99,.72) {Mask$[x]$};
+% counted[x] = kept[x] AND NOT (only_new AND here[x]).
+\draw[bus] (11.42,1.81)--(16.87,1.81);
+\node at (15.94,2.08) {Result$[x]$};
+\andgate{14.41}{.75}
+\draw[bus] (13.88,1.81) node[dot]{}--(13.88,.92)--(14.41,.92);
+\andgate{12.19}{.58}
+\draw[wire,fill=white,line width=.75pt] (13.27,.58) circle (.08);
+\draw[bus] (13.35,.58)--(14.41,.58);
+\draw[bus] (10.94,.75)--(12.19,.75);
+\node at (11.54,1.02) {Here$[x]$};
+\draw[en] (10.94,.41)--(12.19,.41);
+\node[select] at (11.54,.14) {New only};
+\draw[bus] (15.41,.75)--(16.87,.75);
+\node at (16.14,1.03) {Counted$[x]$};
+\end{scope}
 \end{tikzpicture}%
 }
 
+% Shared RTL symbols for policy inference and gait generation.
+\tikzset{
+  rtl/.style={schematic,
+    every node/.style={align=center,text=wire,font=\schematicfont\fontsize{9}{10.5}\selectfont,inner sep=0pt},
+    heavy/.style={font=\schematicfont\bfseries\fontsize{9}{10.5}\selectfont},
+    ff/.style={reg=##1,minimum height=.83cm,inner sep=1pt,heavy,
+      path picture={\draw[wire,thin] ([xshift=-1.4mm]path picture bounding box.south)
+        -- ++(1.4mm,1.6mm) -- ++(1.4mm,-1.6mm);}},
+    bus/.style={d,line width=.85pt,-{Stealth[length=1.75mm]}},
+    en/.style={c,line width=.70pt,-{Stealth[length=1.60mm]}},
+    note/.style={inner sep=1.6pt},
+    select/.style={note,text=ctrl},
+    logic/.style={draw=wire,fill=wire!4,line width=.78pt},
+    mux/.style={logic,rounded corners=7pt},
+    heading/.style={tag,font=\diagsize\bfseries}}
+}
+\newcommand{\rtlop}[3]{%
+  \begin{scope}[shift={(#1,#2)}]
+    \draw[logic] (-.57,.76)--(.57,.43)--(.57,-.43)--(-.57,-.76)
+      --(-.57,-.22)--(-.34,0)--(-.57,.22)--cycle;
+    \node at (.06,0) {\large $#3$};
+  \end{scope}}
+\newcommand{\rtland}[2]{%
+  \begin{scope}[shift={(#1,#2)}]
+    \draw[logic] (0,-.36)--(.52,-.36) arc (-90:90:.36)--(0,.36)--cycle;
+  \end{scope}}
+
+% dwc_usb.sv: show the logical table lookups, independent of byte sequencing.
 \newcommand{\dwcDatapath}{%
-\begin{tikzpicture}[schematic]
-\node[reg=2.1] (pc) at (1.25,7.92) {PC [13:0]};
-\node[mem=4.23,minimum height=1.33cm] (rom) at (6.58,7.92) {3 BRAMs, each $4096\times9$\\A: program \quad B: input (bank 0)};
-\node[ctl=3.2] (fsm) at (14.87,7.92) {Control FSM\\$n$, layer, actions};
-\draw[d] (pc) -- node[lab,above]{addr A} (rom);
-\draw[c] (fsm.north) -- ++(0,.57) -| node[sig,pos=.48]{advance / restart} (pc.north);
-\draw[c] (rom) -- node[sig,above]{marker, code[8]} (fsm);
-\node[reg=2.1] (which) at (1.25,5.93) {which [7:0]};
-\draw[d] (1.25,6.88) -- (which);
-\node[lab] at (1.25,7.02){code [7:0]};
-\draw[d] (which.east) -- (3.48,5.93) -- (3.48,7.54) -- node[lab,below]{addr B} ([yshift=-3.8mm]rom.west);
-\node[box=2.8] (comp) at (6.58,5.93) {Byte compare\\low-byte flag};
-\draw[d] ([xshift=-.52cm]rom.south) -- node[lab,left]{value} ([xshift=-.52cm]comp.north);
-\draw[d] ([xshift=.61cm]rom.south) -- node[lab,right]{threshold} ([xshift=.61cm]comp.north);
-\node[box=1.7] (sel) at (10.82,5.93) {2:1 MUX};
-\draw[d] (comp) -- node[lab,above]{L1 bit} (sel);
-\draw[c] (fsm.south) -- ++(0,-.32) -| node[sig,pos=.24]{layer select} (sel.north);
-\node[reg=3.18] (addr) at (14.87,5.93) {Address [5:0]};
-\draw[d] (sel) -- node[lab,above]{shift in} (addr);
-\node[reg=2.9] (first) at (1.76,3.47) {First [255:0]};
-\node[box=2.8] (pick) at (6.58,3.47) {256:1 MUX};
-\draw[d] (first) -- node[lab,above]{256} (pick);
-\draw[c] (6.58,4.98) -- node[sig,right]{code [7:0]} (pick);
-\draw[d] (pick.east) -| node[lab,pos=.32]{L2 bit} (sel.south);
-\node[box=3.18] (lut) at (14.87,3.47) {8:1 MUX\\table bit};
-\draw[d] (addr) -- node[lab,right]{[2:0]} (lut);
-\node[ctl=2.52,minimum height=7.5mm,font=\pinsize] (eq) at (12.67,4.73) {found\\$n=$ addr [5:3]};
-\draw[d] ([xshift=-.5cm]addr.south) |- (eq.east);
+\begin{tikzpicture}[rtl]
+\node[heading] at (0,8.43) {Layer 1 \quad Compare inputs};
+\rtlop{3.87}{7.07}{\geq}
+\draw[bus] (.12,7.50)--node[note,above]{Observation $q$} (3.30,7.50);
+\draw[bus] (.12,6.64)--node[note,above]{Threshold $t$} (3.30,6.64);
+\draw[bus] (4.44,7.07)--(5.11,7.07)--(5.11,6.20)--(5.68,6.20);
 
-\draw[d] (11.43,3.47) -- node[lab,above]{code [7:0]} (lut);
-\draw[d] (lut.south) -- (14.87,2.29) -| node[lab,pos=.61]{L1: shift in when found} (first.south);
-\node[reg=3.18] (pop) at (14.87,.94) {Count [6:0]};
-\draw[d] (14.87,2.29) node[dot]{} -- node[lab,left]{L2: add when found} (pop);
-\node[box=2.8] (hit) at (10.82,.94) {Count $=64$};
-\draw[d] (pop) -- (hit);
-\node[box=2.8] (pass) at (6.58,.94) {Byte enable};
-\draw[c] (hit) -- node[sig,above]{action hit} (pass);
-\draw[d] (6.58,-.17) -- node[lab,right]{code [7:0]} (pass);
-\draw[d] (pass) -- (.27,.94) node[lab,above,midway]{UART TX / gait write};
+\node[heading] at (0,5.51) {Layer 2 \quad Select layer 1 bits};
+\node[ff=2.48,minimum height=1.16cm] (first) at (1.28,4.27) {Layer 1 results\\256-bit register};
+\draw[mux] (3.24,3.63) rectangle (4.50,4.91);
+\node[heavy] at (3.87,4.27) {256:1\\MUX};
+\draw[bus] (first.east)--(3.24,4.27);
+\draw[bus] (3.87,3.10) node[note,below]{Bit index}--(3.87,3.63);
+\draw[bus] (4.50,4.27)--(5.11,4.27)--(5.11,5.14)--(5.68,5.14);
+
+% Each lookup consumes six bits, one at a time, from the selected layer.
+\draw[mux] (5.68,4.76) rectangle (6.79,6.58);
+\node at (6.235,6.20) {L1};
+\node[heavy] at (6.235,5.67) {MUX};
+\node at (6.235,5.14) {L2};
+\draw[en] (6.235,7.49) node[select,above]{Layer select}--(6.235,6.58);
+\node[heading] at (7.97,8.43) {Shared 6-input lookup table};
+\node[ff=2.28,minimum height=1.21cm] (addr) at (9.11,5.67) {6-bit address\\shift register};
+\draw[bus] (6.79,5.67)--node[note,above]{1 bit} (addr.west);
+\draw[en] (9.11,7.49) node[select,above]{Shift in 6 bits}--(addr.north);
+\node[mem=2.28,minimum height=1.38cm,text=ram] (table) at (12.76,7.07) {\textbf{Truth table}\\8 bytes};
+\draw[bus] (addr.east)--(10.93,5.67)--(10.93,7.07)--(table.west);
+\node[note,right] at (10.93,6.01) {Byte select [5:3]};
+\draw[mux] (14.93,6.41) rectangle (16.08,7.73);
+\node[heavy] at (15.505,7.07) {8:1\\MUX};
+\draw[bus] (table.east)--node[note,above]{8 bits} (14.93,7.07);
+\draw[bus] (10.93,5.67) node[dot]{}--(10.93,4.74)--node[note,above]{Bit select [2:0]} (15.505,4.74)--(15.505,6.41);
+
+% Feed the same one-bit output to the two distinct layer destinations.
+\draw[bus] (16.08,7.07)--(16.79,7.07)--(16.79,2.45)--(1.28,2.45)--(first.south);
+\node[note,above] at (13.62,2.45) {Lookup result (1 bit)};
+\node[select,right] at (1.28,3.09) {L1 only};
+\node[heading] at (0,1.37) {Layer 2 output};
+\node[ff=2.89,minimum height=1.16cm] (cnt) at (6.235,1.00) {Count ones\\in 64 results};
+\draw[bus] (6.235,2.45) node[dot]{}--(cnt.north);
+\node[select,right] at (6.235,2.02) {L2 only};
+\node[mem=2.78,minimum height=1.16cm,text=ram] (tab) at (11.09,1.00) {\textbf{Action table}\\65 entries};
+\draw[bus] (cnt.east)--node[note,above]{Count $k$} node[note,below]{$0$ to $64$} (tab.west);
+\draw[bus] (tab.east)--node[note,above]{Gait parameter} node[note,below]{16 bits} (16.79,1.00);
 \end{tikzpicture}%
 }
 
+% gait.sv: all joints use the same subtract, multiply and accumulate path.
 \newcommand{\gaitDatapath}{%
-\begin{tikzpicture}[schematic]
-\node[mem=4.1,minimum height=1.6cm] (ram) at (2.48,6.94) {Dual-port BRAM\\A: $1024\times36$\\B: $4096\times9$};
-\node[box=2.68] (ad) at (8.14,6.94) {Address MUX\\PC / phase / $x,y$};
-\node[ctl=3.64] (ctrl) at (14.64,6.94) {Instruction control\\cycle, PC, opcode};
-\draw[d] (ad) -- node[lab,above]{addr A [9:0]} (ram);
-\draw[c] (ctrl) -- node[sig,above]{select} (ad);
-\draw[d,{Stealth[length=2.5mm]}-{Stealth[length=2.5mm]}] (1.22,8.89) -- node[lab,right,pos=.16]{B: DWC actions / state} ([xshift=-1.26cm]ram.north);
-\draw[d] ([xshift=1.4cm]ram.north) -- (3.88,8.26) -| node[lab,pos=.46]{instruction [35:0]} (ctrl.north);
-\node[reg=2.18] (x) at (1.52,4.61) {$X$ [24:0]};
-\node[reg=2.18] (y) at (5.01,4.61) {$Y$ [24:0]};
-\draw[d] (ram.south) -- (2.48,5.64) node[dot]{} -| (x.north);
-\draw[d] (2.48,5.64) -| node[lab,pos=.47]{word [24:0]} (y.north);
-\node[op] (sub) at (3.27,3.47) {$-$};
-\draw[d] (x.south) |- (sub.west);
-\draw[d] (y.south) |- (sub.east);
-\node[reg=2.94] (diff) at (3.27,1.84) {Difference [24:0]};
-\draw[d] (sub) -- (diff);
-\node[op] (mul) at (7.25,1.84) {$\times$};
-\node[reg=2.73] (f) at (8.14,4.61) {Factor [17:0]};
-\draw[d] (diff) -- (mul);
-\draw[d] (f.south) -- ++(0,-.62) -| (mul.north);
-\draw[d] (ctrl.south) -- (14.64,5.69) -| node[lab,pos=.41]{immediate [17:0]} (f.north);
-\node[reg=2.7] (prod) at (10.16,1.84) {Product [42:0]};
-\draw[d] (mul) -- (prod);
-\node[op] (sum) at (12.8,1.84) {$+$};
-\draw[d] (prod) -- (sum);
-\node[reg=2.16] (p) at (15.47,1.84) {$P$ [47:0]};
-\draw[d] (sum) -- (p);
-\node[box=2.35] (keep) at (12.8,4.04) {Keep MUX\\$0$ or $P$};
-\draw[d] (p.north) |- node[lab,pos=.74,above]{$P$} (keep.east);
-\draw[c] ([xshift=-1.53cm]ctrl.south) -- node[sig,left,pos=.78]{keep [1:0]} ([xshift=.31cm]keep.north);
-\draw[d] (keep) -- (sum);
-\draw[d] (p.south) -- (15.47,.43) -| node[lab,pos=.42]{write back $P[40:16]$ when save = 1} (.06,6.94) -- (ram.west);
-\draw[d] (15.47,3.03) node[dot]{} -- (16.91,3.03) -- (16.91,-.64) -- (13.8,-.64);
-\node[box=3.7,anchor=east] (pulse) at (13.8,-.64) {Pulse gate + output FFs};
-\node[lab] at (15.48,-.64) {$P[47]$};
-\draw[c] (11.95,-1.71) -- node[sig,right]{cycle, opcode, $y[2:0]$} (pulse.south);
-\draw[d] (pulse.west) -- (6.42,-.64) node[lab,midway,above]{servo [7:0]};
+\begin{tikzpicture}[rtl]
+\node[heading] at (0,9.50) {Shared arithmetic for eight joints};
+\node[anchor=east,font=\diagsize] at (16.84,9.50) {$P \gets (X-Y)\times F + \mathrm{MUX}(0,P)$};
+
+% The operands share one RAM read port. F comes from the instruction.
+\node[mem=2.35,minimum height=3.39cm,text=ram] (mem) at (1.21,5.72)
+  {\textbf{Gait RAM}\\[5pt]Instructions\\and variables};
+\draw[bus] (1.21,8.39) node[note,right]{DWC gait parameters}--(mem.north);
+\node[ff=1.06] (x) at (4.46,6.25) {$X$};
+\node[ff=1.06] (y) at (4.46,5.19) {$Y$};
+\draw[bus] (2.385,5.72)--(3.31,5.72)--(3.31,6.25)--(x.west);
+\draw[bus] (3.31,5.72) node[dot]{} |-(y.west);
+\node[note,above] at (2.85,5.72) {Data};
+\node[ff=1.90] (factor) at (9.31,7.97) {Factor $F$};
+\draw[bus] (2.385,7.00)--(3.31,7.00)--(3.31,7.97)--node[note,above]{Instruction} (factor.west);
+\rtlop{5.97}{5.72}{-}
+\draw[bus] (x.east)--(5.40,6.25);
+\draw[bus] (y.east)--(5.40,5.19);
+\node[ff=1.59,minimum height=1.12cm] (diff) at (7.66,5.72) {Diff.\\25 bits};
+\draw[bus] (6.54,5.72)--(diff.west);
+\node[op,minimum size=.86cm] (mul) at (9.31,5.72) {$\times$};
+\draw[bus] (diff.east)--(mul);
+\draw[bus] (factor.south)--(mul.north);
+\node[ff=1.70,minimum height=1.12cm] (prod) at (11.04,5.72) {Product\\43 bits};
+\draw[bus] (mul)--(prod);
+\rtlop{13.01}{6.15}{+}
+\draw[bus] (prod.east)--(12.44,5.72);
+\node[ff=2.31,minimum height=1.12cm] (p) at (15.17,6.15) {Accumulator\\$P$ (48 bits)};
+\draw[bus] (13.58,6.15)--(p.west);
+
+% P feeds either the next addition or zero, and can be stored back to Y.
+\draw[mux] (11.14,7.08) rectangle (12.10,8.62);
+\node at (11.62,8.24) {1};
+\node[heavy] at (11.62,7.85) {MUX};
+\node at (11.62,7.46) {0};
+\draw[bus] (10.77,7.46) node[note,left]{0}--(11.14,7.46);
+\draw[bus] (12.10,7.85)--(12.18,7.85)--(12.18,6.58)--(12.44,6.58);
+\draw[bus] (p.east)--(16.84,6.15)--(16.84,8.87)--(10.76,8.87)--(10.76,8.24)--(11.14,8.24);
+\node[note,below] at (14.55,8.87) {Previous $P$};
+\draw[en] (11.62,6.67) node[select,left]{Keep $P$}--(11.62,7.08);
+\draw[bus] (16.84,6.15) node[dot]{}--(16.84,3.36)--(1.21,3.36)--(mem.south);
+\node[note,above] at (5.25,3.36) {Write back $P$ [40:16] to $Y$};
+\draw[en] (3.86,4.42) node[select,right]{Store}--(2.385,4.42);
+
+% The accumulator sign ends the pulse on the addressed joint.
+\node[heading] at (0,2.51) {Servo pulse generation};
+\node[anchor=east,font=\pinsize] at (16.84,2.51) {Pulse ends when $P < 0$};
+\node[logic,minimum width=2.42cm,minimum height=1.01cm,heavy] (dec) at (4.16,1.00) {3:8 decoder};
+\draw[bus] (.09,1.00)--node[note,above]{Joint ID} (dec.west);
+\rtland{8.41}{1.98}
+\draw[en] (6.88,1.81) node[select,left]{Pulse command}--(8.41,1.81);
+\draw[bus] (7.68,3.36) node[dot]{}--(7.68,2.15)--(8.25,2.15);
+\draw[logic] (8.33,2.15) circle (.08);
+\node[note,right] at (7.68,2.79) {Sign bit $P$ [47]};
+\rtland{10.74}{1.17}
+\draw[bus] (9.29,1.98)--(10.17,1.98)--(10.17,1.34)--(10.74,1.34);
+\draw[bus] (dec.east)--node[note,above]{Selected joint} (10.74,1.00);
+\node at (11.18,.54) {$\times\,8$};
+\node[ff=1.96] (servo) at (13.21,1.17) {Output reg.};
+\draw[bus] (11.62,1.17)--(servo.west);
+\draw[bus] (servo.east)--node[note,above]{PWM [7:0]} (16.84,1.17);
 \end{tikzpicture}%
 }
