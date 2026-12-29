@@ -40,7 +40,7 @@
 
 \tikzset{box/.style={draw=#1,thick,fill=#1!10,text=#1,rounded corners=4pt,font=\bfseries\sizeat{20},
  inner sep=0pt,minimum height=1.6cm,minimum width=5.4cm},
- wire/.style={flow,very thick,draw=#1,rounded corners=4pt},
+ dwc wire/.style={flow,very thick,draw=#1,rounded corners=4pt},
  pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries\sizeat{17},inner xsep=9pt,inner ysep=5pt}}
 
 \begin{document}
@@ -79,9 +79,9 @@
   Use the FPGA board to steer the snake through the maze to a designated goal.
   \par\bigskip
   \begin{tikzpicture}[font=\small,align=center]
-    \node[draw=rulegray,dashed,minimum width=3.8cm,minimum height=2.8cm] (snake) at (0,0) {Snake photo};
+    \node[inner sep=0pt] (snake) at (0,0) {\includegraphics[width=3.8cm,height=2.8cm,keepaspectratio]{images/our_snake.png}};
     \node[draw=leaf,rounded corners,fill=leaf!8,inner sep=8pt] (fpga) at (5,0) {FPGA control};
-    \node[draw=rulegray,dashed,minimum width=3.8cm,minimum height=2.8cm] (maze) at (10,0) {Maze photo};
+    \node[inner sep=0pt] (maze) at (10,0) {\includegraphics[width=4.6cm]{images/arena.png}};
     \draw[-{Stealth},thick,leaf] (snake.east) -- (fpga.west);
     \draw[-{Stealth},thick,leaf] (fpga.east) -- (maze.west);
   \end{tikzpicture}
@@ -249,17 +249,17 @@
 \node[box=ink,minimum width=4.6cm] (loss) at (28.7,10.6){MSE Loss};
 \node[box=ochre,minimum width=7cm] (rollout) at (12,3.95){MuJoCo Rollout};
 % Training: the same observation goes to both, and the error changes only the student.
-\draw[wire=ink] (obs.east)--++(1.2,0)|-(teacher.west);
-\draw[wire=ink] (obs.east)--++(1.2,0)|-(student.west);
-\draw[wire=slate] (teacher)--(ta);
-\draw[wire=leaf] (student)--(sa);
-\draw[wire=slate] (ta.east)-|(loss.north);
-\draw[wire=leaf] (sa.east)-|([xshift=-1.1cm]loss.south);
-\draw[wire=leaf,dashed] ([xshift=1.1cm]loss.south)|-(20.3,6.05)-|([xshift=1.3cm]student.south);
+\draw[dwc wire=ink] (obs.east)--++(1.2,0)|-(teacher.west);
+\draw[dwc wire=ink] (obs.east)--++(1.2,0)|-(student.west);
+\draw[dwc wire=slate] (teacher)--(ta);
+\draw[dwc wire=leaf] (student)--(sa);
+\draw[dwc wire=slate] (ta.east)-|(loss.north);
+\draw[dwc wire=leaf] (sa.east)-|([xshift=-1.1cm]loss.south);
+\draw[dwc wire=leaf,dashed] ([xshift=1.1cm]loss.south)|-(20.3,6.05)-|([xshift=1.3cm]student.south);
 \node[pill=leaf] at (20.3,6.05){Update};
 % DAgger: the student drives, and what it saw becomes new training data.
-\draw[wire=ochre] ([xshift=-1.3cm]student.south)--([xshift=-1.3cm]rollout.north);
-\draw[wire=ochre,dashed] (rollout.west)-|(obs.south);
+\draw[dwc wire=ochre] ([xshift=-1.3cm]student.south)--([xshift=-1.3cm]rollout.north);
+\draw[dwc wire=ochre,dashed] (rollout.west)-|(obs.south);
 \node[pill=ochre] at (3.4,6.6){DAgger};
 \foreach \y/\c/\who/\what in {4.65/slate/SAC Teacher/Frozen,3.9/leaf/DWC Student/Trainable,3.15/ochre/DAgger/SAC labels student states}{
  \fill[\c,rounded corners=1.5pt] (20.1,\y-.08) rectangle ++(.4,.4);
@@ -391,7 +391,7 @@
  \draw[leaf,thick,rounded corners=4pt] (\l,5.85) rectangle (\r,14.55);
  \node[anchor=base,inner sep=0pt,text=leaf,font=\bfseries\sizeat{21}] at ({(\l+\r)/2},13.7){\title};
  \node[anchor=base,inner sep=0pt] at ({(\l+\r)/2},6.35){\does};}
-\foreach \x/\title/\size in {3/Observation/76 values,7.2/Thermometer/{4,788 bits},11.9/LUT Layer 1/256 bits,
+\foreach \x/\title/\size in {3/Observation/80 values,7.2/Thermometer/{5,040 bits},11.9/LUT Layer 1/256 bits,
  16.3/LUT Layer 2/256 bits,21/Popcount/4 integers,25.3/ROM/{},29.3/Actions/4 values}{
  \node[anchor=base,inner sep=0pt,font=\bfseries\sizeat{16}] at (\x,12.45){\title};
  \node[anchor=base,inner sep=0pt,text=leaf,font=\bfseries\sizeat{16}] at (\x,7.4){\size};}
@@ -411,8 +411,8 @@
  \ifnum\r>0\draw[leaf](24.05,{11.65-.64*\r})--(26.55,{11.65-.64*\r});\fi
  \node[small,anchor=base,inner sep=0pt] at (24.67,{11.15-.64*\r}){\addr};
  \node[small,anchor=base,inner sep=0pt] at (25.92,{11.15-.64*\r}){\value};}
-\foreach \i/\shift in {0/.6,1/1.2,2/.3,3/.9}{\draw[slate,very thick]
- (28.25,{11.05-.8*\i})--++(\shift,0)--++(0,.36)--(30.35,{11.41-.8*\i});}
+\foreach \i/\name in {0/Frequency,1/Amplitude,2/Phase lag,3/Steering bias}{
+ \node[small] at (29.25,{11.05-.8*\i}){\name};}
 \foreach \a/\b in {4.25/5.5,8.95/10.85,17.3/19.45,22.55/23.95,26.65/28.1}{\draw[flow,very thick](\a,10.05)--(\b,10.05);}
 % One sentence per component, under the stage it belongs to.
 \foreach \x/\w/\name/\text in {1/8.2/Thermometer Encoding/Compare each value against 63~thresholds.,
@@ -426,4 +426,86 @@
 \end{frame}
 
 \motionworkflow{4}
+
+% Keep the paper's TikZ styles local to its figures and the deployment frames.
+\begingroup
+\input{../paper/architecture.tex}
+\input{../paper/scheduling.tex}
+
+\begin{frame}{FPGA deployment overview}
+  \begin{columns}[c,onlytextwidth]
+    \column{.64\linewidth}
+    \resizebox{\linewidth}{!}{\systemArchitecture}
+    \column{.34\linewidth}
+    \small
+    The overhead camera sees the snake and its goal. The Pi forwards each image to the Nexys A7.\par\medskip
+    On the FPGA, vision locates the snake, the policy chooses a gait, and eight servos bend the joints.\par\medskip
+    The next camera image captures the resulting motion.
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Camera to FPGA over Ethernet}
+  \begin{description}[Raspberry Pi]
+    \item[Camera] Sends a $1920\times1080$ MJPEG stream over USB. Each frame is a separately compressed JPEG image.
+    \medskip
+    \item[Raspberry Pi] Extracts the quantization tables and compressed scan from each frame, then splits the data across raw Ethernet packets.
+    \medskip
+    \item[FPGA] Checks each packet and its sequence. A missing or corrupt packet causes the receiver to discard the remainder of that image.
+  \end{description}
+  \medskip
+  \centering
+  \begin{tabular}{|c|c|c|}
+    \hline
+    Frame ID & Packet index & JPEG data \\
+    2 bytes & 2 bytes & 1024 bytes \\ \hline
+  \end{tabular}\par\smallskip
+  {\small Ethernet payload on the direct Pi--FPGA link}
+\end{frame}
+
+\begin{frame}{From JPEG to floor masks}
+  \begin{columns}[c,onlytextwidth]
+    \column{.65\linewidth}
+    \resizebox{\linewidth}{!}{\pixelPipeline}
+    \column{.33\linewidth}
+    \small
+    \textbf{A. Decode pixel pairs}\par
+    Huffman decoding, dequantization and inverse DCT recover brightness and color. Each pair yields one RGB value.\par\medskip
+    \textbf{B. Place each detection}\par
+    In parallel, the mapper classifies the color and maps the pair to a calibrated 5\,mm floor cell. It writes three masks for the body, head marker and goal disc.
+  \end{columns}
+\end{frame}
+
+\begin{frame}{From floor masks to the policy input}
+  \begin{columns}[c,onlytextwidth]
+    \column{.57\linewidth}
+    \resizebox{\linewidth}{!}{\imagePlanes}\par\medskip
+    \small The mask circuit processes 512 cells per row and returns cell counts and coordinate sums.
+    \column{.41\linewidth}
+    \small
+    MicroBlaze V traces the centerline, estimates eight joint positions and combines them with gait state to estimate heading.\par\medskip
+    \textbf{80 values sent to the DWC}\par\smallskip
+    \begin{tabular}{@{}rl@{}}
+      60 & Heading, obstacles and age \\
+      12 & Last three actions \\
+       4 & Two body-relative waypoints \\
+       2 & Joint phase (sine and cosine) \\
+       2 & Forward and lateral travel
+    \end{tabular}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{From DWC actions to servo PWM}
+  \begin{columns}[T,onlytextwidth]
+    \column{.48\linewidth}
+    \textbf{Policy decision every second}\par\smallskip
+    \small The DWC writes frequency, amplitude, phase lag and steering bias to the gait controller's dual-port memory.
+    \column{.48\linewidth}
+    \textbf{Joint update every 20\,ms}\par\smallskip
+    \small The CPG advances eight joint phases and computes their target angles. Each calibrated angle sets the pulse width for one servo.
+  \end{columns}
+  \medskip\centering
+  \resizebox{.82\linewidth}{!}{\servoTiming}\par\smallskip
+  \small The eight outputs pulse in sequence. Each servo receives about 50 updates per policy decision.
+\end{frame}
+\endgroup
 \end{document}
