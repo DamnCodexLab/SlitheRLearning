@@ -25,50 +25,32 @@ The same without an Arduino, on an FPGA: [fpga/dwc](../fpga/dwc/README.md#drive-
 ## Run
 
 1. `pip install -r inference/requirements.txt`
-2. Upload `arduino/cpg`. Copy a model to `inference/best_model.zip`.
+2. Upload `arduino/cpg`. Copy the 83-input checkpoint to `inference/best_model_83.zip`.
+   Use `--model PATH` to select a different 83- or 76-input checkpoint.
 3. If the camera or the border moved: `python -m scripts.camera.arena --camera Innomaker`
 4. `python -m inference.run --camera Innomaker --port COM3`
 5. Lay the disc anywhere and the snake in a corridor, facing along it. The arrow must point
    the way it would crawl; if it points backward, press `h`. The thin green frame must lie on
-   the border's tape. It follows the tape until you go. The numbered diamonds mark
-   the waypoints. Check the banner for a valid route before pressing `g`.
+   the border's tape. It follows the tape until you go. Green circles mark the
+   waypoints. Press `g` to start or stop a walk. The loop sends stop when the
+   centre of the eight axes leaves the arena, the head reaches the disc or
+   tracking is lost for 3 seconds. Interior tape does not stop a walk.
 
 Without `--port` it only shows what the camera finds.
 
-### Mac floor sessions (76 or 83 inputs)
+### Mac floor sessions
 
-From the worktree root in the `slitherbot-sw` Conda environment, use the connected
-Mega's port. The example is the port seen on this Mac on 2026-12-29.
+Use the connected Mega's port. The example uses the port seen on 2026-12-29.
+To collect several walks, stop each with `g` or wait for the goal before
+resetting. Press `q` while stopped to close the recording. For offline
+training, pass the same model and the printed session folder name.
 
 ```sh
 env -u DYLD_LIBRARY_PATH python -m inference.run --camera Innomaker --port /dev/cu.usbmodem1201
+DYLD_LIBRARY_PATH="$CONDA_PREFIX/lib" python training/real.py --model inference/best_model_83.zip SESSION
 ```
 
-1. Match the camera border to the tape. The blue crosses mark the tail and head
-   of a straight start across the top corridor. Put the disc in the yellow box.
-   Labels turn green within 4 cm. These are placement hints only. Check the head
-   and the real disc before starting. Use `h` for reversed ends and `p` to toggle
-   the guide. With the guide hidden, clicking sets a single goal and `r` restores
-   the disc and route. The banner shows the model input count and route mode.
-   The default divides long legs into roughly 30 cm intervals, keeping all
-   original turns and the disc. Use `--original-route` to start with the original
-   waypoints, or toggle with `d` while stopped. Each walk logs its mode and exact points.
-2. Press `g` to start or stop a walk. Wait for motion to stop before resetting.
-   The loop sends stop if the mean of the eight axes leaves the arena, the head
-   reaches the disc's original position, or tracking is lost for 3 s. Camera
-   delay and the board's fade mean the robot can keep moving after detection.
-3. Count several walks in one window. Roughly 10 walks or 200 usable actions is
-   a starting target. Press `q` to close the session. No training runs here.
-4. To train once, replace SESSION with the folder name printed on exit. Several
-   names from the same policy can be passed together. The Mac training process
-   uses the Conda OpenMP library, separate from the camera process.
-
-```sh
-DYLD_LIBRARY_PATH="$CONDA_PREFIX/lib" python training/real.py SESSION
-```
-
-The first batch uses `training/models/real76/original.zip`, a copy of the
-original `inference/best_model.zip`. An update creates a separate candidate in
+An update creates a separate candidate in
 `training/models/real76/` or `training/models/real83/`. Select it explicitly using `--model PATH` on both
 commands for the next batch. Keep earlier recordings for replay and pass only
 new session names. Leave out any session you want to reserve for evaluation.
