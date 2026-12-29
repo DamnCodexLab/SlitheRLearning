@@ -44,23 +44,29 @@
  pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries\sizeat{17},inner xsep=9pt,inner ysep=5pt}}
 
 % Section zero shows the full agenda. Each divider highlights its section.
-\newcommand{\agendaframe}[1]{%
+\newcommand{\agendaframe}[2][0]{%
 \begin{frame}[t]{Contents}
   \vspace{.8cm}
   \begin{itemize}
     \setlength{\itemsep}{.6em}
     \foreach \sectionid/\sectionname in
-      {1/Background,2/Demo video,3/Methodology,4/Demo time!}{
+      {1/Background,2/Demo Video,3/Methodology,4/Demo Time!}{
       \colorlet{entry}{ink}
-      \ifnum#1>0 \ifnum#1=\sectionid\relax\else
+      \ifnum#2>0 \ifnum#2=\sectionid\relax\else
         \colorlet{entry}{black!32}\setbeamercolor{itemize item}{fg=entry}\fi\fi
       \item \textcolor{entry}{\large\sectionname}
-      \ifnum#1=3 \ifnum\sectionid=3
+      \ifnum#2=3 \ifnum\sectionid=3
         \begin{itemize}
-          \item Architecture
-          \item Hardware design
-          \item Policy training
-          \item Policy deployment
+          \foreach \subid/\subname in
+            {1/Architecture,2/Hardware Design,3/Policy Training,4/Policy Deployment}{
+            \ifnum#1=\subid\relax
+              \colorlet{subentry}{leaf}
+            \else
+              \colorlet{subentry}{black!32}
+            \fi
+            \setbeamercolor{itemize subitem}{fg=subentry}
+            \item \textcolor{subentry}{\subname}
+          }
         \end{itemize}
       \fi\fi
     }
@@ -90,7 +96,7 @@
 \agendaframe{0}
 \agendaframe{1}
 
-\begin{frame}{Snake robot}
+\begin{frame}{Snake Robot}
   \begin{center}
     \includegraphics[height=3.6cm]{images/snake_1.png}\hspace{.45cm}%
     \includegraphics[height=3.6cm]{images/snake_2.png}
@@ -101,7 +107,7 @@
   \end{itemize}
 \end{frame}
 
-\begin{frame}{Our goal}
+\begin{frame}{Our Goal}
   \centering
   Use the FPGA board to steer the snake through the maze to a designated goal.
   \par\bigskip
@@ -116,7 +122,7 @@
 
 \agendaframe{2}
 
-\begin{frame}{our demo video}
+\begin{frame}{Our Demo Video}
   \centering
   \begin{tikzpicture}
     \node[draw=rulegray,dashed,fill=ink!3,text=slate,inner sep=0pt,
@@ -124,9 +130,9 @@
   \end{tikzpicture}
 \end{frame}
 
-\agendaframe{3}
+\agendaframe[1]{3}
 
-\begin{frame}{Methodology: architecture}
+\begin{frame}{Methodology: Architecture}
   \centering
   \begin{tikzpicture}
     \node[draw=rulegray,dashed,fill=ink!3,text=slate,
@@ -134,14 +140,16 @@
   \end{tikzpicture}
 \end{frame}
 
-\begin{frame}{hardware design}
+\agendaframe[2]{3}
+
+\begin{frame}{Hardware Design}
   \centering
   \includegraphics[height=6.5cm]{images/hardware-exploded.png}\par
   {\scriptsize Mechanical design adapted from
   \href{https://www.thingiverse.com/thing:4812686}{Slitherbot by mvipin (CC BY)}.}
 \end{frame}
 
-\begin{frame}{Hardware design: connecting the modules}
+\begin{frame}{Hardware Design: Connecting the Modules}
   \centering
   \includegraphics[width=\linewidth]{images/module-connection.png}\par
   The servo turns the joint so the body can bend.
@@ -149,7 +157,7 @@
 
 % Stage zero shows the complete workflow. Stages 1--4 highlight one card.
 \newcommand{\motionworkflow}[1]{%
-\begin{frame}{Policy training and deployment}
+\begin{frame}{Policy Training and Deployment}
   How we make the snake move?\par
   \bigskip
   \centering
@@ -192,9 +200,11 @@
       \end{scope}}
   \end{tikzpicture}
 \end{frame}}
+\agendaframe[3]{3}
+
 \motionworkflow{0}
 \motionworkflow{1}
-\begin{frame}{Real2Sim: Bringing the snake into MuJoCo}
+\begin{frame}{Real2Sim: Bringing the Snake into MuJoCo}
   \begin{columns}[onlytextwidth,c]
     \begin{column}{.43\textwidth}
       \begin{itemize}
@@ -249,20 +259,104 @@
 
 \motionworkflow{2}
 
-\begin{frame}{Training SAC for transfer to the real snake}
-  \begin{itemize}
-    \item \textbf{Vary how the snake moves.} Each episode samples wheel
-      friction and servo response. The tether's pull direction drifts during
-      a run, so the same gait can veer left or right.
-    \bigskip
-    \item \textbf{Train with imperfect vision.} Simulated camera updates
-      arrive late or go missing. The policy sees a history of ten observations
-      and the age of each one.
-    \bigskip
-    \item \textbf{Keep gaits within the robot's limits.} SAC selects four gait
-      parameters. We cap frequency at 1\,Hz because faster gaits made the real
-      wheels slip, even as the simulated snake sped up.
-  \end{itemize}
+\tikzset{gait arrow/.style={-{Stealth[length=2.5mm]},thick,draw=ink}}
+\begin{frame}{What Is Soft Actor-Critic (SAC)?}
+  \centering
+  SAC learns which gaits work by trying them in simulation.\par\bigskip
+  \begin{tikzpicture}[font=\small,line cap=round]
+    % A set of gait controls for the actor; two value gauges for the critics.
+    \fill[leaf!8] (0,0) circle (1.0);
+    \foreach \y/\knob in {.38/-.23,0/.34,-.38/.02}{
+      \draw[leaf,thick] (-.62,\y)--(.62,\y);
+      \fill[leaf] (\knob,\y) circle (3pt);}
+    \fill[ochre!9] (8,0) circle (1.0);
+    \foreach \x/\angle in {7.55/57,8.45/72}{
+      \draw[ochre,very thick] (\x-.37,0) arc (180:0:.37);
+      \draw[ochre,thick] (\x,0)--++(\angle:.30);
+      \fill[ochre] (\x,0) circle (1.6pt);}
+    \node[font=\large\bfseries,text=leaf] at (0,-1.45) {Actor};
+    \node[font=\large\bfseries,text=ochre] at (8,-1.45) {Critics};
+    \draw[gait arrow,draw=leaf] (1.12,.22) .. controls (2.6,1.45) and (5.4,1.45) ..
+      node[midway,above,text=leaf]{Proposed gait} (6.88,.22);
+    \draw[gait arrow,draw=ochre] (6.88,-.22) .. controls (5.4,-1.45) and (2.6,-1.45) ..
+      node[midway,below,text=ochre]{Expected long-term reward} (1.12,-.22);
+  \end{tikzpicture}\par\bigskip
+  The actor favors higher-scoring gaits while continuing to explore.
+\end{frame}
+
+\begin{frame}{How Does the Snake Choose a Gait?}
+  \centering
+  \begin{tikzpicture}[font=\small,align=center]
+    \node[inner sep=0pt] (photo) at (0,0) {\includegraphics[width=6.6cm]{images/arena.png}};
+    \node[above=4pt] at (photo.north) {\textbf{Overhead Camera}};
+    \node[below=4pt] at (photo.south) {Snake pose and obstacles};
+    \node[draw=leaf,fill=leaf!7,rounded corners=4pt,minimum height=1.4cm,
+      minimum width=2.5cm] (policy) at (5.4,0) {\textbf{Learned}\\\textbf{Policy}};
+    \node (route) at (5.4,1.8) {Next waypoints};
+    \draw[gait arrow] (photo.east)--(policy.west);
+    \draw[gait arrow] (route)--(policy);
+    \node[align=left,anchor=west] (params) at (7.3,0)
+      {\textbf{Gait Settings}\\[4pt]Frequency\\Amplitude\\Phase lag\\Steering bias};
+    \draw[gait arrow] (policy)--(params);
+  \end{tikzpicture}\par\bigskip
+  At a bend, the policy can change the steering bias to turn.
+\end{frame}
+
+\begin{frame}{How Does a Central Pattern Generator (CPG) Move the Snake?}
+  \centering
+  \begin{columns}[c,onlytextwidth]
+    \column{.49\linewidth}
+    \centering
+    {\color{leaf}\bfseries Gait Settings From the Policy}\par
+    \(R,\ \omega,\ \theta,\ \delta\)\par\medskip
+    \begin{tabular}{@{}ll@{}}
+      Phase & $\dot\phi=\omega+A\phi+B\theta$ \\[7pt]
+      Amplitude & $\ddot r=a\!\left[\frac{a}{4}(R-r)-\dot r\right]$
+    \end{tabular}\par\medskip
+    $\downarrow$\par\smallskip
+    {\color{leaf}\bfseries Joint Angle}\quad $x=r\sin(\phi)+\delta$
+    \column{.49\linewidth}
+    \centering
+    \begin{tikzpicture}[font=\small]
+      \draw[gait arrow] (0,-1.2)--(0,1.42) node[above right]{Joint angle};
+      \draw[gait arrow] (0,-1.2)--(5.9,-1.2) node[below left]{Time};
+      \draw[rulegray,dashed] (0,0)--(5.7,0);
+      \foreach \delay/\shade/\name [count=\i from 0] in
+        {0/leaf/Joint 1,45/slate/Joint 2,90/ochre/Joint 3}{
+        \draw[\shade,very thick] plot[domain=0:5.7,samples=100] (\x,{.9*sin(105*\x-\delay)});
+        \fill[\shade] ({(90+\delay)/105},.9) circle (2pt);
+        \draw[\shade,very thick] ({1.95*\i},-2)--++(.28,0) node[right,text=ink]{\name};
+      }
+    \end{tikzpicture}
+  \end{columns}\par\bigskip
+  Each joint peaks a little later, sending a bend from head to tail.\par\medskip
+  {\scriptsize\href{https://arxiv.org/pdf/2312.03223v1}{Jiang et al., \emph{Hierarchical RL-Guided Large-scale Navigation of a Snake Robot}, Eq.~(9), arXiv:2312.03223v1.}}
+\end{frame}
+
+\begin{frame}{Learning to Navigate Progressively}
+  \centering
+  \begin{tikzpicture}[font=\small,line cap=round,line join=round]
+    \foreach \x/\stage/\heading in {0/1/Open Floor,4.55/3/One Turn,9.1/6/Full Course}{
+      \begin{scope}[xshift=\x cm]
+        \node[font=\large\bfseries] at (0,1.5) {\heading};
+        \draw[rulegray,rounded corners=4pt] (-1.95,-1.1) rectangle (1.95,1.05);
+        \ifnum\stage=1
+          \draw[leaf,dashed,thick] (-1.15,-.42)--(1.3,.60);
+        \else
+          \draw[ink,very thick] (-.50,-1.07)--(-.50,.10);
+          \ifnum\stage=6
+            \draw[ink,very thick] (.60,1.02)--(.60,-.06);
+            \draw[leaf,dashed,thick,rounded corners=3pt] (-1.15,-.42)--(-1.1,.57)--(.03,.57)--(.13,-.58)--(1.32,-.58)--(1.3,.60);
+          \else
+            \draw[leaf,dashed,thick,rounded corners=3pt] (-1.15,-.42)--(-1.15,.60)--(1.3,.60);
+          \fi
+        \fi
+        \draw[forest,line width=3pt] (-1.60,-.55) .. controls (-1.43,-.70) and (-1.38,-.29) .. (-1.15,-.42);
+        \fill[ochre] (1.3,.60) circle (3pt);
+      \end{scope}}
+    \foreach \x in {2.04,6.59}{\draw[gait arrow] (\x,0)--++(.47,0);}
+  \end{tikzpicture}\par\bigskip
+  As the snake learns, it starts farther from the goal.
 \end{frame}
 
 \motionworkflow{3}
@@ -299,32 +393,26 @@
 \end{tikzpicture}}
 \end{frame}
 
-\begin{frame}{What is a DWC?}
-  A \textbf{Differentiable Weightless Controller} is a policy that learns a
-  circuit of lookup tables to turn observations into control commands.
-  \par\bigskip
-  \begin{columns}[onlytextwidth,c]
-    \begin{column}{.42\textwidth}
-      \centering
-      {\color{leaf}\bfseries A two-input lookup table}\par\smallskip
-      \begin{tabular}{cc@{\qquad}c}
-        Input A & Input B & Stored bit \\ \hline
-        0 & 0 & 0 \\
-        0 & 1 & 1 \\
-        \color{leaf}\bfseries 1 & \color{leaf}\bfseries 0 & \color{leaf}\bfseries 1 \\
-        1 & 1 & 0
-      \end{tabular}\par\smallskip
-      {\small Inputs $(1,0)$ select the third row.}
-    \end{column}
-    \begin{column}{.54\textwidth}
-      \textbf{Differentiable during training}\par
-      Approximate gradients guide which bits each table reads and which bit it stores in each row.
-      \par\medskip
-      \textbf{Weightless on the FPGA}\par
-      Each table reads its selected row. The controller counts the final output bits in groups and maps each count to a gait command.
-    \end{column}
-  \end{columns}
-  \par\bigskip
+\begin{frame}{What Is a Differentiable Weightless Controller (DWC)?}
+  \centering
+  \begin{tikzpicture}[font=\normalsize,line cap=round]
+    \node at (-4,2.1) {Input bits};
+    \node at (0,2.1) {Example lookup table};
+    \node at (4,2.1) {Output bit};
+    \draw[rulegray,thick,rounded corners=3pt] (-1.55,-1.65) rectangle (1.55,1.55);
+    \fill[leaf,rounded corners=2pt] (-1.52,-.85) rectangle (1.52,-.11);
+    \foreach \row/\address/\value in {0/00/0,1/01/1,2/10/1,3/11/0}{
+      \ifnum\row=2 \colorlet{digit}{white}\else\colorlet{digit}{ink}\fi
+      \node[text=digit,font=\large\ttfamily] at (-.77,{1.12-.8*\row}) {\address};
+      \node[text=digit,font=\large\ttfamily] at (.77,{1.12-.8*\row}) {\value};
+    }
+    \draw[rulegray] (0,1.5)--(0,-.08) (0,-.88)--(0,-1.6);
+    \node[draw=leaf,text=leaf,rounded corners=3pt,inner sep=6pt,font=\Large\ttfamily] (input) at (-4,-.48) {10};
+    \node[fill=leaf,text=white,rounded corners=3pt,inner sep=6pt,font=\Large\ttfamily] (output) at (4,-.48) {1};
+    \draw[gait arrow,draw=leaf] (input.east)--(-1.60,-.48);
+    \draw[gait arrow,draw=leaf] (1.60,-.48)--(output.west);
+  \end{tikzpicture}\par\bigskip
+  The policy learns which bits to read and what each row stores.\par\medskip
   {\scriptsize Kresse and Lampert, \emph{Differentiable Weightless Controllers}, ICML 2026.
   \href{https://arxiv.org/abs/2512.01467}{arXiv:2512.01467}}
 \end{frame}
@@ -370,7 +458,7 @@
 \end{tikzpicture}}
 \end{frame}
 
-\begin{frame}{Learning the DWC truth tables and wiring}
+\begin{frame}{Learning the DWC Truth Tables and Wiring}
 \centering
 \resizebox{\linewidth}{!}{%
 \begin{tikzpicture}[dwc diagram]
@@ -465,7 +553,9 @@
 \input{../paper/architecture.tex}
 \input{../paper/scheduling.tex}
 
-\begin{frame}{FPGA deployment overview}
+\agendaframe[4]{3}
+
+\begin{frame}{FPGA Deployment Overview}
   \begin{columns}[c,onlytextwidth]
     \column{.64\linewidth}
     \resizebox{\linewidth}{!}{\systemArchitecture}
@@ -479,11 +569,11 @@
 
 \begin{frame}{Camera to FPGA over Ethernet}
   \begin{description}[Raspberry Pi]
-    \item[Camera] Sends a $1920\times1080$ MJPEG stream over USB. Each frame is a separately compressed JPEG image.
+    \item[Camera] Sends a $1920\times1080$ MJPEG stream over USB. 
     \medskip
-    \item[Raspberry Pi] Extracts the quantization tables and compressed scan from each frame, then splits the data across raw Ethernet packets.
+    \item[Raspberry Pi] Relays the compressed camera stream from USB to Ethernet.
     \medskip
-    \item[FPGA] Checks each packet and its sequence. A missing or corrupt packet causes the receiver to discard the remainder of that image.
+    \item[FPGA] Checks the incoming packets, decodes the JPEG data and runs the vision pipeline.
   \end{description}
   \medskip
   \centering
@@ -495,7 +585,7 @@
   {\small Ethernet payload on the direct Pi--FPGA link}
 \end{frame}
 
-\begin{frame}{From JPEG to floor masks}
+\begin{frame}{From JPEG to Floor Masks}
   \begin{columns}[c,onlytextwidth]
     \column{.65\linewidth}
     \resizebox{\linewidth}{!}{\pixelPipeline}
@@ -508,7 +598,7 @@
   \end{columns}
 \end{frame}
 
-\begin{frame}{From floor masks to the policy input}
+\begin{frame}{From Floor Masks to the Policy Input}
   \begin{columns}[c,onlytextwidth]
     \column{.57\linewidth}
     \resizebox{\linewidth}{!}{\imagePlanes}\par\medskip
@@ -527,7 +617,7 @@
   \end{columns}
 \end{frame}
 
-\begin{frame}{From DWC actions to servo PWM}
+\begin{frame}{From DWC Actions to Servo PWM}
   \begin{columns}[T,onlytextwidth]
     \column{.48\linewidth}
     \textbf{Policy decision every second}\par\smallskip
