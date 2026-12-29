@@ -63,28 +63,57 @@
   \end{tabular}
 \end{frame}
 
-\begin{frame}{Software: Training and Tracking}
-  \begin{block}{Policy training with Soft Actor-Critic (SAC)}
-    In MuJoCo, the snake learns to reach a goal while avoiding tape lines.
-  \end{block}
-  \begin{block}{Computer vision (CV)}
-    We trace the snake's centerline to locate all eight joints and estimate its heading.
-  \end{block}
-  \begin{block}{Why is vision the bottleneck?}
-    Vision runs on every frame. The policy updates the gait every two seconds.
-  \end{block}
+\begin{frame}{Snake robot}
+  \begin{center}
+    \includegraphics[height=3.6cm]{images/snake_1.png}\hspace{.45cm}%
+    \includegraphics[height=3.6cm]{images/snake_2.png}
+  \end{center}
+  \begin{itemize}
+    \item \textbf{Why a snake robot?} Its flexible body can squeeze through narrow gaps and bend around obstacles.
+    \item \textbf{Snake locomotion.} Our robot bends its eight joints in sequence to send a wave along its body and move forward.
+  \end{itemize}
 \end{frame}
 
-\begin{frame}{FPGA: Vision and Policy Inference}
-  \begin{block}{Parallel vision processing}
-    The FPGA filters one row of the body mask per clock cycle (512 cells in parallel).
-  \end{block}
-  \begin{block}{Accelerating SAC policy inference}
-    We distill the SAC policy into a Differentiable Weightless Controller (DWC).
-  \end{block}
-  \begin{block}{Servo control}
-    The DWC uses lookup tables to select the gait that drives all eight servos.
-  \end{block}
+\begin{frame}{Our goal}
+  \centering
+  Use the FPGA board to steer the snake through the maze to a designated goal.
+  \par\bigskip
+  \begin{tikzpicture}[font=\small,align=center]
+    \node[draw=rulegray,dashed,minimum width=3.8cm,minimum height=2.8cm] (snake) at (0,0) {Snake photo};
+    \node[draw=leaf,rounded corners,fill=leaf!8,inner sep=8pt] (fpga) at (5,0) {FPGA control};
+    \node[draw=rulegray,dashed,minimum width=3.8cm,minimum height=2.8cm] (maze) at (10,0) {Maze photo};
+    \draw[-{Stealth},thick,leaf] (snake.east) -- (fpga.west);
+    \draw[-{Stealth},thick,leaf] (fpga.east) -- (maze.west);
+  \end{tikzpicture}
+\end{frame}
+
+\begin{frame}{our demo video}
+  \centering
+  \begin{tikzpicture}
+    \node[draw=rulegray,dashed,fill=ink!3,text=slate,inner sep=0pt,
+      minimum width=11.2cm,minimum height=6.3cm] {Demo video};
+  \end{tikzpicture}
+\end{frame}
+
+\begin{frame}{Methodology: architecture}
+  \centering
+  \begin{tikzpicture}
+    \node[draw=rulegray,dashed,fill=ink!3,text=slate,
+      minimum width=13cm,minimum height=6cm] {Architecture diagram};
+  \end{tikzpicture}
+\end{frame}
+
+\begin{frame}{hardware design}
+  \centering
+  \includegraphics[height=6.5cm]{images/hardware-exploded.png}\par
+  {\scriptsize Mechanical design adapted from
+  \href{https://www.thingiverse.com/thing:4812686}{Slitherbot by mvipin (CC BY)}.}
+\end{frame}
+
+\begin{frame}{Hardware design: connecting the modules}
+  \centering
+  \includegraphics[width=\linewidth]{images/module-connection.png}\par
+  The servo turns the joint so the body can bend.
 \end{frame}
 
 \begin{frame}{Why DWC?}
