@@ -84,13 +84,11 @@ WAYPOINT_RADIUS = 0.10  # assumed; the corridors of the real course are 27-30 cm
 
 # Robot footprint: a disk this large at every servo axis covers its module.
 BODY_RADIUS = 0.034
-# An episode ends when one of these servo axes, as a point, touches tape or leaves the arena:
-# the third to the sixth of eight, head first. The head and the tail may swing over the tape.
-# Our own rule, not a measurement. A model trained while only the mean of all eight axes
-# counted reached the goal under this rule in 46 % of 200 walks of the last stage instead of
-# 76 % (2026-12-29), so models of that rule are not judged fairly by it: train from stage 1.
-# Before 2026-12-26 every part of the body counted.
-JUDGED = slice(2, 6)
+# An episode ends when any of these disks touches tape or leaves the arena: no part of the
+# body may. Our own rule, not a measurement, and the strictest we had: it held before
+# 2026-12-26, then only the centre of the snake counted, and on 2026-12-29 the third to the
+# sixth servo axis as points. Models of those rules are not judged fairly by it: train from
+# stage 1.
 # Extra room around a straight start for the first lateral swing.
 START_MARGIN = 0.04
 
@@ -117,6 +115,10 @@ STAGES = {
     5: Stage('Two turns', (2.90, 3.63), 118.),
     6: Stage('Full course', None, None),
 }
+# The stage before the last is left with this share of goals in one evaluation, without the
+# 30 fresh episodes the others need: the full course practises its routes too. A decision
+# of 2026-12-29, made with the rule that no part of the body may touch tape.
+EASY_PROMOTION = 0.5
 # The full course has ways of many lengths, so its limit follows them: this many seconds for
 # every metre from the centre of the snake to the goal. That gives the longest fixed route,
 # 3.5 m, the 174 s it had before. A decision.

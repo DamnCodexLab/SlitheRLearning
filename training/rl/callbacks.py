@@ -8,7 +8,7 @@ import numpy as np
 from stable_baselines3.common.callbacks import EvalCallback
 from stable_baselines3.common.evaluation import evaluate_policy
 
-from envs.config import STAGES
+from envs.config import EASY_PROMOTION, STAGES
 from .checkpoint import save_checkpoint
 from .trajectory import record_epoch
 
@@ -67,6 +67,11 @@ class EpochReport(EvalCallback):
     def _advance(self, rate):
         if self.stage == len(STAGES):
             return
+        if self.stage == len(STAGES) - 1:
+            if rate < EASY_PROMOTION:
+                print(f'   - Promotion: needs {EASY_PROMOTION:.0%} success')
+                return
+            return self._promote()
         self.recent.append(self.last_mean_reward)
         best = max(self.recent)
         if self.last_mean_reward < best - self.NEAR * abs(best) or rate < 0.8:
@@ -79,12 +84,15 @@ class EpochReport(EvalCallback):
         passed = sum(self._is_success_buffer)
         print(f'   - Promotion test: {passed}/{len(self._is_success_buffer)} fresh episodes reached the goal')
         if passed == len(self._is_success_buffer):
-            self.stage += 1
-            self.recent.clear()
-            self.best_mean_reward = -np.inf
-            self.training_env.env_method('set_stage', self.stage)
-            self.eval_env.env_method('set_stage', self.stage)
-            print(f'Next stage: {self.stage} - {STAGES[self.stage].name}')
+            self._promote()
+
+    def _promote(self):
+        self.stage += 1
+        self.recent.clear()
+        self.best_mean_reward = -np.inf
+        self.training_env.env_method('set_stage', self.stage)
+        self.eval_env.env_method('set_stage', self.stage)
+        print(f'Next stage: {self.stage} - {STAGES[self.stage].name}')
 
     def _on_training_start(self):
         super()._on_training_start()

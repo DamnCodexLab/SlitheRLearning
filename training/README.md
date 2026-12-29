@@ -160,12 +160,11 @@ top-level folders.
 | `sim/` | MuJoCo and everything that imitates the real robot and camera. Only this folder imports `mujoco` | `gait/`, `envs/` |
 
 The simulation checks for a collision after every physics step through the
-`on_physics` callback the environment gives it. An episode ends when the third,
-fourth, fifth or sixth servo axis of the eight, as a point, touches tape or leaves
-the arena; the head and the tail may swing over the tape. That is our own rule
-(`JUDGED` in `envs/config.py`). A model trained while only the centre of the snake
-counted reached the goal under this rule in 46 % of 200 walks of the last stage
-instead of 76 %, so training starts again from stage 1.
+`on_physics` callback the environment gives it. An episode ends when any part
+of the body touches tape or leaves the arena: a disk of 3.4 cm at each of the eight
+servo axes covers its module. That is our own rule and the strictest we had. Before,
+only the centre of the snake counted, and for one training of 2026-12-29 the third
+to the sixth servo axis as points; models of those rules start again from stage 1.
 
 Change numbers in two files:
 
@@ -238,7 +237,8 @@ video keep the usual head offset of up to 3 cm and yaw error of up to 10°.
 Promotion: when an evaluation scores at least 95% of the best mean reward of the stage's
 last ten epochs and at least 24 goals out of 30, the policy runs 30 fresh episodes and advances only if it
 reaches the goal in all of them. Two evaluations of 80 % in a row used to be enough, and
-promoted policies that then reached 61 %.
+promoted policies that then reached 61 %. Stage 5 is the exception: 15 goals out of 30 in one
+evaluation promote it, without the fresh episodes, as the full course practises its routes too.
 The default is 4,000,000 steps (800 epochs). It may end before stage 6; continue with `--resume`.
 The best mean reward resets on promotion. The first evaluation of the new
 stage updates `best_model.zip`. Each earlier stage keeps its own checkpoint.
