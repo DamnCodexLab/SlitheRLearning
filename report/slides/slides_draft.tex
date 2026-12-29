@@ -1,4 +1,4 @@
-% Build with latexmk -xelatex dwc.tex.
+% Build with latexmk -xelatex slides_draft.tex.
 \documentclass[aspectratio=169,11pt]{beamer}
 \usepackage[no-math]{fontspec}
 \setsansfont{Lato}
@@ -217,8 +217,86 @@
 \end{frame}
 
 \motionworkflow{2}
+
+\begin{frame}{Training SAC for transfer to the real snake}
+  \begin{itemize}
+    \item \textbf{Vary how the snake moves.} Each episode samples wheel
+      friction and servo response. The tether's pull direction drifts during
+      a run, so the same gait can veer left or right.
+    \bigskip
+    \item \textbf{Train with imperfect vision.} Simulated camera updates
+      arrive late or go missing. The policy sees a history of ten observations
+      and the age of each one.
+    \bigskip
+    \item \textbf{Keep gaits within the robot's limits.} SAC selects four gait
+      parameters. We cap frequency at 1\,Hz because faster gaits made the real
+      wheels slip, even as the simulated snake sped up.
+  \end{itemize}
+\end{frame}
+
 \motionworkflow{3}
-\motionworkflow{4}
+
+\begin{frame}{From SAC to DWC}
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[dwc diagram]
+\path[use as bounding box] (1,1) rectangle (31,14.8);
+\node[box=ink,minimum width=4.8cm] (obs) at (3.4,10.6){Observation};
+\node[box=slate] (teacher) at (12,13.1){SAC Teacher};
+\node[box=leaf] (student) at (12,8.1){DWC Student};
+\node[box=slate,fill=white] (ta) at (20.3,13.1){Teacher Action};
+\node[box=leaf,fill=white] (sa) at (20.3,8.1){Student Action};
+\node[box=ink,minimum width=4.6cm] (loss) at (28.7,10.6){MSE Loss};
+\node[box=ochre,minimum width=7cm] (rollout) at (12,3.95){MuJoCo Rollout};
+% Training: the same observation goes to both, and the error changes only the student.
+\draw[wire=ink] (obs.east)--++(1.2,0)|-(teacher.west);
+\draw[wire=ink] (obs.east)--++(1.2,0)|-(student.west);
+\draw[wire=slate] (teacher)--(ta);
+\draw[wire=leaf] (student)--(sa);
+\draw[wire=slate] (ta.east)-|(loss.north);
+\draw[wire=leaf] (sa.east)-|([xshift=-1.1cm]loss.south);
+\draw[wire=leaf,dashed] ([xshift=1.1cm]loss.south)|-(20.3,6.05)-|([xshift=1.3cm]student.south);
+\node[pill=leaf] at (20.3,6.05){Update};
+% DAgger: the student drives, and what it saw becomes new training data.
+\draw[wire=ochre] ([xshift=-1.3cm]student.south)--([xshift=-1.3cm]rollout.north);
+\draw[wire=ochre,dashed] (rollout.west)-|(obs.south);
+\node[pill=ochre] at (3.4,6.6){DAgger};
+\foreach \y/\c/\who/\what in {4.65/slate/SAC Teacher/Frozen,3.9/leaf/DWC Student/Trainable,3.15/ochre/DAgger/SAC labels student states}{
+ \fill[\c,rounded corners=1.5pt] (20.1,\y-.08) rectangle ++(.4,.4);
+ \node[small,anchor=mid west] at (20.7,\y){\textbf{\who} · \what};}
+\takeaway{The DWC learns to match the four gait commands from the trained SAC policy.}
+\end{tikzpicture}}
+\end{frame}
+
+\begin{frame}{What is a DWC?}
+  A \textbf{Differentiable Weightless Controller} is a policy that learns a
+  circuit of lookup tables to turn observations into control commands.
+  \par\bigskip
+  \begin{columns}[onlytextwidth,c]
+    \begin{column}{.42\textwidth}
+      \centering
+      {\color{leaf}\bfseries A two-input lookup table}\par\smallskip
+      \begin{tabular}{cc@{\qquad}c}
+        Input A & Input B & Stored bit \\ \hline
+        0 & 0 & 0 \\
+        0 & 1 & 1 \\
+        \color{leaf}\bfseries 1 & \color{leaf}\bfseries 0 & \color{leaf}\bfseries 1 \\
+        1 & 1 & 0
+      \end{tabular}\par\smallskip
+      {\small Inputs $(1,0)$ select the third row.}
+    \end{column}
+    \begin{column}{.54\textwidth}
+      \textbf{Differentiable during training}\par
+      Approximate gradients guide which bits each table reads and which bit it stores in each row.
+      \par\medskip
+      \textbf{Weightless on the FPGA}\par
+      Each table reads its selected row. The controller counts the final output bits in groups and maps each count to a gait command.
+    \end{column}
+  \end{columns}
+  \par\bigskip
+  {\scriptsize Kresse and Lampert, \emph{Differentiable Weightless Controllers}, ICML 2026.
+  \href{https://arxiv.org/abs/2512.01467}{arXiv:2512.01467}}
+\end{frame}
 
 \begin{frame}{Why DWC?}
 \centering
@@ -228,7 +306,7 @@
 \foreach \y/\name in {14.2/Observation,3.4/Action}{
  \draw[ink!45,thick,fill=ink!4,rounded corners=4pt] (12.5,\y-.45) rectangle (19.5,\y+.45);
  \node[font=\bfseries\sizeat{19}] at (16,\y){\name};}
-\foreach \x/\name/\op/\kind/\c in {8.3/Traditional MLP/Multiply \& Accumulate/Numerical computation/slate,
+\foreach \x/\name/\op/\kind/\c in {8.3/SAC Actor (MLP)/Multiply \& Accumulate/Numerical computation/slate,
  23.7/DWC/Comparison \& Lookup/Binary logic operations/leaf}{
  \draw[\c,thick,fill=\c!3,rounded corners=4pt] (\x-7.3,4.95) rectangle (\x+7.3,12.75);
  \node[head,text=\c] at (\x,12.2){\name};
@@ -256,12 +334,48 @@
  1-1/2-1,1-3/2-1,1-2/2-2,1-4/2-2,1-1/2-3,1-4/2-3}{\draw[semithick,leaf](d\from.east)--(d\to.west);}
 \draw[semithick,leaf] (d2-1.east)--(27.3,10.42)--(rom.west) (d2-2.east)--(rom.west)
  (d2-3.east)--(27.3,8.02)--(rom.west);
-\node[font=\sizeat{19}] at (16,2.33){Replace compute-intensive neural operations with hardware-friendly binary logic.};
+\node[font=\sizeat{19}] at (16,2.33){The DWC implements the gait policy with comparisons, lookups and bit counts.};
 \dwcpaper
 \end{tikzpicture}}
 \end{frame}
 
-\begin{frame}{How Does DWC Work?}
+\begin{frame}{Learning the DWC truth tables and wiring}
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[dwc diagram]
+\path[use as bounding box] (1,1) rectangle (31,14.8);
+\tikzset{points/.style={anchor=north west,align=flush left,inner sep=0pt,text width=14.4cm},
+ left head/.style={head,anchor=base west,inner sep=0pt},
+ formula/.style={anchor=base,inner sep=0pt,font=\sizeat{24.88}}}
+\foreach \x/\title/\first/\second/\formula/\note in {
+ 1/Learnable Truth Tables/Maintain 64 trainable real-valued parameters per~LUT6./Binarize the parameters during the forward pass./{$T_i=\mathbf{1}[\theta_i\geq 0]$}/64-bit truth table,
+ 16.6/Learnable Wiring/Assign trainable scores to 8 candidate connections per input./Select the highest-scoring connection./{$j=\arg\max_i\, w_i$}/One selected connection per input pin}{
+ \node[left head,text=leaf] at (\x,14){\title};
+ \node[points] at (\x,13.35){\point{\first}\vspace{2mm}\point{\second}};
+ \draw[leaf,thick,fill=leaf!3,rounded corners=4pt] (\x,5) rectangle ++(14.4,5.5);
+ \node[formula] at (\x+7.2,9.35){\formula};
+ \node at (\x+7.2,5.65){\note};}
+% Left card: the first entries of one table.
+\foreach \bit [count=\i] in {0,1,1,0,1,0}{
+ \ifnum\bit=1\def\shade{leaf}\def\digit{white}\else\def\shade{leaf!12}\def\digit{ink}\fi
+ \node[fill=\shade,text=\digit,rounded corners=3pt,minimum size=1.1cm,inner sep=0pt,font=\bfseries\sizeat{20}]
+ at ({3.65+1.3*\i},7.45){\bit};}
+\node at (12.75,7.45){$\cdots$};
+% Right card: eight candidates for one input pin, the fifth has the highest score.
+\node[block,draw=leaf,fill=leaf!12,text=leaf,font=\bfseries\sizeat{18},inner ysep=5pt] (pin) at (23.8,6.75){LUT};
+\foreach \i in {1,2,3,4,6,7,8}{
+ \draw[dashed,semithick,ink!45] ({19.3+\i},8.45)--(pin.north);
+ \fill[ink!35] ({19.3+\i},8.45) circle(.19);}
+\draw[leaf,line width=2.4pt] (24.3,8.45)--(pin.north);
+\fill[leaf] (24.3,8.45) circle(.24);
+\draw[rulegray] (1,4.5)--(31,4.5);
+\node[left head] at (1,3.5){Straight-Through Estimator (STE)};
+\node[points,text width=30cm] at (1,2.98){\point{\textbf{Forward:} Discrete binary values and connections.}%
+ \point{\textbf{Backward:} Approximate gradients enable parameter updates.}};
+\end{tikzpicture}}
+\end{frame}
+
+\begin{frame}{Running the DWC on the FPGA}
 \centering
 \resizebox{\linewidth}{!}{%
 \begin{tikzpicture}[dwc diagram]
@@ -311,71 +425,5 @@
 \end{tikzpicture}}
 \end{frame}
 
-\begin{frame}{How Can Logic Circuits Learn?}
-\centering
-\resizebox{\linewidth}{!}{%
-\begin{tikzpicture}[dwc diagram]
-\path[use as bounding box] (1,1) rectangle (31,14.8);
-\tikzset{points/.style={anchor=north west,align=flush left,inner sep=0pt,text width=14.4cm},
- left head/.style={head,anchor=base west,inner sep=0pt},
- formula/.style={anchor=base,inner sep=0pt,font=\sizeat{24.88}}}
-\foreach \x/\title/\first/\second/\formula/\note in {
- 1/Learnable Truth Tables/Maintain 64 trainable real-valued parameters per~LUT6./Binarize the parameters during the forward pass./{$T_i=\mathbf{1}[\theta_i\geq 0]$}/64-bit truth table,
- 16.6/Learnable Wiring/Assign trainable scores to 8 candidate connections per input./Select the highest-scoring connection./{$j=\arg\max_i\, w_i$}/One selected connection per input pin}{
- \node[left head,text=leaf] at (\x,14){\title};
- \node[points] at (\x,13.35){\point{\first}\vspace{2mm}\point{\second}};
- \draw[leaf,thick,fill=leaf!3,rounded corners=4pt] (\x,5) rectangle ++(14.4,5.5);
- \node[formula] at (\x+7.2,9.35){\formula};
- \node at (\x+7.2,5.65){\note};}
-% Left card: the first entries of one table.
-\foreach \bit [count=\i] in {0,1,1,0,1,0}{
- \ifnum\bit=1\def\shade{leaf}\def\digit{white}\else\def\shade{leaf!12}\def\digit{ink}\fi
- \node[fill=\shade,text=\digit,rounded corners=3pt,minimum size=1.1cm,inner sep=0pt,font=\bfseries\sizeat{20}]
- at ({3.65+1.3*\i},7.45){\bit};}
-\node at (12.75,7.45){$\cdots$};
-% Right card: eight candidates for one input pin, the fifth has the highest score.
-\node[block,draw=leaf,fill=leaf!12,text=leaf,font=\bfseries\sizeat{18},inner ysep=5pt] (pin) at (23.8,6.75){LUT};
-\foreach \i in {1,2,3,4,6,7,8}{
- \draw[dashed,semithick,ink!45] ({19.3+\i},8.45)--(pin.north);
- \fill[ink!35] ({19.3+\i},8.45) circle(.19);}
-\draw[leaf,line width=2.4pt] (24.3,8.45)--(pin.north);
-\fill[leaf] (24.3,8.45) circle(.24);
-\draw[rulegray] (1,4.5)--(31,4.5);
-\node[left head] at (1,3.5){Straight-Through Estimator (STE)};
-\node[points,text width=30cm] at (1,2.98){\point{\textbf{Forward:} Discrete binary values and connections.}%
- \point{\textbf{Backward:} Approximate gradients enable parameter updates.}};
-\end{tikzpicture}}
-\end{frame}
-
-\begin{frame}{From SAC to DWC}
-\centering
-\resizebox{\linewidth}{!}{%
-\begin{tikzpicture}[dwc diagram]
-\path[use as bounding box] (1,1) rectangle (31,14.8);
-\node[box=ink,minimum width=4.8cm] (obs) at (3.4,10.6){Observation};
-\node[box=slate] (teacher) at (12,13.1){SAC Teacher};
-\node[box=leaf] (student) at (12,8.1){DWC Student};
-\node[box=slate,fill=white] (ta) at (20.3,13.1){Teacher Action};
-\node[box=leaf,fill=white] (sa) at (20.3,8.1){Student Action};
-\node[box=ink,minimum width=4.6cm] (loss) at (28.7,10.6){MSE Loss};
-\node[box=ochre,minimum width=7cm] (rollout) at (12,3.95){Environment Rollout};
-% Training: the same observation goes to both, and the error changes only the student.
-\draw[wire=ink] (obs.east)--++(1.2,0)|-(teacher.west);
-\draw[wire=ink] (obs.east)--++(1.2,0)|-(student.west);
-\draw[wire=slate] (teacher)--(ta);
-\draw[wire=leaf] (student)--(sa);
-\draw[wire=slate] (ta.east)-|(loss.north);
-\draw[wire=leaf] (sa.east)-|([xshift=-1.1cm]loss.south);
-\draw[wire=leaf,dashed] ([xshift=1.1cm]loss.south)|-(20.3,6.05)-|([xshift=1.3cm]student.south);
-\node[pill=leaf] at (20.3,6.05){Update};
-% DAgger: the student drives, and what it saw becomes new training data.
-\draw[wire=ochre] ([xshift=-1.3cm]student.south)--([xshift=-1.3cm]rollout.north);
-\draw[wire=ochre,dashed] (rollout.west)-|(obs.south);
-\node[pill=ochre] at (3.4,6.6){DAgger};
-\foreach \y/\c/\who/\what in {4.65/slate/SAC Teacher/Frozen,3.9/leaf/DWC Student/Trainable,3.15/ochre/DAgger/Data Collection}{
- \fill[\c,rounded corners=1.5pt] (20.1,\y-.08) rectangle ++(.4,.4);
- \node[small,anchor=mid west] at (20.7,\y){\textbf{\who} · \what};}
-\takeaway{Distill a trained SAC policy into an FPGA-compatible controller.}
-\end{tikzpicture}}
-\end{frame}
+\motionworkflow{4}
 \end{document}
