@@ -112,7 +112,7 @@ class SnakeEnv(gym.Env):
     @staticmethod
     def _walk(rng, metres):
         """A way through the real maze: from a point on one of its ways along others, never
-        back the way it came, to a goal so many metres on."""
+        back the way it came, to a goal so many metres on or at a dead end before that."""
         names = WAYS[rng.integers(len(WAYS))][::rng.choice((-1, 1))]
         points = [np.array(NODES[names[1]]) + rng.uniform(0., 1.) * np.subtract(NODES[names[0]], NODES[names[1]])]
         while True:
@@ -122,6 +122,11 @@ class SnakeEnv(gym.Env):
             metres -= np.linalg.norm(leg)
             points.append(np.array(NODES[names[1]]))
             ahead = [b if a == names[1] else a for a, b in WAYS if names[1] in (a, b) and names[0] not in (a, b)]
+            # A way that ends blind is taken only when the goal lies on it, as the robot's route does.
+            ahead = [name for name in ahead if sum(name in way for way in WAYS) > 1
+                     or np.linalg.norm(np.subtract(NODES[name], NODES[names[1]])) >= metres]
+            if not ahead:
+                return np.array(points)
             names = names[1], ahead[rng.integers(len(ahead))]
 
     def _on_route(self, rng, metres, recovery):

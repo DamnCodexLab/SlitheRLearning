@@ -32,34 +32,32 @@ CORRIDOR_X = 1.98
 # snake, so one policy serves every map. Decisions, not measurements.
 #
 # The real course has no routes. The snake is to reach the goal, a disc cut from an envelope,
-# wherever the two lie, so the maze has a network of ways: nodes in the middle of its
-# corridors, at corners and junctions, and the straight ways between them, 12 cm or more from
-# the tape's centre line. An episode walks from a point on one way along others, never back
-# the way it came, and its goal lies WALK metres on. That includes U-turns round the end of a
-# tape between corridors 30 cm apart: for a quarter of the places of snake and disc the robot
-# finds no way without one (4325 of 16800 tried, 2026-12-28). The model of that evening,
-# with a decision every 2 s and 15 deg of steering, lost 11 % of its episodes at every
-# quarter turn and 27 % at the second turn of a U-turn, half of them when the cable pulled
-# against the turn (400 walks, 2026-12-29). Hence ACTION_SECONDS below; a wider bias was tried too.
+# wherever the two lie, so the maze has a network of ways: nodes at its corners and the
+# straight ways between them, 15 cm or more from a strip's centre line. An episode walks from
+# a point on one way along others, never back the way it came, and its goal lies WALK metres
+# on or at a dead end before that. These ways were sketched by the team on 2026-12-30 as one
+# ring with a way into each of two corners; three nodes moved 17-24 cm from the sketch to
+# keep the 15 cm. The model of 2026-12-28, with a decision every 2 s and 15 deg of steering,
+# lost 11 % of its episodes at every quarter turn of the maze before this one (400 walks,
+# 2026-12-29). Hence ACTION_SECONDS below; a wider bias was tried too.
 NODES = dict(
-    TL=(0.15, 1.05), J1=(0.80, 1.05), J2=(1.12, 1.05), TR=(1.98, 1.05), RC=(1.98, 0.79), BR=(1.98, 0.15),
-    BE=(1.65, 0.15), PK=(1.65, 0.79), CB=(0.80, 0.15), J3=(0.80, 0.46), J0=(0.80, 0.75), RM=(1.12, 0.46),
-    UR=(0.47, 0.75), BC=(0.47, 0.15), LB=(0.15, 0.15), LM=(0.15, 0.75))
+    TL=(0.38, 0.92), TM=(1.02, 1.02), MC=(1.50, 0.65), RM=(1.85, 0.55), RT=(1.89, 1.02), GB=(1.67, 0.23),
+    LB=(1.21, 0.20), UB=(0.69, 0.55), ML=(0.31, 0.48), BL=(0.28, 0.20))
 WAYS = tuple(way.split() for way in (
-         'TL J1', 'J1 J2', 'J2 TR', 'TR RC', 'RC BR', 'BR BE', 'BE CB', 'BE PK', 'PK RC', 'CB J3', 'J3 J0',
-         'J0 J1', 'J3 RM', 'RM J2', 'J0 UR', 'UR BC', 'BC LB', 'LB LM', 'LM TL', 'LM UR'))
+         'TL TM', 'TM MC', 'MC RM', 'RM RT', 'RM GB', 'GB LB', 'LB UB', 'UB ML', 'ML TL', 'ML BL'))
 # Metres from where the tail may lie to the goal, the nearest and the farthest the robot can
 # be asked for: the snake is 0.34 m long and starts up to 0.15 m on, so the goal lies 0.1 m
 # or more before its head; and the longest way inference/policy.py finds between a snake and
-# a goal on these ways is 5.0 m from the head (16800 pairs tried, 2026-12-28). A decision.
-WALK = (0.6, 5.5)
+# a goal on these ways is 4.6 m from the head (1500 pairs tried, 2026-12-30). A decision.
+WALK = (0.6, 4.6)
 MAPS = dict(
-    # The course on the real floor from the evening of 2026-12-28: a maze of eight pieces of
-    # tape on a grid of 30 cm, laid by the team and changed once that evening. These are their
-    # ends as the camera found them in one picture of the cleared floor, good to about 1 cm.
-    maze=((((1.469, 0.312), (1.472, 0.906)), ((1.272, 0.904), (1.834, 0.908)), ((0.626, 0.000), (0.629, 0.605)),
-           ((0.973, 0.308), (1.469, 0.312)), ((1.831, 0.299), (1.837, 0.669)), ((0.283, 0.898), (0.645, 0.901)),
-           ((0.299, 0.304), (0.305, 0.613)), ((0.981, 0.608), (0.981, 0.909))), ()),
+    # The course on the real floor from 2026-12-30: five wooden strips with tape on top, laid
+    # by the team as walls after a servo broke in the maze of tape before it. Parallel strips
+    # are 45 cm or more apart, except the long one, 38 cm from the top border. These are their
+    # centre lines as the camera found them in one picture, good to about 1.5 cm. The strips are
+    # 3.2 cm wide (the team's measure) and stop the snake; here they are tape of LINE_WIDTH.
+    maze=((((0.513, 0.000), (0.513, 0.360)), ((0.605, 0.787), (1.076, 0.787)), ((1.076, 0.787), (1.076, 0.472)),
+           ((1.076, 0.472), (1.314, 0.472)), ((1.610, 1.200), (1.610, 0.776))), ()),
     # The four below exist in simulation only, one route each. `slant` was to be the real
     # course, after a sketch by Aaron, and was trained on for an afternoon: slanted tape and
     # one bent piece. `course` lay on the real floor until 2026-12-28, with a corridor along

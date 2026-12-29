@@ -18,20 +18,17 @@ import numpy as np
 # The task the model was trained on: training/envs/config.py
 ARENA_SIZE = np.array([2.13, 1.20])  # m
 LINES = np.array([
-    ((1.469, 0.312), (1.472, 0.906)), ((1.272, 0.904), (1.834, 0.908)), ((0.626, 0.000), (0.629, 0.605)),
-    ((0.973, 0.308), (1.469, 0.312)), ((1.831, 0.299), (1.837, 0.669)), ((0.283, 0.898), (0.645, 0.901)),
-    ((0.299, 0.304), (0.305, 0.613)), ((0.981, 0.608), (0.981, 0.909)),
+    ((0.513, 0.000), (0.513, 0.360)), ((0.605, 0.787), (1.076, 0.787)), ((1.076, 0.787), (1.076, 0.472)),
+    ((1.076, 0.472), (1.314, 0.472)), ((1.610, 1.200), (1.610, 0.776)),
 ])
 LINE_WIDTH = 0.02
 # The ways through the maze: nodes in the middle of its corridors and the straight ways
 # between them. Training walks them; route_from finds the way from the snake to the goal.
 NODES = {name: np.array(point) for name, point in dict(
-    TL=(0.15, 1.05), J1=(0.80, 1.05), J2=(1.12, 1.05), TR=(1.98, 1.05), RC=(1.98, 0.79), BR=(1.98, 0.15),
-    BE=(1.65, 0.15), PK=(1.65, 0.79), CB=(0.80, 0.15), J3=(0.80, 0.46), J0=(0.80, 0.75), RM=(1.12, 0.46),
-    UR=(0.47, 0.75), BC=(0.47, 0.15), LB=(0.15, 0.15), LM=(0.15, 0.75)).items()}
+    TL=(0.38, 0.92), TM=(1.02, 1.02), MC=(1.50, 0.65), RM=(1.85, 0.55), RT=(1.89, 1.02), GB=(1.67, 0.23),
+    LB=(1.21, 0.20), UB=(0.69, 0.55), ML=(0.31, 0.48), BL=(0.28, 0.20)).items()}
 WAYS = tuple(way.split() for way in (
-         'TL J1', 'J1 J2', 'J2 TR', 'TR RC', 'RC BR', 'BR BE', 'BE CB', 'BE PK', 'PK RC', 'CB J3', 'J3 J0',
-         'J0 J1', 'J3 RM', 'RM J2', 'J0 UR', 'UR BC', 'BC LB', 'LB LM', 'LM TL', 'LM UR'))
+         'TL TM', 'TM MC', 'MC RM', 'RM RT', 'RM GB', 'GB LB', 'LB UB', 'UB ML', 'ML TL', 'ML BL'))
 WAYPOINT_RADIUS = 0.10
 GOAL_RADIUS = 0.05
 ACTION_SECONDS = 1.0
