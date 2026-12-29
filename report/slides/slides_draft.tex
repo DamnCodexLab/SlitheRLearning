@@ -4,7 +4,7 @@
 \setsansfont{Lato}
 \newfontfamily\chinese{Noto Sans CJK TC}
 \usepackage{tikz}
-\usetikzlibrary{arrows.meta}
+\usetikzlibrary{arrows.meta,shapes.geometric}
 
 \definecolor{ink}{HTML}{20362E}
 \definecolor{forest}{HTML}{16553E}
@@ -43,6 +43,30 @@
  dwc wire/.style={flow,very thick,draw=#1,rounded corners=4pt},
  pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries\sizeat{17},inner xsep=9pt,inner ysep=5pt}}
 
+% Section zero shows the full agenda. Each divider highlights its section.
+\newcommand{\agendaframe}[1]{%
+\begin{frame}[t]{Contents}
+  \vspace{.8cm}
+  \begin{itemize}
+    \setlength{\itemsep}{.6em}
+    \foreach \sectionid/\sectionname in
+      {1/Background,2/Demo video,3/Methodology,4/Demo time!}{
+      \colorlet{entry}{ink}
+      \ifnum#1>0 \ifnum#1=\sectionid\relax\else
+        \colorlet{entry}{black!32}\setbeamercolor{itemize item}{fg=entry}\fi\fi
+      \item \textcolor{entry}{\large\sectionname}
+      \ifnum#1=3 \ifnum\sectionid=3
+        \begin{itemize}
+          \item Architecture
+          \item Hardware design
+          \item Policy training
+          \item Policy deployment
+        \end{itemize}
+      \fi\fi
+    }
+  \end{itemize}
+\end{frame}}
+
 \begin{document}
 \begin{frame}[plain]
   \centering
@@ -63,6 +87,9 @@
   \end{tabular}
 \end{frame}
 
+\agendaframe{0}
+\agendaframe{1}
+
 \begin{frame}{Snake robot}
   \begin{center}
     \includegraphics[height=3.6cm]{images/snake_1.png}\hspace{.45cm}%
@@ -79,13 +106,15 @@
   Use the FPGA board to steer the snake through the maze to a designated goal.
   \par\bigskip
   \begin{tikzpicture}[font=\small,align=center]
-    \node[inner sep=0pt] (snake) at (0,0) {\includegraphics[width=3.8cm,height=2.8cm,keepaspectratio]{images/our_snake.png}};
-    \node[draw=leaf,rounded corners,fill=leaf!8,inner sep=8pt] (fpga) at (5,0) {FPGA control};
-    \node[inner sep=0pt] (maze) at (10,0) {\includegraphics[width=4.6cm]{images/arena.png}};
-    \draw[-{Stealth},thick,leaf] (snake.east) -- (fpga.west);
-    \draw[-{Stealth},thick,leaf] (fpga.east) -- (maze.west);
+    \node[inner sep=0pt] (snake) at (0,1.1) {\includegraphics[width=3.8cm,height=2.8cm,keepaspectratio]{images/our_snake.png}};
+    \node[draw=leaf,rounded corners,fill=leaf!8,inner sep=8pt] (fpga) at (0,-1.3) {FPGA control};
+    \node[inner sep=0pt] (maze) at (7.55,0) {\includegraphics[width=9.5cm]{images/arena.png}};
+    \draw[-{Stealth},thick,leaf] (snake.south) -- (fpga.north);
+    \draw[-{Stealth},thick,leaf] (fpga.east) -- (maze.west |- fpga.east);
   \end{tikzpicture}
 \end{frame}
+
+\agendaframe{2}
 
 \begin{frame}{our demo video}
   \centering
@@ -94,6 +123,8 @@
       minimum width=11.2cm,minimum height=6.3cm] {Demo video};
   \end{tikzpicture}
 \end{frame}
+
+\agendaframe{3}
 
 \begin{frame}{Methodology: architecture}
   \centering
@@ -429,6 +460,8 @@
 
 % Keep the paper's TikZ styles local to its figures and the deployment frames.
 \begingroup
+% The paper's figures link to its own figure numbers, which do not exist here.
+\renewcommand{\hyperref}[2][]{}
 \input{../paper/architecture.tex}
 \input{../paper/scheduling.tex}
 
@@ -508,4 +541,6 @@
   \small The eight outputs pulse in sequence. Each servo receives about 50 updates per policy decision.
 \end{frame}
 \endgroup
+\agendaframe{4}
+
 \end{document}
