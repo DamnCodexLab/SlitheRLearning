@@ -86,6 +86,11 @@ class EpochReport(EvalCallback):
         if passed == len(self._is_success_buffer):
             self._promote()
 
+    def _log_success_callback(self, locals_, globals_):
+        super()._log_success_callback(locals_, globals_)
+        if locals_['done']:
+            self.touched.append(locals_['info']['touched'])
+
     def _promote(self):
         self.stage += 1
         self.recent.clear()
@@ -111,7 +116,9 @@ class EpochReport(EvalCallback):
         self.model.curriculum_stage = self.stage
         previous = self.best_mean_reward
         eval_start = perf_counter()
+        self.touched = []
         keep_training = super()._on_step()
+        touched = np.mean(self.touched)  # before the promotion test adds its episodes
         if self.best_mean_reward > previous:
             model_dir = Path(self.best_model_save_path)
             stage_checkpoint = model_dir / f'best_model_stage_{self.stage}.zip'
@@ -134,6 +141,7 @@ class EpochReport(EvalCallback):
         print(f'   - Avg Reward: {self.last_mean_reward:.2f}')
         rate = np.mean(self.evaluations_successes[-1])
         print(f'   - Success Rate: {rate:.1%}')
+        print(f'   - Body on tape or over the border: {touched:.1f} s an episode')
         print(f'   - Avg Episode Length: {np.mean(self.evaluations_length[-1]):.1f} steps')
         if self.best_mean_reward > previous:
             print(f'New best model saved to {stage_checkpoint}')

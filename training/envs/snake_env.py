@@ -41,6 +41,7 @@ class SnakeEnv(gym.Env):
         self.actions = np.zeros((ACTIONS, len(ACTION_RANGES)))
         self.centre = np.zeros(2)
         self.route = [np.zeros(2)]
+        self.touched = 0.  # seconds of this episode with a part of the body on tape or over the border
         self.action_space = gym.spaces.Box(-1., 1., self.actions[0].shape, np.float32)
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, self._get_obs().shape, np.float32)
 
@@ -71,6 +72,7 @@ class SnakeEnv(gym.Env):
         self.pictures = deque()
         self._sample()
         self.remaining = self._remaining()
+        self.touched = 0.
         if self.limit is None:  # the full course
             self.limit = COURSE_SECONDS * self.remaining
         return self._get_obs(), self._info()
@@ -184,7 +186,7 @@ class SnakeEnv(gym.Env):
         raise ValueError(f'No valid start and goal for stage {self.episode_stage}; check envs/config.py')
 
     def step(self, action):
-        start = self.sim.time
+        start, touched = self.sim.time, self.touched
         previous_bias = self.cpg.bias
         self.actions.append(np.clip(action, -1., 1.))
         self.cpg.set_params(**action_to_params(action))
@@ -205,7 +207,8 @@ class SnakeEnv(gym.Env):
         truncated = not terminated and self.sim.time >= self.limit - 1e-9
         if truncated:
             self.reason = 'timeout'
-        reward = step_reward(previous - self.remaining, self.sim.time - start, self.reason, change)
+        reward = step_reward(previous - self.remaining, self.sim.time - start, self.reason, change,
+                             self.touched - touched)
         return self._get_obs(), reward, terminated, truncated, self._info()
 
     def _sample(self):
@@ -246,7 +249,9 @@ class SnakeEnv(gym.Env):
             self.route.pop(0)  # reached: the next waypoint is the goal now
             self.arena.goal = self.route[0]
             self.distance = math.hypot(*(xy[0] - self.arena.goal))
-        self.reason = self.arena.failure(xy)
+        self.reason = self.arena.failure(xy.mean(axis=0, keepdims=True), -self.arena.body_radius)
+        if not self.reason and self.arena.failure(xy):
+            self.touched += self.sim.dt
         if not self.reason and len(self.route) == 1 and self.distance <= self.arena.radius:
             self.reason = 'success'
         return self.reason is not None
@@ -258,7 +263,8 @@ class SnakeEnv(gym.Env):
 
     def _info(self):
         return dict(distance=self.distance, route_distance=self.remaining, time=self.sim.time,
-                    is_success=self.reason == 'success', reason=self.reason, stage=self.episode_stage)
+                    is_success=self.reason == 'success', reason=self.reason, stage=self.episode_stage,
+                    touched=self.touched)
 
     def close(self):
         self.sim.close()

@@ -160,11 +160,12 @@ top-level folders.
 | `sim/` | MuJoCo and everything that imitates the real robot and camera. Only this folder imports `mujoco` | `gait/`, `envs/` |
 
 The simulation checks for a collision after every physics step through the
-`on_physics` callback the environment gives it. An episode ends when any part
-of the body touches tape or leaves the arena: a disk of 3.4 cm at each of the eight
-servo axes covers its module. That is our own rule and the strictest we had. Before,
-only the centre of the snake counted, and for one training of 2026-12-29 the third
-to the sixth servo axis as points; models of those rules start again from stage 1.
+`on_physics` callback the environment gives it. An episode ends when the centre
+of the snake (the mean of its eight servo axes), as a point, touches tape or leaves
+the arena. The rest of the body may lie on tape or over the border, and every second
+it does costs reward: a disk of 3.4 cm at each servo axis covers its module. That is
+our own rule. Ending the episode instead was tried on 2026-12-29 for the third to the
+sixth servo axis (`d7847bd`) and for every part of the body (`022bc3c`).
 
 Change numbers in two files:
 
@@ -308,7 +309,8 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
   Only consecutive bias targets more than 20° apart incur a penalty of
   `0.10 * (change_in_degrees / 15)²`. The first action is free of steering cost.
   Going from −10° to +10° costs nothing. Going from +15° to −15° costs 0.40, equal to 4 cm of progress.
-  Without the time cost the policy wriggled in place. Success
+  Without the time cost the policy wriggled in place. Every second in which a part of the
+  body lies on tape or over the border costs 2 (assumed, four times the cost of time). Success
   adds 100, collision or leaving the arena costs 50, a timeout adds nothing. Physical arrival
   still uses the straight-line distance from the head to the goal center.
 - [envs/config.py](envs/config.py) sets the action ranges and episode limits.

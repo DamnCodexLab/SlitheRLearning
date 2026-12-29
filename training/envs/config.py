@@ -84,11 +84,12 @@ WAYPOINT_RADIUS = 0.10  # assumed; the corridors of the real course are 27-30 cm
 
 # Robot footprint: a disk this large at every servo axis covers its module.
 BODY_RADIUS = 0.034
-# An episode ends when any of these disks touches tape or leaves the arena: no part of the
-# body may. Our own rule, not a measurement, and the strictest we had: it held before
-# 2026-12-26, then only the centre of the snake counted, and on 2026-12-29 the third to the
-# sixth servo axis as points. Models of those rules are not judged fairly by it: train from
-# stage 1.
+# An episode ends when the centre of the snake (the mean of its servo axes), as a point,
+# touches tape or leaves the arena: the reward follows the way round the tape, so a snake
+# that may cross it would be paid for the short cut. Any of these disks may lie on tape or
+# over the border, at a price: TOUCH_COST. Our own rule, not a measurement. Ending the episode
+# instead was tried on 2026-12-29 for the third to the sixth servo axis as points (d7847bd)
+# and for every disk (022bc3c), as before 2026-12-26.
 # Extra room around a straight start for the first lateral swing.
 START_MARGIN = 0.04
 
@@ -117,7 +118,7 @@ STAGES = {
 }
 # The stage before the last is left with this share of goals in one evaluation, without the
 # 30 fresh episodes the others need: the full course practises its routes too. A decision
-# of 2026-12-29, made with the rule that no part of the body may touch tape.
+# of 2026-12-29, made while no part of the body was allowed to touch tape.
 EASY_PROMOTION = 0.5
 # The full course has ways of many lengths, so its limit follows them: this many seconds for
 # every metre from the centre of the snake to the goal. That gives the longest fixed route,
@@ -204,3 +205,6 @@ STEERING_CHANGE_THRESHOLD = 20.  # deg, chosen maximum change between bias targe
 # Assumed cost per squared change in normalized bias. A full reversal costs 4 cm of progress.
 STEERING_CHANGE_COST = 0.10
 END_REWARD = dict(success=100., collision=-50., out_of_bounds=-50.)  # a timeout adds nothing
+# per second in which a disk of the body lies on tape or over the border while the episode
+# goes on. Assumed, not tuned: four times the cost of time, so 25 s of it cost what a crash does.
+TOUCH_COST = 2.
