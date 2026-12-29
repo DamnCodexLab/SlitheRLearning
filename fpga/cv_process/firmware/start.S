@@ -5,7 +5,10 @@ _start:
     li t0, 0x2000
     csrs mstatus, t0
     fscsr zero
+    .option push
+    .option norelax                  # or the linker makes this "mv gp, gp" and gp stays 0
     la gp, __global_pointer$
+    .option pop
     la sp, stack_top
     la t0, bss_start
     la t1, bss_end
