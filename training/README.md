@@ -130,7 +130,7 @@ folder resets the best score. Reserve `latest.zip` and `final.zip` for continuin
 the same experiment because they include transitions with the old rewards and
 dynamics. Treat the shared weights as a starting point and measure success again.
 The 76 inputs and four actions alone cannot establish that an older run used
-the current 1 s decision interval and ±25° steering range.
+the current 1 s decision interval and ±15° steering range.
 
 ## Layout
 
@@ -147,7 +147,10 @@ top-level folders.
 | `sim/` | MuJoCo and everything that imitates the real robot and camera. Only this folder imports `mujoco` | `gait/`, `envs/` |
 
 The simulation checks for a collision after every physics step through the
-`on_physics` callback the environment gives it.
+`on_physics` callback the environment gives it. An episode ends when the third,
+fourth, fifth or sixth servo axis of the eight, as a point, touches tape or leaves
+the arena; the head and the tail may swing over the tape. That is our own rule
+(`JUDGED` in `envs/config.py`). Until 2026-12-29 only the centre of the snake counted.
 
 Change numbers in two files:
 
@@ -280,7 +283,7 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
   straight legs between the waypoints after it. The step
   reward is `10 * (route_distance_before - route_distance_after) - 0.50 * elapsed_seconds - 0.10 * (bias_now - bias_previous)²`.
   Bias here is the normalized action in [−1, 1]. The first action and a held turn
-  have zero steering cost. Reversing from +25° to −25° costs 0.40, equal to 4 cm of progress.
+  have zero steering cost. Reversing from +15° to −15° costs 0.40, equal to 4 cm of progress.
   Without the time cost the policy wriggled in place. Success
   adds 100, collision or leaving the arena costs 50, a timeout adds nothing. Physical arrival
   still uses the straight-line distance from the head to the goal center.

@@ -84,10 +84,12 @@ WAYPOINT_RADIUS = 0.10  # assumed; the corridors of the real course are 27-30 cm
 
 # Robot footprint: a disk this large at every servo axis covers its module.
 BODY_RADIUS = 0.034
-# Switch for a training trial. True: an episode ends only when the centre of the snake (the
-# mean of its servo axes), as a point, touches tape or leaves the arena, so the body may
-# swing over the tape. False: when any part of the body does. Our own rule, not a measurement.
-CENTRE_ONLY = True
+# An episode ends when one of these servo axes, as a point, touches tape or leaves the arena:
+# the third to the sixth of eight, head first. The head and the tail may swing over the tape.
+# Our own rule, not a measurement. Until 2026-12-29 only the mean of all eight axes counted,
+# and on the floor the model of that rule reached the disc lying on the tape on its way;
+# before 2026-12-26 every part of the body counted, and no gait fitted the corridors.
+JUDGED = slice(2, 6)
 # Extra room around a straight start for the first lateral swing.
 START_MARGIN = 0.04
 
