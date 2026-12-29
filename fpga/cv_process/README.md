@@ -13,7 +13,7 @@ ethernet_rx → jpeg → pixels → planes ⇄ processor ⇄ dwc_usb → 8 顆�
 | `pixels.sv` | 每個時脈處理一對像素：判斷是不是蛇的綠色、頭的紅膠帶或目標圓片的顏色，同時算出它在地板上的位置 | 管線，不存畫面，不用 DDR2 |
 | `planes.sv` | 地板 512 × 320 格，每格 5 mm。膨脹、侵蝕、取出一塊、沿身體一步步走，並算格數與座標和 | 一個時脈處理一整列 512 格，一張約 4 µs |
 | `processor.sv` | 軟核 MicroBlaze V，跑 `firmware/` | 只下指令，以及每張畫面約 200 個數字的浮點運算 |
-| `firmware/snake.hpp` | 沿身體的中線、8 個關節、80 維 observation、目標圓片、沿路網到圓片的 waypoint | 電腦上測的也是同一份 |
+| `firmware/snake.hpp` | 沿身體的中線、8 個關節、80 或 87 維 observation、目標圓片、沿路網到圓片的 waypoint | 電腦上測的也是同一份 |
 | `export.py` | 由校正檔產生查表、`config.hpp`，並編譯韌體 | |
 | `scene.py`, `test_cv.py`, `*_tb.sv` | 合成畫面與測試 | |
 
@@ -40,12 +40,13 @@ vivado.bat -mode batch -source build.tcl      # 約 8 分鐘
 vivado.bat -mode batch -source program.tcl    # 寫進 flash，會蓋掉原本的設計
 ```
 
-`model.npz` 要由 80 維模型重新蒸餾，見 [dwc](../dwc/README.md)。`vivado` 要在 PATH 上。
+`model.npz` 要由對應的 80 或 87 維模型蒸餾，見 [dwc](../dwc/README.md)。`vivado` 要在 PATH 上。
 校正時的相機設定要和 Pi 上相同，相機也不能移動。
 
-前 76 維沿用原本的觀測。最後 4 維依序是最新有效影格的第一節 CPG 相位正弦、餘弦，
+前 76 維沿用原本的觀測。接著 4 維依序是最新有效影格的第一節 CPG 相位正弦、餘弦，
 以及八個關節的中心沿當前 heading 向前、向左的位移（公尺）。從該影格的讀取時間回推一秒，
 取當時或之前最後一張有效影格作起點。歷史不足一秒就用第一張，只有一張時位移為零。
+87 維模型再加上從身體中心向右至向左每隔 30° 到膠帶或外框的距離，上限為 60 公分。
 
 ## 2. Pi
 

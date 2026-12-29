@@ -25,7 +25,7 @@ The same without an Arduino, on an FPGA: [fpga/dwc](../fpga/dwc/README.md#drive-
 ## Run
 
 1. `pip install -r inference/requirements.txt`
-2. Upload `arduino/cpg`. Copy an 80-input V3 model to `inference/best_model.zip`.
+2. Upload `arduino/cpg`. Copy an 80- or 87-input V3 model to `inference/best_model.zip`.
 3. If the camera or the border moved: `python -m scripts.camera.arena --camera Innomaker`
 4. `python -m inference.run --camera Innomaker --port COM3`
 5. Lay the disc anywhere and the snake in a corridor, facing along it. The arrow must point
@@ -50,10 +50,12 @@ python -m unittest inference.test_policy    # in the training environment
 
 ## Where it stands
 
-The Arduino and FPGA camera loops use the same [80 inputs](../training/README.md#change-the-task).
+The Arduino and FPGA camera loops share the [V3 observation](../training/README.md#change-the-task).
+An 87-input model adds seven distances to the 80 values, using the tracked centre,
+heading and fixed tape map. The model determines which observation to build.
 V3 appends the first joint's CPG phase (sine and cosine) and the displacement of
 the tracked centre (forward and left in metres). Both come from the latest
-successful recognition. The board already reports the phase. Older 76-input
+successful recognition. The board already reports the phase. Older 76- and 83-input
 models are rejected at startup. V3 still needs a run on the physical robot.
 
 How the loop differs from training:

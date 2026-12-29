@@ -1,4 +1,4 @@
-// From the cells planes.sv holds to the 80 values the policy sees.
+// From the cells planes.sv holds to the V3 observation, optionally with seven distances.
 //
 // The first half does what inference/tracker.py does: one body out of the green, a line along
 // its middle, the eight joints where the ribs of the model cover the green stripes. The work on
@@ -352,7 +352,8 @@ struct Tracker {
 };
 
 // ------------------------------------------------------------------ inference/policy.py
-constexpr int SAMPLES = 10, ACTIONS = 3, VALUES = SAMPLES * 6 + ACTIONS * 4 + 4 + 4;
+constexpr int SAMPLES = 10, ACTIONS = 3, VALUES = sizeof(SCALE) / sizeof(SCALE[0]);
+static_assert(VALUES == 80 || VALUES == 87, "Unexpected V3 observation size");
 constexpr uint32_t MOTION_US = 1000000;
 constexpr float SAMPLE_SECONDS = 0.3f, WINDOW = 2.f, SMOOTH = 0.5f, GAIN = 0.625f, LINE_SCALE = 0.3f;
 constexpr float JOINT_LIMIT = 55.f, WAYPOINT_RADIUS = 0.10f, GOAL_RADIUS = 0.05f, LINE_WIDTH = 0.02f;
@@ -432,6 +433,37 @@ struct Policy {
         return best;
     }
 
+    // First hit on a wall, a long tape side or a rounded end, as in inference/policy.py.
+    static float ray(Vec p, Vec u) {
+        constexpr float range = 0.60f, radius = LINE_WIDTH / 2;
+        if (p.x <= 0 || p.x >= ARENA_X || p.y <= 0 || p.y >= ARENA_Y) return 0;
+        float d = range;
+        if (u.x != 0) d = fminf(d, ((u.x > 0 ? ARENA_X : 0.f) - p.x) / u.x);
+        if (u.y != 0) d = fminf(d, ((u.y > 0 ? ARENA_Y : 0.f) - p.y) / u.y);
+        for (const auto &tape : TAPES) {
+            Vec v = tape[1] - tape[0];
+            float length = norm(v);
+            Vec along = (1 / length) * v, normal{-along.y, along.x};
+            float x = dot(p - tape[0], along), y = dot(p - tape[0], normal);
+            float over = x < 0 ? x : x > length ? x - length : 0.f;
+            if (over*over + y*y <= radius*radius) return 0;
+            float dy = dot(u, normal);
+            if (fabsf(y) > radius && dy != 0) {
+                float t = (copysignf(radius, y) - y) / dy, at = x + t * dot(u, along);
+                if (t >= 0 && at >= 0 && at <= length && t < d) d = t;
+            }
+            for (Vec end : tape) {
+                Vec offset = end - p;
+                float side = u.x * offset.y - u.y * offset.x;
+                float chord = radius * radius - side * side;
+                if (chord < 0) continue;
+                float t = dot(offset, u) - sqrtf(chord);
+                if (t >= 0 && t < d) d = t;
+            }
+        }
+        return d / range;
+    }
+
     // Take in a picture. joint: on the floor, m. taken, now: when it arrived and when it was understood.
     float see(const Vec *joint, const Gait &gait, uint32_t taken, uint32_t now) {
         float direction = body_direction(joint, gait);
@@ -476,6 +508,10 @@ struct Policy {
         Vec moved = turned(centre - fitted(at).centre, ahead);
         *out++ = moved.x;
         *out++ = moved.y;
+        if (VALUES == 87) for (int i = -3; i <= 3; i++) {
+            float angle = ahead + i * PI / 6;
+            *out++ = ray(centre, {cosf(angle), sinf(angle)});
+        }
     }
 
     void acted(const float *latest) {

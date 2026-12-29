@@ -52,9 +52,9 @@ class BoardCPG:
         return robot.CPGState(out[:8], out[8], out[9]), np.clip(out[10:], -55, 55)
 
 
-def full_course():
+def full_course(obs_dim=robot.OBS_DIM):
     """An environment that keeps going through walls, long enough for 40 actions."""
-    env = SnakeEnv(stage=len(config.STAGES))
+    env = SnakeEnv(stage=len(config.STAGES), obs_dim=obs_dim)
     env.arena.failure = env._arena(config.REAL_MAP).failure = lambda *_: None
     return env
 
@@ -71,7 +71,8 @@ class PolicyMatchesTraining(unittest.TestCase):
                 (robot.ACTION_RANGES, config.ACTION_RANGES),
                 *((getattr(robot, name), getattr(policy_io, name))
                   for name in ('SAMPLES', 'SAMPLE_SECONDS', 'MOTION_SECONDS', 'ACTIONS',
-                               'WINDOW', 'SMOOTH', 'GAIN', 'LINE_SCALE'))):
+                               'WINDOW', 'SMOOTH', 'GAIN', 'LINE_SCALE', 'RAY_ANGLES', 'RAY_RANGE',
+                               'OBS_DIM', 'RAY_OBS_DIM'))):
             np.testing.assert_equal(mine, np.array(theirs) if isinstance(mine, np.ndarray) else theirs)
 
     def test_route(self):
@@ -92,12 +93,17 @@ class PolicyMatchesTraining(unittest.TestCase):
 
     def test_observation(self):
         """The same pictures and CPG states give the same observation, with uneven, late and missed pictures."""
+        for size in (robot.OBS_DIM, robot.RAY_OBS_DIM):
+            with self.subTest(inputs=size):
+                self.compare_observation(size)
+
+    def compare_observation(self, size):
         rng = np.random.default_rng(0)
         with mock.patch.object(robot, 'SacActor') as actor:
-            actor.return_value.obs_dim = 80
+            actor.return_value.obs_dim = size
             policy = robot.Policy('any.zip')
         # The real course as it lies on the floor is the one map policy.py knows.
-        with full_course() as env, mock.patch.object(snake_env, 'REAL_RATE', 1.):
+        with full_course(obs_dim=size) as env, mock.patch.object(snake_env, 'REAL_RATE', 1.):
             np.testing.assert_allclose(env.sim.joint_limits, [[-robot.JOINT_LIMIT, robot.JOINT_LIMIT]] * 8, atol=1e-4)
             look = env.tracker.observe
 

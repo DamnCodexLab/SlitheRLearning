@@ -16,7 +16,7 @@ def record_epoch(model, directory, epoch, seed=48763, stage=5):
     path = Path(directory) / 'videos' / f'epoch_{epoch:03d}.mp4'
     path.parent.mkdir(parents=True, exist_ok=True)
     fps = 20
-    with SnakeEnv(stage) as env, imageio.get_writer(
+    with SnakeEnv(stage, obs_dim=model.observation_space.shape[0]) as env, imageio.get_writer(
         str(path), fps=fps, codec='libx264', pixelformat='yuv420p'
     ) as video:
         sim = env.sim

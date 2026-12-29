@@ -14,7 +14,7 @@ def evaluate(path=None, episodes=20, render_mode=None, stage=None):
     if stage is None:
         stage = getattr(model, 'curriculum_stage', 6)
     print(f'Stage {stage}')
-    with SnakeEnv(stage, render_mode=render_mode) as env:
+    with SnakeEnv(stage, render_mode=render_mode, obs_dim=model.observation_space.shape[0]) as env:
         for seed in range(episodes):
             obs, _ = env.reset(seed=seed)
             while True:

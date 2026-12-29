@@ -44,7 +44,7 @@ All checkpoints, SAC teachers and distilled DWCs alike, live in `models/` at the
 repository root, which git ignores. Give their paths relative to the root.
 
 Replace `models/sac_v3/best_model.zip` with a freshly trained
-[80-input SAC checkpoint](../../training/README.md#change-the-task).
+[80- or 87-input V3 checkpoint](../../training/README.md#change-the-task).
 V3 adds the first joint's phase and centre displacement. Distill the DWC again
 and rebuild the circuit. The teacher's input shape is checked before collection.
 Use `--stage 6` for the full course.
@@ -59,7 +59,7 @@ run directories are never replaced by the pipeline.
 The inference architecture follows the [DWC paper](2512.01467v2.pdf):
 
 ```text
-80 signed 16-bit observations
+80 or 87 signed 16-bit observations
  -> 63 thermometer bits per input
  -> 256 LUT6 -> 256 LUT6
  -> four popcounts over 64 bits each
@@ -152,7 +152,7 @@ write the circuit (`dwc_policy.sv`), quantized inputs (`inputs.hex`) and NumPy
 reference outputs (`outputs.hex`) to `fpga/dwc/runs/nexys_stage1/`. It also
 copies the board design from [nexys/](nexys/).
 
-The V3 checkpoint takes 80 signed 16-bit inputs. Each line of `outputs.hex`
+V3 takes 80 signed 16-bit inputs, or 87 with the seven distances. Each line of `outputs.hex`
 packs four 16-bit actions, with action 0 in the rightmost four hex digits.
 
 ### 2. Simulate the core and board

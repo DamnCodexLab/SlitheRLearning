@@ -10,7 +10,7 @@ from .arena import Arena
 from .config import (ACTION_RANGES, ACTION_SECONDS, ARENA_SIZE, COURSE_SECONDS, GOAL_SLIDE, MAPS, NODES, OPEN_FLOOR,
                      REAL_MAP, REAL_RATE, RECOVERY_RATE, RECOVERY_SIDE, RECOVERY_YAW, REVIEW_RATE,
                      STAGES, START_MARGIN, START_SIDE, START_TAIL, START_YAW, WALK, WAYPOINT_RADIUS, WAYS)
-from .policy_io import (ACTIONS, SAMPLE_SECONDS, SAMPLES, WINDOW, action_to_params, body_direction,
+from .policy_io import (ACTIONS, OBS_DIM, RAY_OBS_DIM, SAMPLE_SECONDS, SAMPLES, WINDOW, action_to_params, body_direction,
                         get_observation, heading, turned)
 from .reward import step_reward
 
@@ -19,7 +19,10 @@ class SnakeEnv(gym.Env):
     """Training enables review of earlier stages and practice recovering from off-route starts."""
     metadata = {'render_modes': ['human'], 'render_fps': 50}
 
-    def __init__(self, stage=1, review=False, randomize=True, render_mode=None):
+    def __init__(self, stage=1, review=False, randomize=True, render_mode=None, obs_dim=OBS_DIM):
+        if obs_dim not in (OBS_DIM, RAY_OBS_DIM):
+            raise ValueError(f'Expected {OBS_DIM} or {RAY_OBS_DIM} inputs, got {obs_dim}')
+        self.rays = obs_dim == RAY_OBS_DIM
         self.render_mode = render_mode
         self.review = review
         self.set_stage(stage)
@@ -250,7 +253,8 @@ class SnakeEnv(gym.Env):
 
     def _get_obs(self):
         return get_observation(self.pictures, self.sim.time, self.actions, self.centre,
-                               (self.route[0], self.route[min(1, len(self.route) - 1)]))
+                               (self.route[0], self.route[min(1, len(self.route) - 1)]),
+                               self.arena.lines if self.rays else None)
 
     def _info(self):
         return dict(distance=self.distance, route_distance=self.remaining, time=self.sim.time,

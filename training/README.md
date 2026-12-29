@@ -43,6 +43,22 @@ guidance.
 Start a fresh run for [V3](#change-the-task). Its 80 inputs require new weights
 and a new replay buffer. Earlier 76-input models cannot resume or fine-tune here.
 
+### Seven optional obstacle distances
+
+V3 keeps its 80 inputs by default. From `training/`, use a trusted V3
+checkpoint to add seven distances and continue at the saved stage.
+
+```sh
+python train.py --rays-from models/sac_v3/best_model.zip --n-envs 16 --steps 100000
+```
+
+The new columns start at zero in the actor, both critics and their targets.
+The transfer keeps the entropy coefficient and training counters. It starts
+fresh optimizers and collects 10,000 transitions with the inherited actor
+before updating because the old replay lacks distances. Use `--resume` on
+the resulting `latest.zip` or `final.zip` for subsequent runs. To train
+87 inputs from scratch, use `python train.py --rays`.
+
 ### GPU training (experimental)
 
 **Does not run at present.** The GPU copy of the environment,
@@ -260,6 +276,7 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
   | 72:76 | The waypoint ahead and the one after it, in metres ahead and to the left; twice the goal at the end |
   | 76:78 | Sine, then cosine of the first joint's CPG phase paired with the newest recognized picture |
   | 78:80 | Displacement of the mean of the eight recognized axes over about one second, in metres forward and left along the newest heading |
+  | 80:87 (optional) | Distance from the tracked centre to the first tape edge or arena border, from right to left at −90°, −60°, −30°, 0°, 30°, 60°, 90° relative to heading, capped at 60 cm and divided by 60 cm |
 
   For displacement, look back one second from the newest picture's read time.
   Use the last valid picture at or before that point, or the first picture if

@@ -26,7 +26,7 @@ from fpga.cv_process import export, scene
 from inference import policy as robot, vision
 
 HERE = Path(__file__).parent
-SCALE = np.ones(export.OBS_VALUES) / 3000
+SCALE = np.ones(max(export.OBS_DIMS)) / 3000  # exercise V3 and the appended distances
 
 
 def pointer(array):
@@ -220,10 +220,10 @@ class Firmware(unittest.TestCase):
         self.assertEqual((export.MARGIN, 1 / robot.LINE_SCALE), (vision.MARGIN, 1 / 0.3))
 
     def test_observation(self):
-        """The same pictures and states of the gait give the 80 values of inference/policy.py."""
+        """The same pictures and gait give the same V3 observation as inference/policy.py."""
         rng, code = np.random.default_rng(0), load(FOLDER)
         with mock.patch.object(robot, 'SacActor') as actor:
-            actor.return_value.obs_dim = export.OBS_VALUES
+            actor.return_value.obs_dim = len(SCALE)
             reference = robot.Policy('any.zip')
         code.policy_reset()
         t, phase, centre, turn = 4294.0, 0., np.array([1.0, 0.6]), 2.5     # the clock of the FPGA turns over at 4295 s
@@ -246,7 +246,7 @@ class Firmware(unittest.TestCase):
                 continue
             next_action = t + 1.
             route = [rng.uniform(0, 1.2, 2), rng.uniform(0, 1.2, 2)]
-            seen, now = np.zeros(export.OBS_VALUES, np.float32), clock[1] + 5000
+            seen, now = np.zeros(len(SCALE), np.float32), clock[1] + 5000
             code.observe(ctypes.c_uint(now % 2**32), pointer(np.float32(route)), pointer(seen))
             np.testing.assert_allclose(seen, reference.observe(now / 1e6, route), atol=2e-3)
             action = rng.uniform(-1, 1, 4).astype(np.float32)
