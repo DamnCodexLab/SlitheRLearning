@@ -160,11 +160,12 @@ top-level folders.
 | `sim/` | MuJoCo and everything that imitates the real robot and camera. Only this folder imports `mujoco` | `gait/`, `envs/` |
 
 The simulation checks for a collision after every physics step through the
-`on_physics` callback the environment gives it. An episode ends when the centre
-of the snake (the mean of its eight servo axes), as a point, touches tape or leaves
-the arena; the body may swing over the tape. That is our own rule. Judging the
-third to the sixth axis instead was tried on 2026-12-29 and dropped: the same model
-reached the goal in 46 % of 200 walks of the last stage instead of 76 %.
+`on_physics` callback the environment gives it. An episode ends when the third,
+fourth, fifth or sixth servo axis of the eight, as a point, touches tape or leaves
+the arena; the head and the tail may swing over the tape. That is our own rule
+(`JUDGED` in `envs/config.py`). A model trained while only the centre of the snake
+counted reached the goal under this rule in 46 % of 200 walks of the last stage
+instead of 76 %, so training starts again from stage 1.
 
 Change numbers in two files:
 

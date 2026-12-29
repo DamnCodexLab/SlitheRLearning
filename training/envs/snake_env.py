@@ -7,7 +7,7 @@ import numpy as np
 from gait import CONTROL_DT, CPG
 from sim import Simulation, Tracker
 from .arena import Arena
-from .config import (ACTION_RANGES, ACTION_SECONDS, ARENA_SIZE, COURSE_SECONDS, GOAL_SLIDE, MAPS, NODES, OPEN_FLOOR,
+from .config import (ACTION_RANGES, ACTION_SECONDS, ARENA_SIZE, COURSE_SECONDS, GOAL_SLIDE, JUDGED, MAPS, NODES, OPEN_FLOOR,
                      REAL_MAP, REAL_RATE, RECOVERY_RATE, RECOVERY_SIDE, RECOVERY_YAW, REVIEW_RATE,
                      STAGES, START_MARGIN, START_SIDE, START_TAIL, START_YAW, WALK, WAYPOINT_RADIUS, WAYS)
 from .policy_io import (ACTIONS, OBS_DIM, RAY_OBS_DIM, SAMPLE_SECONDS, SAMPLES, WINDOW, action_to_params, body_direction,
@@ -246,7 +246,7 @@ class SnakeEnv(gym.Env):
             self.route.pop(0)  # reached: the next waypoint is the goal now
             self.arena.goal = self.route[0]
             self.distance = math.hypot(*(xy[0] - self.arena.goal))
-        self.reason = self.arena.failure(xy.mean(axis=0, keepdims=True), -self.arena.body_radius)
+        self.reason = self.arena.failure(xy[JUDGED], -self.arena.body_radius)
         if not self.reason and len(self.route) == 1 and self.distance <= self.arena.radius:
             self.reason = 'success'
         return self.reason is not None
