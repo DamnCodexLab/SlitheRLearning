@@ -7,87 +7,87 @@
 \definecolor{graphite}{HTML}{1B3343}%
 \definecolor{muted}{HTML}{395264}%
 \begin{tikzpicture}[line cap=round,line join=round,
- every node/.style={font=\fontfamily{lmss}\fontsize{18}{22}\selectfont,align=center,
-                    inner sep=0pt,outer sep=0pt,text=graphite},
- head/.style={font=\fontfamily{lmss}\bfseries\fontsize{20.74}{24}\selectfont},
- note/.style={font=\fontfamily{lmss}\fontsize{16.5}{20}\selectfont,text=muted},
- flow/.style={draw=#1,line width=2.2pt,-{Stealth[length=4.8mm,width=4.3mm]}}]
-\path[use as bounding box] (0,0) rectangle (32,16.5);
-\foreach \x/\name/\tone in {.2/Agent/pine,20.4/Environment/ocean}{
-  \fill[\tone!3] (\x,.2) rectangle (\x+11.4,16.3);
-  \fill[\tone!13] (\x,14.85) rectangle (\x+11.4,16.3);
-  \draw[\tone!65,line width=1.1pt] (\x,.2) rectangle (\x+11.4,16.3);
+    every node/.style={font=\fontfamily{lmss}\fontsize{18}{22}\selectfont,align=center,
+    inner sep=0pt,outer sep=0pt,text=graphite},
+    head/.style={font=\fontfamily{lmss}\bfseries\fontsize{20.74}{24}\selectfont},
+    note/.style={font=\fontfamily{lmss}\fontsize{16.5}{20}\selectfont,text=muted},
+  flow/.style={draw=#1,line width=2.2pt,-{Stealth[length=4.8mm,width=4.3mm]}}]
+  \path[use as bounding box] (0,0) rectangle (32,16.5);
+  \foreach \x/\name/\tone in {.2/Agent/pine,20.4/Environment/ocean}{
+    \fill[\tone!3] (\x,.2) rectangle (\x+11.4,16.3);
+    \fill[\tone!13] (\x,14.85) rectangle (\x+11.4,16.3);
+    \draw[\tone!65,line width=1.1pt] (\x,.2) rectangle (\x+11.4,16.3);
   \node[head,text=\tone,font=\fontfamily{lmss}\bfseries\fontsize{24}{26}\selectfont] at (\x+5.7,15.58) {\name};}
 
-\node[head] at (5.9,13.93) {RL policy $\pi_\theta$};
-\node[head] at (26.1,13.93) {Visual tracking};
-\begin{scope}[shift={(5.9,11.47)},xscale=1.22]
-% Schematic network with four outputs.
-\foreach \x/\n/\spacing in {365/5/.68,540/6/.56,715/6/.56,890/4/.82}{
-  \foreach \k in {1,...,\n}{
+  \node[head] at (5.9,13.93) {RL policy $\pi_\theta$};
+  \node[head] at (26.1,13.93) {Visual tracking};
+  \begin{scope}[shift={(5.9,11.47)},xscale=1.22]
+    % Schematic network with four outputs.
+    \foreach \x/\n/\spacing in {365/5/.68,540/6/.56,715/6/.56,890/4/.82}{
+      \foreach \k in {1,...,\n}{
     \coordinate (p\x-\k) at (\x/100-6.275,{0+(\k-(\n+1)/2)*\spacing});}}
-\foreach \a/\b/\m/\n in {365/540/5/6,540/715/6/6,715/890/6/4}{
-  \foreach \i in {1,...,\m}{\foreach \j in {1,...,\n}{
+    \foreach \a/\b/\m/\n in {365/540/5/6,540/715/6/6,715/890/6/4}{
+      \foreach \i in {1,...,\m}{\foreach \j in {1,...,\n}{
     \draw[pine!34,line width=.65pt] (p\a-\i)--(p\b-\j);}}}
-\foreach \x/\n/\shade in {365/5/white,540/6/pine!20,715/6/pine!20,890/4/pine}{
-  \foreach \k in {1,...,\n}{\draw[pine,line width=1.25pt,fill=\shade] (p\x-\k) ellipse(.145 and .175);}}
-\end{scope}
-\begin{scope}[shift={(26.1,11.47)},scale=1.07]
-  \foreach \sx in {-1,1}{\foreach \sy in {-1,1}{
+    \foreach \x/\n/\shade in {365/5/white,540/6/pine!20,715/6/pine!20,890/4/pine}{
+    \foreach \k in {1,...,\n}{\draw[pine,line width=1.25pt,fill=\shade] (p\x-\k) ellipse(.145 and .175);}}
+  \end{scope}
+  \begin{scope}[shift={(26.1,11.47)},scale=1.07]
+    \foreach \sx in {-1,1}{\foreach \sy in {-1,1}{
     \draw[ocean,line width=2pt] (\sx*2.55,\sy*1.48)--(\sx*3.22,\sy*1.48)--(\sx*3.22,\sy*.85);}}
-  \draw[ocean!27,line width=10pt] plot[smooth] coordinates {(-2.74,-0.39) (-2.02,-0.59) (-1.27,-0.51) (-0.61,-0.16) (0,0.28) (0.7,0.54) (1.44,0.44) (2.08,0.05)};
-  \foreach \x/\y in {-2.74/-0.39,-2.02/-0.59,-1.27/-0.51,-0.61/-0.16,0/0.28,0.7/0.54,1.44/0.44,2.08/0.05}{
+    \draw[ocean!27,line width=10pt] plot[smooth] coordinates {(-2.74,-0.39) (-2.02,-0.59) (-1.27,-0.51) (-0.61,-0.16) (0,0.28) (0.7,0.54) (1.44,0.44) (2.08,0.05)};
+    \foreach \x/\y in {-2.74/-0.39,-2.02/-0.59,-1.27/-0.51,-0.61/-0.16,0/0.28,0.7/0.54,1.44/0.44,2.08/0.05}{
     \draw[fill=white,draw=ocean,line width=1.9pt] (\x,\y) circle(.135);}
-  \draw[flow=ocean,line width=1.7pt] (-.27,1.0)--(1.1,1.12);
-  \node[note,anchor=east] at (-.51,1.0) {Heading};
-\end{scope}
+    \draw[flow=ocean,line width=1.7pt] (-.27,1.0)--(1.1,1.12);
+    \node[note,anchor=east] at (-.51,1.0) {Heading};
+  \end{scope}
 
-% Within each panel the signals run in opposite directions.
-\draw[flow=pine] (5.9,9.58) -- (5.9,5.68)
+  % Within each panel the signals run in opposite directions.
+  \draw[flow=pine] (5.9,9.58) -- (5.9,5.68)
   node[midway,head,text=pine,fill=pine!3,inner ysep=5pt] {4 gait parameters $a_t$};
-\draw[flow=ocean] (26.1,5.68) -- (26.1,9.58)
+  \draw[flow=ocean] (26.1,5.68) -- (26.1,9.58)
   node[midway,head,text=ocean,fill=ocean!3,inner ysep=5pt] {Camera frames};
 
-\node[head] at (5.9,4.94) {Gait generator (CPG)};
-\node[head] at (26.1,4.94) {Snake robot on the course};
-% Phase-shifted joint commands, schematic only.
-\begin{scope}[shift={(1.95,2.50)},xscale=1.2]
-  \draw[muted!38,line width=1pt] (0,-1.5)--(0,1.5) (0,0)--(6.65,0);
-  \foreach \phase/\tone in {90/ocean!55,60/ocean,30/sea,0/pine}{
+  \node[head] at (5.9,4.94) {Gait generator (CPG)};
+  \node[head] at (26.1,4.94) {Snake robot on the course};
+  % Phase-shifted joint commands, schematic only.
+  \begin{scope}[shift={(1.95,2.50)},xscale=1.2]
+    \draw[muted!38,line width=1pt] (0,-1.5)--(0,1.5) (0,0)--(6.65,0);
+    \foreach \phase/\tone in {90/ocean!55,60/ocean,30/sea,0/pine}{
     \draw[\tone,line width=2.1pt] plot[samples=100,domain=0:6.6] (\x,{1.24*sin(83*\x-\phase)});}
-\end{scope}
-% Top view of the articulated robot, head marker, tape and goal.
-\begin{scope}[shift={(21.035,2.50)},scale=.78]
-  \draw[graphite!80,line width=4pt,line cap=butt] (0,1.9)--(9.95,1.9)--(9.95,1.11)
+  \end{scope}
+  % Top view of the articulated robot, head marker, tape and goal.
+  \begin{scope}[shift={(21.035,2.50)},scale=.78]
+    \draw[graphite!80,line width=4pt,line cap=butt] (0,1.9)--(9.95,1.9)--(9.95,1.11)
     (0,-1.9)--(4.18,-1.9)--(4.18,-1.07) (7.86,-1.9)--(12.98,-1.9);
-  \coordinate (joint0) at (.55,-.42);
-  \foreach \angle [count=\j from 0] in {-16,6,28,36,20,-8,-31,-22}{
-    \pgfmathtruncatemacro{\next}{\j+1}
-    \path (joint\j) ++(\angle:1.15) coordinate (joint\next);
-    \begin{scope}[shift={(joint\j)},rotate=\angle]
-      \draw[graphite,line width=5pt] (0,0)--(1.15,0);
-      \foreach \side in {-1,1}{
+    \coordinate (joint0) at (.55,-.42);
+    \foreach \angle [count=\j from 0] in {-16,6,28,36,20,-8,-31,-22}{
+      \pgfmathtruncatemacro{\next}{\j+1}
+      \path (joint\j) ++(\angle:1.15) coordinate (joint\next);
+      \begin{scope}[shift={(joint\j)},rotate=\angle]
+        \draw[graphite,line width=5pt] (0,0)--(1.15,0);
+        \foreach \side in {-1,1}{
         \fill[graphite,rounded corners=1.4pt] (.28,\side*.29) rectangle (.76,\side*.48);}
-      \draw[draw=pine,fill=sea!75!white,line width=1.2pt,rounded corners=3pt]
+        \draw[draw=pine,fill=sea!75!white,line width=1.2pt,rounded corners=3pt]
         (.04,-.32) rectangle (.95,.32);
-      \fill[pine] (.59,-.31) rectangle (.74,.31);
-      \draw[draw=graphite,fill=white,line width=1.7pt] (0,0) circle(.18);
-      \fill[graphite] (0,0) circle(.075);
-      \ifnum\j=7\fill[red!72!black] (.72,-.29) rectangle (.93,.29);\fi
+        \fill[pine] (.59,-.31) rectangle (.74,.31);
+        \draw[draw=graphite,fill=white,line width=1.7pt] (0,0) circle(.18);
+        \fill[graphite] (0,0) circle(.075);
+        \ifnum\j=7\fill[red!72!black] (.72,-.29) rectangle (.93,.29);\fi
     \end{scope}}
-  \draw[fill=orange!60,draw=gold,line width=1.6pt] (11.55,.2) circle(.38);
-  \node[note,text=gold] at (11.55,-.72) {Goal};
-\end{scope}
+    \draw[fill=orange!60,draw=gold,line width=1.6pt] (11.55,.2) circle(.38);
+    \node[note,text=gold] at (11.55,-.72) {Goal};
+  \end{scope}
 
-% The learning signal is only used during training.
-\draw[flow=ocean] (20.4,11.47) -- (11.6,11.47);
-\draw[flow=gold,dash pattern=on 7pt off 5pt] (20.4,7.62) -- (11.6,7.62);
-\draw[flow=pine] (11.6,2.5) -- (20.4,2.5);
-\foreach \y/\tone/\labeltext/\descriptiontext in {
-  11.47/ocean/{Observation $o_{t+1}$}/{76-D vector},
-  7.62/gold/{Reward $r_{t+1}$}/{Training only},
+  % The learning signal is only used during training.
+  \draw[flow=ocean] (20.4,11.47) -- (11.6,11.47);
+  \draw[flow=gold,dash pattern=on 7pt off 5pt] (20.4,7.62) -- (11.6,7.62);
+  \draw[flow=pine] (11.6,2.5) -- (20.4,2.5);
+  \foreach \y/\tone/\labeltext/\descriptiontext in {
+    11.47/ocean/{Observation $o_{t+1}$}/{80-D vector},
+    7.62/gold/{Reward $r_{t+1}$}/{Training only},
   2.5/pine/{Servo commands $u_t$}/{8 target angles}}{
-  \node[head,text=\tone] at (16,\y+.81) {\labeltext};
+    \node[head,text=\tone] at (16,\y+.81) {\labeltext};
   \node[note] at (16,\y-.76) {\descriptiontext};}
 \end{tikzpicture}%
 \endgroup%
