@@ -8,15 +8,17 @@ from gait import CONTROL_DT, CPG
 from sim import Simulation, Tracker
 from .arena import Arena
 from .config import (ACTION_RANGES, ACTION_SECONDS, ARENA_SIZE, CENTRE_ONLY, COURSE_SECONDS, GOAL_SLIDE, MAPS, NODES, OPEN_FLOOR,
-                     REAL_MAP, REAL_RATE, REVIEW_RATE, STAGES, START_MARGIN, START_SIDE, START_TAIL,
-                     START_YAW, WALK, WAYPOINT_RADIUS, WAYS)
+                     REAL_MAP, REAL_RATE, RECOVERY_RATE, RECOVERY_SIDE, RECOVERY_YAW, REVIEW_RATE,
+                     STAGES, START_MARGIN, START_SIDE, START_TAIL, START_YAW, WALK, WAYPOINT_RADIUS, WAYS)
 from .policy_io import (ACTIONS, SAMPLE_SECONDS, SAMPLES, WINDOW, action_to_params, body_direction,
                         get_observation, heading, turned)
 from .reward import step_reward
 
+BIAS_INDEX = tuple(ACTION_RANGES).index('bias')
+
 
 class SnakeEnv(gym.Env):
-    """One curriculum stage. With review, some episodes repeat an earlier stage."""
+    """Training enables review of earlier stages and practice recovering from off-route starts."""
     metadata = {'render_modes': ['human'], 'render_fps': 50}
 
     def __init__(self, stage=1, review=False, randomize=True, render_mode=None):
@@ -119,7 +121,7 @@ class SnakeEnv(gym.Env):
             ahead = [b if a == names[1] else a for a, b in WAYS if names[1] in (a, b) and names[0] not in (a, b)]
             names = names[1], ahead[rng.integers(len(ahead))]
 
-    def _on_route(self, rng, metres):
+    def _on_route(self, rng, metres, recovery):
         """Tail, yaw and route on a map: the head lies `metres` before the goal, or without it at the start."""
         if rng.random() < REAL_RATE:
             name, flip_x, flip_y, backward, slide = REAL_MAP, False, False, False, 0.
@@ -145,16 +147,29 @@ class SnakeEnv(gym.Env):
                 return None  # this route is shorter
         leg = min(int(np.searchsorted(along, head, side='right')) - 1, len(legs) - 1)
         ahead = (points[leg + 1] - points[leg]) / legs[leg]
-        yaw = math.atan2(ahead[1], ahead[0]) + np.deg2rad(rng.uniform(-START_YAW, START_YAW))
-        at = (points[leg] + (head - along[leg]) * ahead
-              + rng.uniform(-START_SIDE, START_SIDE) * np.array([-ahead[1], ahead[0]]))
+        if recovery == 'yaw':
+            error = np.deg2rad(rng.choice((-1, 1)) * rng.uniform(*RECOVERY_YAW))
+            # Keep the midpoint on the route so both ends can fit in a narrow corridor.
+            side = self.length / 2 * np.sin(error)
+        elif recovery == 'side':
+            error = 0.
+            side = rng.choice((-1, 1)) * rng.uniform(*RECOVERY_SIDE)
+        else:
+            error = np.deg2rad(rng.uniform(-START_YAW, START_YAW))
+            side = rng.uniform(-START_SIDE, START_SIDE)
+        yaw = math.atan2(ahead[1], ahead[0]) + error
+        at = points[leg] + (head - along[leg]) * ahead + side * np.array([-ahead[1], ahead[0]])
         return at - self.length * np.array([np.cos(yaw), np.sin(yaw)]), yaw, list(points[leg + 1:])
 
     def _place_snake_and_goal(self):
         """Start straight, clear of the tape, with the first waypoint reachable."""
         stage, rng = STAGES[self.episode_stage], self.np_random
+        # Choose once so rejected poses cannot reduce the share of recovery episodes.
+        recovery = None
+        if self.review and self.episode_stage > 1 and rng.random() < RECOVERY_RATE:
+            recovery = rng.choice(('side', 'yaw'))
         for _ in range(1000):
-            start = self._open_floor(rng) if self.episode_stage == 1 else self._on_route(rng, stage.metres)
+            start = self._open_floor(rng) if self.episode_stage == 1 else self._on_route(rng, stage.metres, recovery)
             if start is None:
                 continue
             tail, yaw, self.route = start
@@ -186,7 +201,9 @@ class SnakeEnv(gym.Env):
         truncated = not terminated and self.sim.time >= self.limit - 1e-9
         if truncated:
             self.reason = 'timeout'
-        reward = step_reward(previous - self.remaining, self.sim.time - start, self.reason)
+        # The zero history at reset is padding, not a previous steering command.
+        change = self.actions[-1][BIAS_INDEX] - self.actions[-2][BIAS_INDEX] if start > 0. else 0.
+        reward = step_reward(previous - self.remaining, self.sim.time - start, self.reason, change)
         return self._get_obs(), reward, terminated, truncated, self._info()
 
     def _sample(self):

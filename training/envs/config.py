@@ -137,6 +137,11 @@ OPEN_FLOOR = dict(
 START_SIDE = 0.03   # m to either side
 START_YAW = 10.     # deg to either side
 START_TAIL = 0.15   # m, how far along the route the tail may lie at the start of the full course
+# Training only, split equally between a sideways shift and a turn about the centre.
+# Assumed practice ranges, subject to the same tape clearance as ordinary starts.
+RECOVERY_RATE = 0.25
+RECOVERY_SIDE = (0.05, 0.08)  # m to either side
+RECOVERY_YAW = (20., 30.)     # deg to either side
 
 # Episode
 # A decision every second. With one every 2 s the centre of the snake moved 12 cm per action
@@ -190,4 +195,6 @@ PROGRESS_REWARD = 10.  # per metre gained along the route, as before; 56 over th
 # per second, as before. Over a whole time limit that is 25-87: on the long stages more than a
 # crash costs, since the limits doubled. Crawling pays more than it costs from 5 cm/s on.
 TIME_COST = 0.50
+# Assumed cost per squared change in normalized bias. A full reversal costs 4 cm of progress.
+STEERING_CHANGE_COST = 0.10
 END_REWARD = dict(success=100., collision=-50., out_of_bounds=-50.)  # a timeout adds nothing

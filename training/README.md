@@ -86,8 +86,9 @@ coefficient. The optimizers, replay buffer and curriculum start fresh.
 Use a trusted checkpoint with the same observation and action meanings.
 
 Every run writes `best_model.zip` and `final.zip` to its own folder
-`models/sac_<date>_<time>/`, or to the one given with `--path`. `--resume` keeps
-writing to the folder of the checkpoint. Models trained before 2026-12-15 belong
+`models/sac_<date>_<time>/`, or to the one given with `--path`. Without an
+explicit `--path`, `--resume` writes to the folder of the checkpoint.
+Models trained before 2026-12-15 belong
 to the old 175 cm map and see wrong positions.
 It also saves the best checkpoint for each evaluated stage as
 `best_model_stage_1.zip`, `best_model_stage_2.zip`, and so on.
@@ -95,6 +96,41 @@ Every 5,000 steps, it also records the current policy in
 `videos/epoch_001.mp4`, `epoch_002.mp4`, and so on.
 Each video uses seed 48763 and deterministic actions in a separate episode
 that does not count toward the 30 evaluation episodes.
+
+#### Continue a classmate's policy with the new steering settings
+
+Use `--resume` to keep the saved curriculum stage, step count, SAC weights and
+optimizer state. The two shared checkpoints have different starting points.
+Place the trusted model under `training/models/classmate/` on the training machine.
+The model files are ignored by Git.
+
+| File | Saved stage | Steps | Source |
+| --- | --- | ---: | --- |
+| `best_model.zip` | 5 | 900,032 | The policy inside the Dec 29 floor test bundle |
+| `best_model_stage_6.zip` | 6 | 2,255,008 | The earlier full-course policy |
+
+Use the inner model file for the floor test. The outer `floor.zip` also contains
+the robot launcher. Both models use 16 workers and store 16 gradient updates
+per rollout. From `training/`, choose the source and create a separate output
+folder so the original weights and evaluation history stay intact.
+
+```sh
+source_model=models/classmate/best_model.zip
+run=$(mktemp -d models/recovery.XXXXXXXX) &&
+python train.py --n-envs 16 --resume "$source_model" --path "$run"
+```
+
+For a Slurm GPU job, use the same two variables and replace the Python command
+with `sbatch --cpus-per-task=16 job/train.sh --resume "$source_model" --path "$run"`.
+The job runs the standard MuJoCo environment on CPU workers and SAC on CUDA.
+
+Both best models start with empty replay. Their step counts already exceed the
+warm-up threshold, so SAC updates begin after the first rollout. A fresh output
+folder resets the best score. Reserve `latest.zip` and `final.zip` for continuing
+the same experiment because they include transitions with the old rewards and
+dynamics. Treat the shared weights as a starting point and measure success again.
+The 76 inputs and four actions alone cannot establish that an older run used
+the current 1 s decision interval and ±25° steering range.
 
 ## Layout
 
@@ -175,6 +211,12 @@ All stages share one SAC model
 and replay buffer. From stage 2, 10% of training resets sample an earlier
 stage uniformly. Evaluation and video always use the current stage.
 
+For stages 2–6, 25% of training starts practise recovery. Half shift the straight
+body 5–8 cm to either side of the route, and half turn it 20–30° either way about
+its centre. We choose the exercise before checking clearance and retry the same
+exercise if the pose fails. These are initial training choices. Evaluation and
+video keep the usual head offset of up to 3 cm and yaw error of up to 10°.
+
 Promotion: when an evaluation scores at least 95% of the best mean reward of the stage's
 last ten epochs and at least 24 goals out of 30, the policy runs 30 fresh episodes and advances only if it
 reaches the goal in all of them. Two evaluations of 80 % in a row used to be enough, and
@@ -236,8 +278,9 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
 - [Reward](envs/reward.py) is one field over the arena: the shortest route around the tape, on a 2 cm grid with diagonal steps, from
   the centre of the snake (the mean of its eight servo axes) to the waypoint ahead, plus the
   straight legs between the waypoints after it. The step
-  reward is `10 * (route_distance_before - route_distance_after) - 0.50 * elapsed_seconds`:
-  getting closer pays the same amount anywhere on the route, and every second costs.
+  reward is `10 * (route_distance_before - route_distance_after) - 0.50 * elapsed_seconds - 0.10 * (bias_now - bias_previous)²`.
+  Bias here is the normalized action in [−1, 1]. The first action and a held turn
+  have zero steering cost. Reversing from +25° to −25° costs 0.40, equal to 4 cm of progress.
   Without the time cost the policy wriggled in place. Success
   adds 100, collision or leaving the arena costs 50, a timeout adds nothing. Physical arrival
   still uses the straight-line distance from the head to the goal center.
@@ -250,8 +293,13 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
   turning limits or whether the policy can finish within the time limit.
 - [sim/config.py](sim/config.py) sets friction, motor delay, angle error and
   wheel axle friction ranges. In stages 2–6 the hand-held cable pulls the tail
-  with 0.35–0.45 N along the cable, but only while the tail moves away from it: the cable resists, it never drags the snake backward. The cable lies up to 30° to either side of straight back along the tail module, and that angle drifts from one drawn value to the next in 15 s. Before 2026-12-28 it pulled straight back; on the floor the same straight gait then ended 9–16 cm to the side on which the cable lay ([scripts/sysid](../scripts/sysid/README.md)). The steering offset can act 1.0–1.6 times as strong at the simulated servos, drawn once an episode (`STEERING_RESPONSE`); that is switched off for now. The model of 2026-12-28 was trained on from stage 6 with the drifting cable and without the stronger steering, not from the start.
-  This range was fitted to two recordings, not measured with a scale. Servo joint damping models back-EMF, so a servo
+  with 0.35–0.45 N along the cable, but only while the tail moves away from it: the cable resists, it never drags the snake backward. The cable lies up to 30° to either side of straight back along the tail module, and that angle drifts from one drawn value to the next in 15 s. Before 2026-12-28 it pulled straight back; on the floor the same straight gait then ended 9–16 cm to the side on which the cable lay ([scripts/sysid](../scripts/sysid/README.md)).
+  The cable force range comes from fitting two recordings. With
+  `STEERING_RESPONSE` enabled, each randomized episode draws a uniform multiplier
+  of 1.0–1.6 for the filtered steering offset at the simulated servos. The nominal
+  CPG used for heading estimation stays unchanged. The 2026-12-28 stage 6 run
+  used the drifting cable with this multiplier disabled.
+  Servo joint damping models back-EMF, so a servo
   turns at most about 600°/s (`SERVO_VELOCITY` in
   [make_description.py](../hardware/description/make_description.py)). Stages 2–6
   scale each servo's torque, and with it its top speed, by 0.8–1.0. Each servo receives its own CPG target

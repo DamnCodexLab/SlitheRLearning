@@ -52,11 +52,11 @@ class Randomization:
 
     def sample_steering(self):
         """Draw once per SnakeEnv episode. Standalone calibration replays keep their own settings."""
-        # Leave the existing motor and camera noise streams unchanged.
-        rng = self.cable = self.rng.spawn(1)[0]
-        self.angle = self.next_angle = math.radians(rng.uniform(*self.settings['tether_angle']))
+        # Toggling steering response must leave the cable drift and other noise streams unchanged.
+        self.cable, steering = self.rng.spawn(2)
+        self.angle = self.next_angle = math.radians(self.cable.uniform(*self.settings['tether_angle']))
         self.angle_until = 0.  # the cable drifts towards next_angle until then
-        self.steering_response = rng.uniform(*self.settings['steering_response']) if STEERING_RESPONSE else 1.
+        self.steering_response = steering.uniform(*self.settings['steering_response']) if STEERING_RESPONSE else 1.
         self.drift(0.)
 
     def drift(self, time):

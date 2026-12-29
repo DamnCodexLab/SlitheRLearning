@@ -20,10 +20,7 @@ TETHER_SPEED = 0.01    # m/s
 # A decision; how fast it changes on the floor was not measured.
 TETHER_DRIFT = 15.     # s
 CAMERA_DELAY = True    # pictures arrive late
-# On since 2026-12-29. It was off for the runs of 2026-12-28 and of that night; the model of
-# that night thrashed on the floor (see ACTION_RANGES in envs/config.py). With the response
-# fixed at 1.6 that model lost 11 points in the model too: 69 % against 80 % of 400 walks.
-STEERING_RESPONSE = True   # the steering offset acts stronger at the servos
+STEERING_RESPONSE = True  # the steering offset acts stronger at the servos
 
 RANDOMIZATION: dict[str, Any] = dict(
     # Contact
