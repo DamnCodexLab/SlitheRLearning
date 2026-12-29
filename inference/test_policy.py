@@ -70,7 +70,8 @@ class PolicyMatchesTraining(unittest.TestCase):
                 (robot.GOAL_RADIUS, config.GOAL_RADIUS), (robot.ACTION_SECONDS, config.ACTION_SECONDS),
                 (robot.ACTION_RANGES, config.ACTION_RANGES),
                 *((getattr(robot, name), getattr(policy_io, name))
-                  for name in ('SAMPLES', 'SAMPLE_SECONDS', 'ACTIONS', 'WINDOW', 'SMOOTH', 'GAIN', 'LINE_SCALE'))):
+                  for name in ('SAMPLES', 'SAMPLE_SECONDS', 'MOTION_SECONDS', 'ACTIONS',
+                               'WINDOW', 'SMOOTH', 'GAIN', 'LINE_SCALE'))):
             np.testing.assert_equal(mine, np.array(theirs) if isinstance(mine, np.ndarray) else theirs)
 
     def test_route(self):
@@ -93,7 +94,7 @@ class PolicyMatchesTraining(unittest.TestCase):
         """The same pictures and CPG states give the same observation, with uneven, late and missed pictures."""
         rng = np.random.default_rng(0)
         with mock.patch.object(robot, 'SacActor') as actor:
-            actor.return_value.obs_dim = 76
+            actor.return_value.obs_dim = 80
             policy = robot.Policy('any.zip')
         # The real course as it lies on the floor is the one map policy.py knows.
         with full_course() as env, mock.patch.object(snake_env, 'REAL_RATE', 1.):
@@ -108,19 +109,21 @@ class PolicyMatchesTraining(unittest.TestCase):
                 return seen
             env.tracker.observe = observe
             expected, _ = env.reset(seed=0)
+            env.limit = np.inf  # A short route can time out before the 40 actions under test.
             for step in range(40):
                 seen = policy.observe(env.sim.time, env.route)
                 np.testing.assert_allclose(seen, expected, atol=1e-5, err_msg=f'observation at step {step}')
                 policy.model.return_value = rng.uniform(-1, 1, 4)
                 self.assertEqual(policy.decide(seen), action_to_params(policy.model.return_value))
-                expected, _, ended, *_ = env.step(policy.model.return_value)
-                self.assertFalse(ended)
+                expected, _, ended, timed_out, _ = env.step(policy.model.return_value)
+                self.assertFalse(ended or timed_out)
 
     def test_board(self):
         """The board commands the servo angles of training and reports enough to tell them."""
         rng = np.random.default_rng(0)
         with full_course() as env:
             env.reset(seed=0)
+            env.limit = np.inf  # The board and simulation must advance by the same full action.
             board = BoardCPG()
             for step in range(40):
                 state, servos = board.read()
@@ -131,7 +134,7 @@ class PolicyMatchesTraining(unittest.TestCase):
                 self.assertLess(abs(np.angle(np.exp(1j * (state.phi[0] - env.cpg.phi[0])))), 2e-3,
                                 f'phase at step {step}')
                 action = rng.uniform(-1, 1, 4)
-                self.assertFalse(env.step(action)[2])
+                self.assertFalse(any(env.step(action)[2:4]))
                 board.walk(**action_to_params(action))
 
 

@@ -1,4 +1,4 @@
-// From the cells planes.sv holds to the 76 values the policy sees.
+// From the cells planes.sv holds to the 80 values the policy sees.
 //
 // The first half does what inference/tracker.py does: one body out of the green, a line along
 // its middle, the eight joints where the ribs of the model cover the green stripes. The work on
@@ -352,21 +352,21 @@ struct Tracker {
 };
 
 // ------------------------------------------------------------------ inference/policy.py
-constexpr int SAMPLES = 10, ACTIONS = 3, VALUES = SAMPLES * 6 + ACTIONS * 4 + 4;
+constexpr int SAMPLES = 10, ACTIONS = 3, VALUES = SAMPLES * 6 + ACTIONS * 4 + 4 + 4;
+constexpr uint32_t MOTION_US = 1000000;
 constexpr float SAMPLE_SECONDS = 0.3f, WINDOW = 2.f, SMOOTH = 0.5f, GAIN = 0.625f, LINE_SCALE = 0.3f;
 constexpr float JOINT_LIMIT = 55.f, WAYPOINT_RADIUS = 0.10f, GOAL_RADIUS = 0.05f, LINE_WIDTH = 0.02f;
 
 struct Gait { float phase[8], amplitude, offset; };   // rad, deg, deg
 
 struct Policy {
-    struct Fit { uint32_t taken; float direction, phase; } fit[128];
+    struct Fit { uint32_t taken; float direction, phase; Vec centre; } fit[128];
     struct Picture { uint32_t now; float ahead, metres; Vec towards; } pictures[256];
     int fits = 0, seen = 0;                            // written so far; the last 128 and 256 are there
     int first_fit = 0, first_picture = 0;
     float action[ACTIONS][4] = {};                     // oldest first
-    Vec centre{0, 0};
 
-    void reset() { fits = seen = first_fit = first_picture = 0; centre = {0, 0}; for (auto &a : action) for (float &v : a) v = 0; }
+    void reset() { fits = seen = first_fit = first_picture = 0; for (auto &a : action) for (float &v : a) v = 0; }
     Fit &fitted(int i) { return fit[i & 127]; }
     Picture &picture(int i) { return pictures[i & 255]; }
 
@@ -436,11 +436,11 @@ struct Policy {
     float see(const Vec *joint, const Gait &gait, uint32_t taken, uint32_t now) {
         float direction = body_direction(joint, gait);
         if (fits) direction += 2 * PI * roundf((fitted(fits - 1).direction - direction) / (2 * PI));
-        fitted(fits++) = {taken, direction, gait.phase[0]};
+        Vec centre{0, 0};
+        for (int i = 0; i < 8; i++) centre = centre + 0.125f * joint[i];
+        fitted(fits++) = {taken, direction, gait.phase[0], centre};
         if (fits - first_fit > 128) first_fit = fits - 128;
         while (taken - fitted(first_fit).taken > WINDOW * 1e6f) first_fit++;
-        centre = {0, 0};
-        for (int i = 0; i < 8; i++) centre = centre + 0.125f * joint[i];
         Vec towards;
         float ahead = heading(), metres = nearest(centre, towards);
         picture(seen++) = {now, ahead, metres, turned(towards, ahead)};
@@ -465,7 +465,17 @@ struct Policy {
             *out++ = (now - p.now) * 1e-6f / (SAMPLES * SAMPLE_SECONDS);
         }
         for (auto &row : action) for (float v : row) *out++ = v;
+        const Fit &last = fitted(fits - 1);
+        Vec centre = last.centre;
         for (Vec v : {turned(a - centre, ahead), turned(b - centre, ahead)}) { *out++ = v.x; *out++ = v.y; }
+        *out++ = sinf(last.phase);
+        *out++ = cosf(last.phase);
+        // A gap can put the previous centre outside the two seconds used to fit the heading.
+        int at = fits - 1;
+        while (at > 0 && fits - at < 128 && last.taken - fitted(at).taken < MOTION_US) at--;
+        Vec moved = turned(centre - fitted(at).centre, ahead);
+        *out++ = moved.x;
+        *out++ = moved.y;
     }
 
     void acted(const float *latest) {

@@ -19,6 +19,7 @@ from .config import ACTION_RANGES
 # there by then, together with how old that picture is: the last 2.7 s on any camera.
 SAMPLES = 10
 SAMPLE_SECONDS = 0.3
+MOTION_SECONDS = 1.0  # Assumed lookback for centre displacement, about one action.
 ACTIONS = 3           # actions the policy sees; the newest is the one the CPG is running
 # Seconds of pictures the heading is fitted on: one gait cycle at 0.5 Hz. In the model the
 # heading is then 2 deg (rms) off the true one while a gait is held, where the body's own
@@ -88,7 +89,8 @@ def observation_parts(pictures, now, actions, centre, waypoints):
     Use only what the real robot also knows: these arguments, never the simulation.
     pictures: one row per recognized picture, oldest first, reaching back SAMPLES * SAMPLE_SECONDS
         or as far as there are any: the time in s, heading() then, the metres from the snake's
-        centre to the nearest tape or border and the unit vector towards it as the snake saw it then
+        centre to the nearest tape or border, the unit vector towards it as the snake saw it then,
+        the centre of the eight recognized axes in arena metres and the CPG phase of joint 1
     now: the time in s
     actions: the last ACTIONS actions, oldest first
     centre: mean of the recognized servo axes in the newest picture, in arena metres
@@ -97,13 +99,19 @@ def observation_parts(pictures, now, actions, centre, waypoints):
     pictures = np.asarray(pictures)
     # Newest look first. While no picture is as old as a look back asks for, it gets the oldest.
     at = np.searchsorted(pictures[:, 0], now - SAMPLE_SECONDS * np.arange(SAMPLES) + 1e-9) - 1
-    time, ahead, metres, *towards = pictures[np.maximum(at, 0)].T
-    back = ahead - pictures[-1, 1]
+    time, ahead, metres, *towards = pictures[np.maximum(at, 0), :5].T
+    yaw, phase = pictures[-1, 1], pictures[-1, 7]
+    back = ahead - yaw
+    # Look back from the newest picture so a missed frame leaves the displacement unchanged.
+    taken = pictures[:, 0]
+    before = max(0, np.searchsorted(taken, taken[-1] - MOTION_SECONDS + 1e-9) - 1)
     return dict(
         samples=np.column_stack((np.cos(back), np.sin(back), metres / LINE_SCALE, *towards,
                                  (now - time) / (SAMPLES * SAMPLE_SECONDS))),
         actions=actions,
-        waypoints=turned(np.asarray(waypoints) - centre, pictures[-1, 1]),
+        waypoints=turned(np.asarray(waypoints) - centre, yaw),
+        phase=(np.sin(phase), np.cos(phase)),
+        displacement=turned(centre - pictures[before, 5:7], yaw),
     )
 
 

@@ -26,7 +26,7 @@ from fpga.cv_process import export, scene
 from inference import policy as robot, vision
 
 HERE = Path(__file__).parent
-SCALE = np.ones(76) / 3000
+SCALE = np.ones(export.OBS_VALUES) / 3000
 
 
 def pointer(array):
@@ -58,7 +58,8 @@ def setUpModule():
     camera = export.Camera(FOLDER)
     export.write_map(camera, FOLDER)
     export.write_config(camera, SCALE, FOLDER / 'config.hpp')
-    subprocess.run([compiler(), '-shared', '-static', '-O2', '-Wall', '-I', FOLDER, '-o', FOLDER / 'host.dll',
+    flags = ['-dynamiclib', '-D__declspec(x)='] if sys.platform == 'darwin' else ['-shared', '-static']
+    subprocess.run([compiler(), *flags, '-O2', '-Wall', '-I', FOLDER, '-o', FOLDER / 'host.dll',
                     HERE / 'firmware/host.cpp'], check=True)
 
 
@@ -219,14 +220,14 @@ class Firmware(unittest.TestCase):
         self.assertEqual((export.MARGIN, 1 / robot.LINE_SCALE), (vision.MARGIN, 1 / 0.3))
 
     def test_observation(self):
-        """The same pictures and states of the gait give the 76 values of inference/policy.py."""
+        """The same pictures and states of the gait give the 80 values of inference/policy.py."""
         rng, code = np.random.default_rng(0), load(FOLDER)
         with mock.patch.object(robot, 'SacActor') as actor:
-            actor.return_value.obs_dim = 76
+            actor.return_value.obs_dim = export.OBS_VALUES
             reference = robot.Policy('any.zip')
         code.policy_reset()
         t, phase, centre, turn = 4294.0, 0., np.array([1.0, 0.6]), 2.5     # the clock of the FPGA turns over at 4295 s
-        next_action = t + 0.1
+        next_action = t
         for _ in range(600):
             dt = rng.uniform(0.06, 0.25)     # pictures never overtake each other
             t += dt
@@ -243,9 +244,9 @@ class Firmware(unittest.TestCase):
                      *(ctypes.c_uint(c % 2**32) for c in clock))
             if t < next_action:
                 continue
-            next_action = t + 2.
+            next_action = t + 1.
             route = [rng.uniform(0, 1.2, 2), rng.uniform(0, 1.2, 2)]
-            seen, now = np.zeros(76, np.float32), clock[1] + 5000
+            seen, now = np.zeros(export.OBS_VALUES, np.float32), clock[1] + 5000
             code.observe(ctypes.c_uint(now % 2**32), pointer(np.float32(route)), pointer(seen))
             np.testing.assert_allclose(seen, reference.observe(now / 1e6, route), atol=2e-3)
             action = rng.uniform(-1, 1, 4).astype(np.float32)

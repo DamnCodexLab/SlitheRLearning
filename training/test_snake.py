@@ -12,8 +12,9 @@ from stable_baselines3.common.vec_env import DummyVecEnv
 
 from envs import SnakeEnv
 from envs.arena import Arena
-from envs.config import ACTION_RANGES, COURSE_SECONDS, FORWARD_GAITS, MAPS, REAL_MAP, STAGES, START_MARGIN, WALK
-from envs.policy_io import action_to_params, get_observation, observation_parts
+from envs.config import (ACTION_RANGES, ACTION_SECONDS, COURSE_SECONDS, FORWARD_GAITS, MAPS, REAL_MAP,
+                         STAGES, START_MARGIN, WALK)
+from envs.policy_io import WINDOW, action_to_params, get_observation, observation_parts
 from envs.reward import step_reward
 from gait import CPG
 import rl.callbacks
@@ -176,6 +177,10 @@ class TaskTests(unittest.TestCase):
         for reason in ('collision', 'out_of_bounds'):
             self.assertAlmostEqual(step_reward(0.1, 0.5, reason), 0.75 - 50)
         self.assertAlmostEqual(step_reward(0.1, 0.5, 'success'), 0.75 + 100)
+        for sign in (-1, 1):
+            self.assertAlmostEqual(step_reward(0.1, 0.5, None, sign * 20.), 0.75)
+            self.assertAlmostEqual(step_reward(0.1, 0.5, None, sign * 21.), 0.75 - 0.196)
+            self.assertAlmostEqual(step_reward(0.1, 0.5, None, sign * 30.), 0.75 - 0.40)
 
     def test_actions(self):
         for action, side in ((-1., 0), (1., 1)):
@@ -189,15 +194,17 @@ class TaskTests(unittest.TestCase):
             def arguments():
                 return env.pictures, env.sim.time, env.actions, env.centre, (env.route[0], env.route[0])
             parts = observation_parts(*arguments())
-            self.assertEqual(obs.shape, (76,))
+            self.assertEqual(obs.shape, (80,))
             self.assertEqual({name: np.shape(part) for name, part in parts.items()}, dict(
-                samples=(10, 6), actions=(3, 4), waypoints=(2, 2)))
+                samples=(10, 6), actions=(3, 4), waypoints=(2, 2), phase=(2,), displacement=(2,)))
+            np.testing.assert_array_equal(obs[76:], [0., 1., 0., 0.])
             # Without randomization the true pose is reported. There is one picture so far: every
             # look back is that one, not turned and no time old. The goal lies where the open
             # floor put it, seen from the snake.
             np.testing.assert_allclose(parts['samples'][:, [0, 1, 5]], [[1., 0., 0.]] * 10, atol=1e-9)
             yaw = env.sim.get_head_yaw()
-            ahead = env.route[0] - env.sim.get_positions().mean(axis=0)
+            start = env.sim.get_positions().mean(axis=0)
+            ahead = env.route[0] - start
             np.testing.assert_allclose(parts['waypoints'][0], [ahead @ [np.cos(yaw), np.sin(yaw)],
                                                                ahead @ [-np.sin(yaw), np.cos(yaw)]], atol=1e-6)
             action = np.array([0.1, -0.2, 0.3, -0.4])
@@ -205,8 +212,16 @@ class TaskTests(unittest.TestCase):
             np.testing.assert_array_equal(env.actions[-1], action)  # the newest comes last
             np.testing.assert_array_equal(env.actions[0], 0.)
             np.testing.assert_array_equal(obs, get_observation(*arguments()))
+            # The last picture can precede the decision. Its own phase and heading apply.
+            phase = env.fit[-1][2]
+            np.testing.assert_allclose(obs[76:78], [np.sin(phase), np.cos(phase)], atol=1e-6)
+            yaw = env.pictures[-1][1]
+            moved = env.centre - start
+            np.testing.assert_allclose(obs[78:], [moved @ [np.cos(yaw), np.sin(yaw)],
+                                                  moved @ [-np.sin(yaw), np.cos(yaw)]], atol=1e-6)
             # Two seconds on: looks back 0.3 s apart, each the newest picture there was by then,
             # and beyond the start of the episode the first picture.
+            env.step(action)
             late = observation_parts(*arguments())['samples'][:, 5] * 3. - 0.3 * np.arange(10)
             self.assertTrue(np.all(late[:7] > -1e-9) and np.all(late[:7] < env.tracker.gap + 1e-9))
             np.testing.assert_allclose(late[7:] + 0.3 * np.arange(7, 10), 2.)
@@ -216,7 +231,8 @@ class TaskTests(unittest.TestCase):
         with SnakeEnv(randomize=False) as env:
             env.reset(seed=1)
             start = env.pictures[-1][1]
-            for _ in range(3):
+            # Let the gait settle for a full window before fitting the next one.
+            for _ in range(round(2 * WINDOW / ACTION_SECONDS)):
                 env.step(np.array([0., 0., 0., 0.]))
             body = np.array([direction for _, direction, _ in env.fit]) - start
             self.assertGreater(np.ptp(body), np.deg2rad(8.))

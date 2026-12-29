@@ -196,6 +196,7 @@ PROGRESS_REWARD = 10.  # per metre gained along the route, as before; 56 over th
 # per second, as before. Over a whole time limit that is 25-87: on the long stages more than a
 # crash costs, since the limits doubled. Crawling pays more than it costs from 5 cm/s on.
 TIME_COST = 0.50
+STEERING_CHANGE_THRESHOLD = 20.  # deg, chosen maximum change between bias targets without a penalty
 # Assumed cost per squared change in normalized bias. A full reversal costs 4 cm of progress.
 STEERING_CHANGE_COST = 0.10
 END_REWARD = dict(success=100., collision=-50., out_of_bounds=-50.)  # a timeout adds nothing

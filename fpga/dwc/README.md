@@ -34,7 +34,7 @@ for RTL simulation; Vivado is needed for FPGA implementation.
 
 ```sh
 python -m fpga.dwc.distill train \
-  --teacher models/sac_20261215_173645_best_model --stage 1 \
+  --teacher models/sac_v3/best_model.zip --stage 1 \
   --out models/dwc_stage1 \
   --train-episodes 64 --validation-episodes 16 --test-episodes 30 \
   --epochs 120 --dagger-rounds 1 --dagger-episodes 32 --rtl-sim
@@ -43,12 +43,11 @@ python -m fpga.dwc.distill train \
 All checkpoints, SAC teachers and distilled DWCs alike, live in `models/` at the
 repository root, which git ignores. Give their paths relative to the root.
 
-`--stage` is explicit because old checkpoints may not store their curriculum
-stage. `sac_20261215_173645_best_model` has 224 inputs, four outputs, and was
-saved in stage 6; use `--stage 6` for the full course.
-An observation holds eleven XY history frames, per-joint measured/CPG state, goal,
-and padded tape coordinates. History and CPG stay in the environment. Input dimensions are
-checked before any data collection; incompatible checkpoints fail immediately.
+Replace `models/sac_v3/best_model.zip` with a freshly trained
+[80-input SAC checkpoint](../../training/README.md#change-the-task).
+V3 adds the first joint's phase and centre displacement. Distill the DWC again
+and rebuild the circuit. The teacher's input shape is checked before collection.
+Use `--stage 6` for the full course.
 
 This trains only the DWC, not the SAC teacher. Defaults use CPU and randomized
 friction/motors, as the teacher was trained; `--nominal` disables randomization
@@ -60,7 +59,7 @@ run directories are never replaced by the pipeline.
 The inference architecture follows the [DWC paper](2512.01467v2.pdf):
 
 ```text
-224 signed 16-bit observations
+80 signed 16-bit observations
  -> 63 thermometer bits per input
  -> 256 LUT6 -> 256 LUT6
  -> four popcounts over 64 bits each
@@ -116,7 +115,7 @@ Test the exported model again without retraining:
 
 ```sh
 python -m fpga.dwc.distill compare \
-  --teacher models/sac_20261215_173645_best_model --student models/dwc_stage1/model.npz \
+  --teacher models/sac_v3/best_model.zip --student models/dwc_stage1/model.npz \
   --stage 1 --out models/dwc_stage1_recheck --test-episodes 30 --rtl-sim
 ```
 
@@ -153,7 +152,7 @@ write the circuit (`dwc_policy.sv`), quantized inputs (`inputs.hex`) and NumPy
 reference outputs (`outputs.hex`) to `fpga/dwc/runs/nexys_stage1/`. It also
 copies the board design from [nexys/](nexys/).
 
-This checkpoint takes 224 signed 16-bit inputs. Each line of `outputs.hex`
+The V3 checkpoint takes 80 signed 16-bit inputs. Each line of `outputs.hex`
 packs four 16-bit actions, with action 0 in the rightmost four hex digits.
 
 ### 2. Simulate the core and board

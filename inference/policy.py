@@ -40,7 +40,9 @@ ACTION_RANGES = dict(freq=(0.5, 1.), amp=(30., 50.), phase=(25., 35.), bias=(-15
 # What the policy sees: training/envs/policy_io.py, which says why
 SAMPLES = 10
 SAMPLE_SECONDS = 0.3
+MOTION_SECONDS = 1.0
 ACTIONS = 3
+OBS_DIM = SAMPLES * 6 + ACTIONS * len(ACTION_RANGES) + 4 + 2 + 2  # waypoints, phase, displacement
 WINDOW = 2.0
 SMOOTH = 0.5
 GAIN = 0.625       # the middle of motor_gain in training/sim/config.py
@@ -164,15 +166,14 @@ class Policy:
 
     def __init__(self, path):
         self.model = SacActor(path)
-        size = SAMPLES * 6 + ACTIONS * len(ACTION_RANGES) + 4
-        if self.model.obs_dim != size:
-            raise SystemExit(f'This model takes {self.model.obs_dim} values, inference/policy.py makes {size}: '
+        if self.model.obs_dim != OBS_DIM:
+            raise SystemExit(f'This model takes {self.model.obs_dim} values, inference/policy.py makes {OBS_DIM}: '
                              'it was trained with another observation')
         self.reset()
 
     def reset(self):
         self.fit = deque()       # per picture: when it was taken, body_direction, the phase of joint 1
-        self.pictures = deque()  # per picture: when it was recognized, heading, metres to the nearest tape, towards it
+        self.pictures = deque()  # recognition time, heading, tape distance and direction, centre, phase, read time
         self.actions = deque(np.zeros((ACTIONS, len(ACTION_RANGES))), maxlen=ACTIONS)
         self.centre = np.zeros(2)
 
@@ -192,7 +193,7 @@ class Policy:
         self.centre = points.mean(axis=0)
         ahead = heading(self.fit)
         metres, towards = nearest(self.centre)
-        self.pictures.append((now, ahead, metres, *turned(towards, ahead)))
+        self.pictures.append((now, ahead, metres, *turned(towards, ahead), *self.centre, cpg.phi[0], taken))
         # One picture stays that is older than the furthest look back.
         while len(self.pictures) > 1 and self.pictures[1][0] <= now - SAMPLES * SAMPLE_SECONDS:
             self.pictures.popleft()
@@ -203,13 +204,19 @@ class Policy:
         pictures = np.asarray(self.pictures)
         # Newest look first. While no picture is as old as a look back asks for, it gets the oldest.
         at = np.searchsorted(pictures[:, 0], now - SAMPLE_SECONDS * np.arange(SAMPLES) + 1e-9) - 1
-        time, ahead, metres, *towards = pictures[np.maximum(at, 0)].T
-        back = ahead - pictures[-1, 1]
+        time, ahead, metres, *towards = pictures[np.maximum(at, 0), :5].T
+        yaw, phase = pictures[-1, 1], pictures[-1, 7]
+        back = ahead - yaw
+        # Measure motion between pictures using read times, independent of recognition latency.
+        taken = pictures[:, 8]
+        before = max(0, np.searchsorted(taken, taken[-1] - MOTION_SECONDS + 1e-9) - 1)
         parts = (
             np.column_stack((np.cos(back), np.sin(back), metres / LINE_SCALE, *towards,
                              (now - time) / (SAMPLES * SAMPLE_SECONDS))),
             self.actions,
-            turned(np.array([route[0], route[min(1, len(route) - 1)]]) - self.centre, pictures[-1, 1]),
+            turned(np.array([route[0], route[min(1, len(route) - 1)]]) - self.centre, yaw),
+            (np.sin(phase), np.cos(phase)),
+            turned(self.centre - pictures[before, 5:7], yaw),
         )
         return np.concatenate([np.ravel(part) for part in parts]).astype(np.float32)
 

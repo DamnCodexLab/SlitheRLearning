@@ -1,6 +1,6 @@
 // The small processor (AMD MicroBlaze V, RISC-V with float) and what it can reach. It never
 // touches a pixel: it gives commands to planes.sv, turns about 200 numbers per picture into
-// the eight joints and the 76 values of the observation, and hands these to the policy.
+// the eight joints and the 80 values of the observation, and hands these to the policy.
 //
 //   0x00000000  64 KB of memory for the program and its data
 //   0x80000000  registers, one per word:

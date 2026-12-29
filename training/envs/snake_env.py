@@ -14,8 +14,6 @@ from .policy_io import (ACTIONS, SAMPLE_SECONDS, SAMPLES, WINDOW, action_to_para
                         get_observation, heading, turned)
 from .reward import step_reward
 
-BIAS_INDEX = tuple(ACTION_RANGES).index('bias')
-
 
 class SnakeEnv(gym.Env):
     """Training enables review of earlier stages and practice recovering from off-route starts."""
@@ -36,7 +34,7 @@ class SnakeEnv(gym.Env):
         self.length = float(np.linalg.norm(xy[0] - xy[-1]))  # tail axis to head axis, straight
 
         # What the policy knows, see policy_io.observation_parts.
-        self.pictures = np.zeros((1, 5))
+        self.pictures = np.zeros((1, 8))
         self.actions = np.zeros((ACTIONS, len(ACTION_RANGES)))
         self.centre = np.zeros(2)
         self.route = [np.zeros(2)]
@@ -184,8 +182,11 @@ class SnakeEnv(gym.Env):
 
     def step(self, action):
         start = self.sim.time
+        previous_bias = self.cpg.bias
         self.actions.append(np.clip(action, -1., 1.))
         self.cpg.set_params(**action_to_params(action))
+        # Compare commanded degrees before the CPG smooths them. The first command has no predecessor.
+        change = self.cpg.bias - previous_bias if start > 0. else 0.
         for _ in range(round(ACTION_SECONDS / CONTROL_DT)):
             # The simulated motors see the response change. The pose estimator sees the nominal CPG.
             self.sim.steering_offset = self.cpg.offset
@@ -201,8 +202,6 @@ class SnakeEnv(gym.Env):
         truncated = not terminated and self.sim.time >= self.limit - 1e-9
         if truncated:
             self.reason = 'timeout'
-        # The zero history at reset is padding, not a previous steering command.
-        change = self.actions[-1][BIAS_INDEX] - self.actions[-2][BIAS_INDEX] if start > 0. else 0.
         reward = step_reward(previous - self.remaining, self.sim.time - start, self.reason, change)
         return self._get_obs(), reward, terminated, truncated, self._info()
 
@@ -221,7 +220,7 @@ class SnakeEnv(gym.Env):
         self.centre = points.mean(axis=0)
         ahead = heading(self.fit)
         metres, towards = self.arena.nearest(self.centre)
-        self.pictures.append((now, ahead, metres, *turned(towards, ahead)))
+        self.pictures.append((now, ahead, metres, *turned(towards, ahead), *self.centre, self.cpg.phi[0]))
         # One picture stays that is older than the furthest look back.
         while len(self.pictures) > 1 and self.pictures[1][0] <= now - SAMPLES * SAMPLE_SECONDS:
             self.pictures.popleft()

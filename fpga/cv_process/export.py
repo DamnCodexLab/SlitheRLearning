@@ -21,6 +21,7 @@ import numpy as np
 HERE = Path(__file__).parent
 CALIBRATION = HERE.parents[1] / 'inference/calibration'   # written by scripts/camera/
 LENS = 'lens_innomaker.json'
+OBS_VALUES = 80        # Policy::observe in firmware/snake.hpp
 
 # The floor as training knows it: training/envs/config.py. test_cv.py compares them.
 ARENA = (2.13, 1.20)   # m
@@ -157,8 +158,8 @@ def compile_firmware(out):
 def export(model, out, calibration=CALIBRATION):
     """model: a DiscreteController of fpga/dwc, whose circuit is put next to this one."""
     from fpga.dwc.usb_board import write_circuit
-    if model.obs_dim != 76:
-        raise SystemExit(f'This model takes {model.obs_dim} values; the observation has 76')
+    if model.obs_dim != OBS_VALUES:
+        raise SystemExit(f'This model takes {model.obs_dim} values, the observation has {OBS_VALUES}')
     camera = Camera(calibration)
     out.mkdir(parents=True)
     write_circuit(model, out, 100_000_000)      # dwc_usb.sv, gait.sv and their memory

@@ -16,7 +16,7 @@ from pathlib import Path
 
 from fpga.dwc.controller import DiscreteController
 from fpga.dwc.usb_link import Nexys
-from inference.policy import CPGState, Policy
+from inference.policy import CPGState, OBS_DIM, Policy
 from inference.run import main
 
 
@@ -49,5 +49,7 @@ if __name__ == '__main__':
     parser.add_argument('--model', type=Path, required=True, help='the model.npz on the FPGA')
     args = parser.parse_args()
     model = DiscreteController(args.model)
+    if model.obs_dim != OBS_DIM:
+        raise SystemExit(f'This model takes {model.obs_dim} values. Distill a model with {OBS_DIM} inputs.')
     board = Board(args.port, model) if args.port else None
     main(args.camera, DwcPolicy(board or model), board, f'Model {args.model}, Nexys {args.port}')

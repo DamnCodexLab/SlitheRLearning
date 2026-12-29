@@ -25,7 +25,7 @@ The same without an Arduino, on an FPGA: [fpga/dwc](../fpga/dwc/README.md#drive-
 ## Run
 
 1. `pip install -r inference/requirements.txt`
-2. Upload `arduino/cpg`. Copy a model to `inference/best_model.zip`.
+2. Upload `arduino/cpg`. Copy an 80-input V3 model to `inference/best_model.zip`.
 3. If the camera or the border moved: `python -m scripts.camera.arena --camera Innomaker`
 4. `python -m inference.run --camera Innomaker --port COM3`
 5. Lay the disc anywhere and the snake in a corridor, facing along it. The arrow must point
@@ -50,11 +50,11 @@ python -m unittest inference.test_policy    # in the training environment
 
 ## Where it stands
 
-2026-12-28. `policy.py`, `run.py` and `arduino/cpg` follow the
-[76 values](../training/README.md#change-the-task) training uses since 2026-12-27. A model
-with another observation is refused at the start. **Not yet run with the camera or the robot:** the loop was
-tried with a made-up snake and a made-up board only. `fpga/dwc` still builds the old
-observation and does not run with this folder at present.
+The Arduino and FPGA camera loops use the same [80 inputs](../training/README.md#change-the-task).
+V3 appends the first joint's CPG phase (sine and cosine) and the displacement of
+the tracked centre (forward and left in metres). Both come from the latest
+successful recognition. The board already reports the phase. Older 76-input
+models are rejected at startup. V3 still needs a run on the physical robot.
 
 How the loop differs from training:
 

@@ -40,8 +40,8 @@ action ranges. The simulator supplies the actual transitions and rewards,
 including any collisions. After warm-up SAC controls all four parameters without
 guidance.
 
-Start a fresh run after the December 26 physics change. Earlier checkpoints
-still load, but their buffers and curriculum scores describe different dynamics.
+Start a fresh run for [V3](#change-the-task). Its 80 inputs require new weights
+and a new replay buffer. Earlier 76-input models cannot resume or fine-tune here.
 
 ### GPU training (experimental)
 
@@ -97,12 +97,10 @@ Every 5,000 steps, it also records the current policy in
 Each video uses seed 48763 and deterministic actions in a separate episode
 that does not count toward the 30 evaluation episodes.
 
-#### Continue a classmate's policy with the new steering settings
+#### Earlier 76-input checkpoints
 
-Use `--resume` to keep the saved curriculum stage, step count, SAC weights and
-optimizer state. The two shared checkpoints have different starting points.
-Place the trusted model under `training/models/classmate/` on the training machine.
-The model files are ignored by Git.
+These shared models in `training/models/classmate/` predate V3. The commands
+below apply only to a checkout with their original observations and actions.
 
 | File | Saved stage | Steps | Source |
 | --- | --- | ---: | --- |
@@ -129,8 +127,7 @@ warm-up threshold, so SAC updates begin after the first rollout. A fresh output
 folder resets the best score. Reserve `latest.zip` and `final.zip` for continuing
 the same experiment because they include transitions with the old rewards and
 dynamics. Treat the shared weights as a starting point and measure success again.
-The 76 inputs and four actions alone cannot establish that an older run used
-the current 1 s decision interval and ±15° steering range.
+The input and output counts alone cannot establish the decision interval or steering range.
 
 ## Layout
 
@@ -251,7 +248,7 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
 
 ## Change the task
 
-- [Observation](envs/policy_io.py) is a flat float32 vector of 76 values. It holds
+- The [V3 observation](envs/policy_io.py) is a flat float32 vector of 80 values. It holds
   only what the real robot has, the video recognition's eight servo axis points, the
   controller's own CPG and the map, and tells all of it from the snake's own place and
   heading. Nothing is in arena coordinates, so one policy serves every map.
@@ -261,6 +258,13 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
   | 0:60 | Ten looks back, 0.3 s apart, newest first, six values each: the heading then against the heading in the newest picture (cos, sin); metres from the snake's centre to the nearest tape or border / 0.3; the unit vector towards it as the snake saw it then; the age of the picture / 3 s |
   | 60:72 | The last three actions, one a second, the newest still running; zero after reset |
   | 72:76 | The waypoint ahead and the one after it, in metres ahead and to the left; twice the goal at the end |
+  | 76:78 | Sine, then cosine of the first joint's CPG phase paired with the newest recognized picture |
+  | 78:80 | Displacement of the mean of the eight recognized axes over about one second, in metres forward and left along the newest heading |
+
+  For displacement, look back one second from the newest picture's read time.
+  Use the last valid picture at or before that point, or the first picture if
+  there is less history. One picture gives zero displacement. A missed picture
+  leaves the phase and displacement unchanged until the next recognition.
 
   The camera's pictures come unevenly, so a look back is the newest picture that was there
   by then, and its age says how old it really is. The same ten looks come out of 5 or of 30
@@ -281,10 +285,11 @@ is closest to the head. Frequency is in Hz, angles in degrees and time in second
   failures use the true body.
 - [Reward](envs/reward.py) is one field over the arena: the shortest route around the tape, on a 2 cm grid with diagonal steps, from
   the centre of the snake (the mean of its eight servo axes) to the waypoint ahead, plus the
-  straight legs between the waypoints after it. The step
-  reward is `10 * (route_distance_before - route_distance_after) - 0.50 * elapsed_seconds - 0.10 * (bias_now - bias_previous)²`.
-  Bias here is the normalized action in [−1, 1]. The first action and a held turn
-  have zero steering cost. Reversing from +15° to −15° costs 0.40, equal to 4 cm of progress.
+  straight legs between the waypoints after it. Each step earns
+  `10 * (route_distance_before - route_distance_after) - 0.50 * elapsed_seconds`.
+  Only consecutive bias targets more than 20° apart incur a penalty of
+  `0.10 * (change_in_degrees / 15)²`. The first action is free of steering cost.
+  Going from −10° to +10° costs nothing. Going from +15° to −15° costs 0.40, equal to 4 cm of progress.
   Without the time cost the policy wriggled in place. Success
   adds 100, collision or leaving the arena costs 50, a timeout adds nothing. Physical arrival
   still uses the straight-line distance from the head to the goal center.
@@ -343,7 +348,7 @@ x = 13 cm", and the tape lines were the same numbers at every step. It served on
 | --- | --- |
 | Distances to the tape in eight fixed directions around the body | Proposed, not built |
 | The nearest tape or border: how far, and in which direction from the snake | Used now. That direction against the body is the angle between the snake and its corridor. In the middle of a corridor the nearest wall jumps from left to right, and crawling along a wall does not show the speed |
-| The CPG's state of now (24 values) | Dropped. The last three actions stay |
+| The CPG's state of now (24 values) | V3 keeps the first joint's phase and the last three actions |
 
 ### Heading
 
