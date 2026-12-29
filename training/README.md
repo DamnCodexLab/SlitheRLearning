@@ -390,10 +390,24 @@ improved. Its best model, run on fresh episodes on 2026-12-29 (simulation only):
 - **Not the waypoint radius.** On the same 400 starts, 5 cm instead of 10 cm gave 39 %
   against 41 %, and 15 cm gave 36 % with more ends on tape.
 
-So the policy now decides every second and steers by up to 25°. Whether that helps is not
-known: the same model run with a decision every second, without training, did no better
-(42 %), which says nothing about a model trained that way. What the cable does on the real
-floor during a walk is not measured.
+So the policy decided every second and steered by up to 25° from that night on. Trained
+that way, its model of 02:29 reached the goal in 80 % of 400 walks of the real maze in
+simulation, and stage 5 was never passed in 490 epochs.
+
+**On the floor, 2026-12-29 noon, that model thrashed.** Five recorded runs on the computer
+route, none reached the disc: 42 % of the decisions asked for more than 22° of steering,
+17 % went from hard one way to hard the other, the body bent into a hook, and the bearing
+to the waypoint that the policy was told jumped by 38° from one decision to the next
+(median) where it is 13° in the model. On the FPGA route it reached the disc but lay on the
+tape on the way (seen, not recorded). With the steering offset 1.6 times stronger at the
+servos, as fitted on 2026-12-28, the same model lost 11 points in simulation (69 %) and the
+bearing jumped by 17°: a part of it, not all. Why the heading is that unsteady on the floor
+is not known; `inference/run.py` now writes the joints and the board's gait with every
+picture to find out.
+
+So the steering is back at 15° and the stronger steering response is drawn in training
+(1–1.6, once per episode). Whether that helps on the floor is not known. What the cable
+does on the real floor during a walk is not measured.
 
 ### Known and not in the model
 

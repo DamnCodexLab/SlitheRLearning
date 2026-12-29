@@ -40,7 +40,7 @@ CORRIDOR_X = 1.98
 # finds no way without one (4325 of 16800 tried, 2026-12-28). The model of that evening,
 # with a decision every 2 s and 15 deg of steering, lost 11 % of its episodes at every
 # quarter turn and 27 % at the second turn of a U-turn, half of them when the cable pulled
-# against the turn (400 walks, 2026-12-29). Hence ACTION_SECONDS and the bias below.
+# against the turn (400 walks, 2026-12-29). Hence ACTION_SECONDS below; a wider bias was tried too.
 NODES = dict(
     TL=(0.15, 1.05), J1=(0.80, 1.05), J2=(1.12, 1.05), TR=(1.98, 1.05), RC=(1.98, 0.79), BR=(1.98, 0.15),
     BE=(1.65, 0.15), PK=(1.65, 0.79), CB=(0.80, 0.15), J3=(0.80, 0.46), J0=(0.80, 0.75), RM=(1.12, 0.46),
@@ -119,7 +119,7 @@ STAGES = {
 # 3.5 m, the 174 s it had before. A decision.
 COURSE_SECONDS = 50.
 REVIEW_RATE = 0.1  # share of training episodes that repeat an earlier stage
-# Open floor: the snake cannot back up or stop and turns on a radius of 15-27 cm (see
+# Open floor: the snake cannot back up or stop and turns on a radius of 19-33 cm (see
 # ACTION_RANGES), so starts and goals it cannot make are left out. Assumed.
 OPEN_FLOOR = dict(
     border=0.35,          # the centre of the snake starts at least this far from the border
@@ -156,17 +156,21 @@ ACTION_SECONDS = 1.0
 # at 15 deg the body no longer carries a wave: it flips from side to side as a C. The model
 # crawls fastest at 25-35 deg too (11 cm/s at 1 Hz and 50 deg, 6 at 15 deg, 8 at 45 deg).
 # A decision until other lags are recorded. Was 15-45 deg.
-# Steering of 25 deg: with the smallest swing that just reaches the joints' limit of 55 deg,
-# and more is cut off there. In the model with randomization, at 1 Hz and a swing of 30 deg,
-# the snake then turns on a radius of 17 cm (median; 27 cm for one draw in ten), where 15 deg
-# gave 19 cm (33 cm); with a swing of 50 deg it is 18 against 21 cm (16 draws, both sides,
-# 2026-12-29). A U-turn of the real maze leaves 23-30 cm. The real snake was never steered
-# by more than 10 deg. Was 15 deg; assumed.
+# Steering of 15 deg again. With 25 deg, tried from the night to the noon of 2026-12-29, the
+# real snake bent into a hook and thrashed: in five recorded runs (computer route, model of
+# 02:29) 42 % of the decisions asked for more than 22 deg, 17 % went from hard one way to hard
+# the other, and the bearing to the waypoint that the policy was told jumped by 38 deg from
+# one decision to the next (median), where it is 13 deg in the model. None reached the disc.
+# The steering offset acts up to 1.6 times stronger at the real servos than the wave does
+# (sim/config.py: steering_response), so 25 deg commanded may bend a joint as 40 deg would in
+# the model that learned with it. In the model 25 deg turned on a radius of 17 cm (median) at
+# 1 Hz and a swing of 30 deg, 15 deg on 19 cm (16 draws, both sides, 2026-12-29). A decision
+# of the team, not tuned.
 ACTION_RANGES = dict(
     freq=(0.5, 1.),
     amp=(30., 50.),
     phase=(25., 35.),
-    bias=(-25., 25.),
+    bias=(-15., 15.),
 )
 
 # Forward motion on the floor within ACTION_RANGES, not demonstrations of reaching a goal.
