@@ -1263,6 +1263,60 @@ control/.style={flow,draw=ochre,dash pattern=on 4pt off 3pt}}}
   \end{tikzpicture}}
 \end{frame}
 
+% Above: x = r sin(phi) + delta for r = 40, delta = 5, theta = 30 and phi = 54 degrees at
+% joint 1, an example. Below: gait.sv, whose steps are the list written by gait.py.
+\begin{frame}{CPG Circuit}
+  \centering
+  \resizebox{\linewidth}{!}{%
+    \begin{tikzpicture}[deployment,op/.style={circle,draw=leaf,fill=leaf!13,text=leaf,thick,
+      minimum size=1.35cm,inner sep=0pt,font=\bfseries\sizeat{22}}]
+      \path[use as bounding box] (0,0) rectangle (30,14.1);
+      \foreach \x/\title/\formula in {3/Phase/{$\phi_{i+1}=\phi_i-30^\circ$},10.6/Sine table/{$\sin\phi$},
+      18.6/Joint angle/{$x=40^\circ\cdot\sin\phi+5^\circ$},26.6/Servo pulse/{$1500+11.1\,x$ µs}}{
+        \node[section title,on line] at (\x,13.4) {\title};
+      \node[on line,font=\sizeat{18}] at (\x,7.75) {\formula};}
+      \foreach \x in {6.1,14.1,22.1} \draw[flow] (\x,10.75)--++(1,0);
+
+      \draw[rulegray,thick] (1.3,10.75)--(4.7,10.75) (3,9.05)--(3,12.45);
+      \draw[leaf,thick] (3,10.75) circle[radius=1.6];
+      \draw[leaf!45,thick] (7.6,10.75)--(13.6,10.75);
+      \draw[ink,very thick] plot[domain=-90:270,samples=80] ({9.1+\x/60},{10.75+1.6*sin(\x)});
+      \foreach \phase/\sine/\angle/\pulse/\shade/\dx/\dy/\side [count=\i from 0] in
+      {54/0.81/37.4/1915/leaf/-.3/.15/east,24/0.41/21.3/1736/slate/-.3/.15/east,-6/-0.10/0.8/1509/ochre/.25/-.35/west}{
+        \draw[flow,\shade] (3,10.75)--++(\phase:1.6);
+        \node[small,text=\shade,font=\bfseries\sizeat{16},inner sep=0pt] at ([shift={(\phase:2.25)}]3,10.75) {$\phase$°};
+        \fill[\shade] ({9.1+\phase/60},{10.75+1.6*sin(\phase)}) circle[radius=5pt];
+        \node[small,text=\shade,font=\bfseries\sizeat{16},inner sep=0pt,anchor=\side] at ({9.1+\phase/60+\dx},{10.75+1.6*sin(\phase)+\dy}) {$\sine$};
+        \draw[rulegray,very thick,dashed] (15.6+2.2*\i,10.2)--++(1.6,0);
+        \draw[\shade,line width=5pt,line cap=round] (15.6+2.2*\i,10.2)--++(\angle:1.6);
+        \fill[ink] (15.6+2.2*\i,10.2) circle[radius=5pt];
+        \node[small,text=\shade,font=\bfseries\sizeat{16},inner sep=0pt] at (16.4+2.2*\i,9.5) {\angle°};
+        \node[small,on line] at (16.4+2.2*\i,8.8) {Joint \the\numexpr\i+1\relax};
+        \draw[\shade,line width=2.2pt] (23.2,11.75-1.25*\i)--++(.3,0)--++(0,.75)--++(\pulse*.0016,0)--++(0,-.75)--(27.3,11.75-1.25*\i);
+      \node[small,text=\shade,font=\bfseries\sizeat{16},inner sep=0pt,anchor=west] at (27.6,12.1-1.25*\i) {\pulse\ µs};}
+
+      \draw[rulegray,thick] (0,6.95)--(30,6.95);
+      \node[module,minimum width=2.6cm] (dwc) at (1.3,3.7) {DWC};
+      \node[module,minimum width=4.6cm,minimum height=3.7cm,fill=leaf!7] (mem) at (6.4,3.7)
+      {Memory\\[3pt]\mdseries\sizeat{16}Steps\\\mdseries\sizeat{16}Sine table\\\mdseries\sizeat{16}$\omega,\,r,\,\theta,\,\delta,\,\phi$};
+      \node[op] (minus) at (11.4,4.2) {$-$};
+      \node[op] (times) at (14.3,4.2) {$\times$};
+      \node[op] (plus) at (17.2,4.2) {$+$};
+      \node[module,minimum width=1.7cm] (p) at (20.2,4.2) {$p$};
+      \node[module,minimum width=2.6cm] (count) at (23.4,4.2) {Count\\to 0};
+      \node[module,minimum width=2.9cm] (servo) at (28.5,4.2) {8 servos};
+      \draw[flow] (dwc)--(mem);
+      \draw[flow] (mem.east|-minus.150)--node[label text,above]{$a$}(minus.150);
+      \draw[flow] (mem.east|-minus.210)--node[label text,below]{$b$}(minus.210);
+      \draw[flow] (mem.east|-0,2.4)-|node[label text,above,pos=.4]{$k$}(times.south);
+      \draw[flow] (minus)--(times); \draw[flow] (times)--(plus); \draw[flow] (plus)--(p);
+      \draw[flow] (p)--(count); \draw[flow] (count)--node[label text,above]{PWM}(servo);
+      \draw[flow] (p.north)--++(0,.75)-|(plus.north);
+      \draw[flow] (p.south)--(20.2,.95)-|(mem.south);
+      \node[on line,font=\sizeat{20},text=leaf] at (25,1.5) {$p\leftarrow p+(a-b)\cdot k$};
+  \end{tikzpicture}}
+\end{frame}
+
 \agendaframe{4}
 
 \begin{frame}{Timing}
