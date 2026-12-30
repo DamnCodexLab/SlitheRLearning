@@ -799,55 +799,114 @@ pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries
     note/.style={font=\sizeat{16},text=ink!80,inner sep=0pt},
 control/.style={flow,draw=ochre,dash pattern=on 4pt off 3pt}}}
 
+% One line of text stands on one line, whatever letters it has.
+\tikzset{on line/.style={anchor=base,yshift=-.2cm},line start/.style={anchor=base west,yshift=-.2cm}}
+\definecolor{step red}{HTML}{B3261E}
+
+% One pair of pixels on its way through the circuit. The photo ori_arena.png, enlarged to
+% 1920 x 1080, went through export.node_table and scene.cells, the model of pixels.sv, with
+% the calibration of 2026-12-29. The pair is number 747 of line 454.
 \begin{frame}{Streaming Image Processing}
   \centering
   \resizebox{\linewidth}{!}{%
     \begin{tikzpicture}[deployment]
       \path[use as bounding box] (0,0) rectangle (30,14.1);
-      \node[font=\sizeat{20}] at (15,13.45)
-      {The FPGA maps pixels to the floor grid during decoding, avoiding a full RGB frame buffer.};
+      \definecolor{left pixel}{RGB}{61,150,104}
+      \definecolor{right pixel}{RGB}{54,149,101}
+      % How the three things look in the photo. The first is the mean of the pair.
+      \definecolor{Body color}{RGB}{58,150,103}
+      \definecolor{Head color}{RGB}{213,108,122}
+      \definecolor{Goal color}{RGB}{242,192,80}
+
+      \node[anchor=south west,inner sep=0pt] at (0,10.85) {\includegraphics[width=4.8cm]{images/ori_arena.png}};
+      \node[note,on line] at (2.4,10.35) {1920 × 1080};
+      \node[module,minimum width=3.1cm] (pi) at (7.2,12.2) {Raspberry\\Pi};
+      \node[module,minimum width=2.8cm] (jpeg) at (10.95,12.2) {JPEG\\decoder};
+      \node[small,on line] at (9.1,13.55) {JPEG over Ethernet};
+      \draw[flow] (4.8,12.2)--(pi);
+      \draw[flow] (pi)--(jpeg);
+      \draw[flow] (jpeg)--(13.2,12.2);
+      % The crop shows columns 1330 to 1554 and lines 410 to 550.
+      \draw[ochre,line width=1.6pt] (3.325,12.175) rectangle (3.885,12.525);
+      \node[anchor=south west,inner sep=0pt] at (13.2,10.76) {\includegraphics[width=3.36cm]{images/pixel_pair.png}};
+      \draw[ochre,thick] (13.2,10.76) rectangle ++(3.36,2.1);
+      \draw[white,line width=2.4pt] (15.66,12.2) circle[radius=.22];
+      \draw[ochre,line width=1.4pt] (15.66,12.2) circle[radius=.22];
+      \draw[flow,ochre] (15.88,12.2)--(17.45,12.2);
+      \fill[left pixel] (17.55,11.75) rectangle ++(.9,.9);
+      \fill[right pixel] (18.45,11.75) rectangle ++(.9,.9);
+      \draw[white,line width=1pt] (18.45,11.75)--++(0,.9);
+      \node[small,on line] at (18.45,11.2) {Pixel pair};
+      \draw[flow] (19.4,12.2)--(20.1,12.2);
+      \fill[Body color] (20.15,11.75) rectangle ++(.9,.9);
 
       % pixels.sv classifies color and computes the floor address in parallel.
-      \draw[leaf,thick,rounded corners=4pt,fill=leaf!3] (9.2,5.85) rectangle (21.7,12.25);
-      \node[section title] at (15.45,11.55) {Pixel mapper};
-      \node[module,minimum width=3.25cm] (pi) at (1.66,8.85) {Raspberry\\Pi};
-      \node[module,minimum width=3.1cm] (jpeg) at (6.24,8.85) {JPEG\\decoder};
-      \draw[flow] (pi)--(jpeg);
-      \node[label text,above] at (3.57,9.91) {JPEG over Ethernet};
-      \node[note] at (3.98,6.36) {1920 × 1080 camera stream};
-      \foreach \y/\a/\b/\result in {
-        10/Min and max/HSV tests/Class,
-      7.55/Calibration LUT/Interpolation/Grid cell}{
-        \node[module,minimum width=4.9cm] (first) at (12.25,\y) {\a};
-        \node[module,minimum width=4.85cm] (second) at (18.65,\y) {\b};
-        \draw[flow] (jpeg.east)--(8.75,8.85)|-(first.west);
-        \draw[flow] (first)--(second);
-      \draw[flow] (second.east)--(24.55,\y) node[midway,above,label text]{\result};}
-      \node[label text,anchor=south east] at (8.95,10.09) {RGB};
-      \node[label text,anchor=north east] at (8.95,7.46) {Pixel position};
-      \node[note] at (15.45,6.36) {One pixel pair per clock cycle};
-      \draw[leaf,thick,rounded corners=4pt,fill=leaf!3] (24.55,5.85) rectangle (29.98,12.25);
-      \node[section title] at (27.265,11.55) {Binary masks};
-      \foreach \y/\name in {10.1/Body,8.77/Head marker,7.44/Goal}{
-      \node[module,fill=leaf!10,text=leaf,minimum width=4.37cm,minimum height=1.04cm] at (27.265,\y) {\name};}
-      \node[note] at (27.265,6.36) {512 × 320 cells};
+      \draw[leaf,thick,rounded corners=4pt,fill=leaf!3] (1,0) rectangle (21.3,9.05);
+      \node[section title,line start] at (1.4,8.3) {Pixel mapper};
+      \node[note,anchor=base east,yshift=-.2cm] at (20.9,8.3) {One pixel pair per clock cycle, no RGB frame buffer};
+      \draw[flow] (20.6,11.65)--(20.6,9.6)--(.35,9.6)|-(2.35,6.2);
+      \draw[flow] (.35,6.2)|-(1.4,2.65);
 
-      % Compare data sizes for the detections, excluding the working masks.
-      \draw[rulegray,thick] (0,5.14)--(30,5.14);
-      \foreach \x/\heading in {0/Format,5.2/Resolution,10.25/Bits per location,16.15/Data per frame}
-      \node[section title,anchor=west,font=\bfseries\sizeat{19}] at (\x,4.35) {\heading};
-      \foreach \y/\name/\dims/\depth/\w/\col/\amount in {
-        3.12/{RGB frame}/{1920 × 1080}/{3 × 8 = 24 bits}/6.55/slate/{6.22 MB},
-      1.93/{Three masks}/{512 × 320}/{3 × 1 = 3 bits}/.06469/leaf/{61.44 kB}}{
-        \node[anchor=west,inner sep=0pt] at (0,\y) {\name};
-        \node[anchor=west,inner sep=0pt,font=\bfseries\sizeat{18},text=\col] at (5.2,\y) {\dims};
-        \node[anchor=west,inner sep=0pt] at (10.25,\y) {\depth};
-        \fill[\col] (16.15,\y-.32) rectangle ++(\w,.64);
-      \node[anchor=west,font=\bfseries\sizeat{18},text=\col] at (16.32+\w,\y) {\amount};}
-      \node[text=leaf,font=\bfseries\sizeat{27}] at (28.05,3.15) {0.99\%};
-      \node[small] at (28.05,2.05) {of the RGB data};
-      \node at (15,.51)
-      {Several pixels can map to one 5 mm cell. Each mask uses \textbf{one bit per cell} to mark a detection.};
+      \fill[Body color] (2.5,5.65) rectangle ++(1.1,1.1);
+      \node[small,on line] at (3.06,5.05) {RGB};
+      \node[small,on line] at (3.06,4.4) {(58, 150, 103)};
+      \node[module,minimum width=3.3cm] (minmax) at (7.25,6.2) {Min and\\max};
+      \node[module,minimum width=3.8cm] (hsv) at (15.75,6.2) {HSV tests};
+      \draw[flow] (3.7,6.2)--(minmax);
+      \draw[flow] (minmax)--(hsv);
+      \draw[flow] (hsv)--(18.3,6.2);
+      \fill[Body color] (18.5,5.98) rectangle ++(.44,.44);
+      \node[line start,inner sep=0pt,text=leaf,font=\bfseries\sizeat{18}] at (19.1,6.2) {Body};
+
+      % The arena as the calibrated camera sees it and on the floor, with the same grid of a
+      % sixth and a third. The marked place is that of the pair.
+      \begin{scope}[shift={(1.4,1.8)},x=.75cm,y=.75cm]
+      \draw[leaf,thick,fill=leaf!6] (0.16,0.11)--(0.59,0.06)--(1.10,0.04)--(1.67,0.04)--(2.25,0.07)--(2.81,0.13)--(3.33,0.21)--(3.77,0.30)--(4.13,0.40)--(4.09,0.66)--(4.05,0.91)--(4.00,1.16)--(3.94,1.39)--(3.87,1.62)--(3.80,1.83)--(3.73,2.03)--(3.66,2.21)--(3.32,2.22)--(2.93,2.23)--(2.51,2.22)--(2.07,2.20)--(1.62,2.17)--(1.18,2.14)--(0.77,2.09)--(0.39,2.04)--(0.35,1.84)--(0.31,1.63)--(0.27,1.41)--(0.23,1.17)--(0.20,0.91)--(0.18,0.65)--(0.16,0.38)--cycle;
+      \draw[leaf!45] (0.76,0.05)--(0.76,0.35)--(0.77,0.64)--(0.78,0.92)--(0.80,1.19)--(0.82,1.45)--(0.85,1.69)--(0.88,1.90)--(0.90,2.11)
+        (1.47,0.04)--(1.47,0.35)--(1.46,0.65)--(1.46,0.95)--(1.46,1.23)--(1.46,1.49)--(1.46,1.73)--(1.47,1.96)--(1.47,2.16)
+        (2.25,0.07)--(2.23,0.39)--(2.21,0.69)--(2.18,0.99)--(2.16,1.27)--(2.14,1.53)--(2.11,1.78)--(2.09,2.00)--(2.07,2.20)
+        (2.99,0.15)--(2.96,0.46)--(2.92,0.75)--(2.88,1.04)--(2.84,1.31)--(2.79,1.57)--(2.75,1.81)--(2.70,2.03)--(2.66,2.22)
+        (3.63,0.27)--(3.60,0.55)--(3.55,0.83)--(3.50,1.10)--(3.44,1.36)--(3.38,1.60)--(3.32,1.82)--(3.26,2.03)--(3.20,2.23)
+        (0.19,0.82)--(0.62,0.83)--(1.11,0.84)--(1.64,0.86)--(2.19,0.89)--(2.73,0.93)--(3.22,0.98)--(3.66,1.03)--(4.02,1.07)
+        (0.28,1.48)--(0.69,1.52)--(1.14,1.55)--(1.63,1.59)--(2.13,1.62)--(2.62,1.64)--(3.08,1.66)--(3.49,1.68)--(3.85,1.69);
+        \filldraw[fill=ochre,draw=white,thick] (3.47,1.61) circle[radius=4.5pt];
+      \end{scope}
+      \node[small,on line] at (3.1,1.15) {Position};
+      \node[small,on line] at (3.1,.5) {(1494, 454)};
+      \node[module,minimum width=3.3cm] (lut) at (7.25,2.65) {Calibration\\LUT};
+      \draw[flow] (4.9,2.65)--(lut);
+      \begin{scope}[shift={(9.7,1.72)},x=.75cm,y=.75cm]
+        \draw[leaf,thick,fill=leaf!6] (0,0) rectangle (4.38,2.47);
+        \foreach \i in {1,...,5} \draw[leaf!45] (.73*\i,0)--++(0,2.47);
+        \foreach \i in {1,2} \draw[leaf!45] (0,.823*\i)--++(4.38,0);
+        \filldraw[fill=ochre,draw=white,thick] (3.77,1.57) circle[radius=4.5pt];
+      \end{scope}
+      \node[small,on line] at (11.34,1.15) {Floor};
+      \node[module,minimum width=3.8cm] (between) at (15.75,2.65) {Interpolation};
+      \draw[flow] (lut)--(9.6,2.65);
+      \draw[flow] (13.1,2.65)--(between);
+      \draw[flow] (between)--(18.3,2.65);
+      \node[small,anchor=west,align=left,inner sep=0pt] at (18.45,2.65) {Grid cell\\\textbf{(406, 127)}};
+
+      \node[section title] at (26.68,13.65) {Binary masks};
+      \begin{scope}[shift={(23.38,0)},x=.9388cm,y=.9388cm]
+        \foreach \y/\file/\class/\name/\col in {9.66/body/Body/Body/leaf,4.83/head/Head/Head marker/step red,0/goal/Goal/Goal/ochre}{
+          \node[anchor=south west,inner sep=0pt] at (0,\y) {\includegraphics[width=6.6cm]{images/mask_\file.png}};
+          \draw[leaf,thick] (0,\y) rectangle ++(7.03,4.394);
+          \node[line start,inner sep=0pt,text=\col,font=\bfseries\sizeat{18}] at (2.25,\y+3.6) {\name};
+        \fill[fill/.expanded=\class\space color] (1.65,\y+3.38) rectangle ++(.44,.44);}
+        \draw[ochre,line width=1.4pt] (5.58,12.31) circle[radius=.2];
+        \draw[step red,line width=1.2pt] (5.65,7.55) circle[radius=.3];
+        % Cells 398 to 430 and 108 to 128 of the head's mask, six times as large.
+        \begin{scope}
+          \clip (2.4,5.4) rectangle ++(2.636,1.647);
+          \node[anchor=south west,inner sep=0pt] at (2.4-32.79,5.4-15.82) {\includegraphics[width=39.6cm]{images/mask_head.png}};
+        \end{scope}
+        \draw[step red,thick] (2.4,5.4) rectangle ++(2.636,1.647);
+        \draw[step red,thin] (5.036,7.047)--(5.41,7.73) (5.036,5.4)--(5.75,7.27);
+      \end{scope}
+      \draw[flow,ochre,rounded corners=4pt] (20.7,6.2)--(22.3,6.2)--(22.3,11.557)--node[label text,above,text=ochre,pos=.72]{Set to 1}(28.4,11.557);
+      \draw[ochre,very thick,rounded corners=4pt] (21.2,2.65)--(22.3,2.65)--(22.3,6.4);
   \end{tikzpicture}}
 \end{frame}
 
@@ -857,107 +916,195 @@ control/.style={flow,draw=ochre,dash pattern=on 4pt off 3pt}}}
     \begin{tikzpicture}[deployment]
       \path[use as bounding box] (0,0) rectangle (30,14.1);
       \input{images/tracking.tex}
-      % Four views of a single synthetic test case, at the same grid scale.
-      \foreach \i/\title in {0/Body mask,1/After cleanup,2/Centerline,3/Eight joints}{
-        \begin{scope}[xshift={7.8cm*\i}]
-          \node[section title] at (3.3,13.32) {\title};
-          \begin{scope}[shift={(.13,12.65)},x=.07cm,y=-.07cm]
+      % Four views of a single synthetic test case, at the same grid scale. The
+      % cable and the spots are drawn. The snake lies 45 cells right and 22 down.
+      \foreach \i/\title/\x/\y in {0/Body mask/1.8/8,1/After cleanup/17.4/8,2/Centerline/1.8/1.1,3/Eight joints/17.4/1.1}{
+        \begin{scope}[shift={(\x,\y)}]
+          \node[section title,line start] at (0,5.55) {\the\numexpr\i+1\relax. \title};
+          \draw[leaf,thick] (0,0) rectangle (10.8,5.1);
+          \begin{scope}[shift={(.2,4.95)},x=.076cm,y=-.076cm]
+            \ifnum\i>0 \tikzset{shift={(45,22)}}\fi
             \ifcase\i
-            \fill[leaf] \bodyMask;
+            \fill[leaf] \dirtyMask;
             \or
             \fill[leaf] \connectedMask;
             \else
             \fill[leaf!22] \connectedMask;
-            \draw[leaf,line width=2.1pt,line join=round] \bodyLine;
+            \draw[leaf,line width=3.4pt,line join=round] \bodyLine;
             \ifnum\i=3
             \foreach \joint in \jointCenters
-            \filldraw[fill=ochre,draw=white,line width=1pt] \joint circle[radius=4.6pt];
+            \filldraw[fill=ochre,draw=white,line width=1.4pt] \joint circle[radius=6pt];
             \fi
             \fi
           \end{scope}
-          \ifnum\i<3 \draw[flow] (6.56,11.18)--(7.72,11.18);\fi
+          \ifodd\i\else \draw[flow] (11.2,2.55)--(15.2,2.55);\fi
       \end{scope}}
-      \node at (15,9.1) {Dilation joins the stripes. Erosion removes the cable. The tracker then follows the body from one end.};
+      \node[on line] at (15,.1) {Dilation joins the stripes. Erosion removes the cable. The tracker then follows the body from one end.};
+  \end{tikzpicture}}
+\end{frame}
 
-      % One NEAR8 | with(A) | ONLY_NEW expansion of the synthetic snake above.
-      % At step 34, the visited set B grows from 571 to 589 cells. The tree sees
-      % only column 143, rows 145..162. Its sums are (2574, 2763) for 18 cells.
-      \draw[leaf,thick,rounded corners=4pt,fill=leaf!3] (.02,2.13) rectangle (21.73,8.15);
-      \node[section title,anchor=west] at (.49,7.51) {Mask accelerator};
-      \node[anchor=east,inner sep=0pt] at (21.25,7.51) {One row per cycle, 512 cells in parallel};
+% The worked examples below follow planes.sv and Tracker::look, walk and trace.
+% Cells: 0 empty, 1 set, 2 new or removed in this step, 3 set in the limiting mask only.
+\newcommand{\cellgrid}[3]{% lower left corner, cell size in cm, rows from the top
+  \begin{scope}[shift={(#1)},x=#2cm,y=#2cm]
+    \foreach \row [count=\r] in {#3}{
+      \foreach \v [count=\c] in \row {
+        \ifcase\v \def\cellcolor{white}\or\def\cellcolor{leaf}\or\def\cellcolor{ochre}\or\def\cellcolor{leaf!20}\fi
+    \filldraw[draw=leaf!55,line width=.6pt,fill=\cellcolor] (\c-1,-\r) rectangle ++(1,1);}}
+\end{scope}}
+% Step numbers on the viridis color scale. A dot is a cell outside the body.
+\definecolor{step0}{HTML}{FDE725}\definecolor{step1}{HTML}{A0DA39}
+\definecolor{step2}{HTML}{4AC16D}\definecolor{step3}{HTML}{1FA187}
+\definecolor{step4}{HTML}{277F8E}\definecolor{step5}{HTML}{365C8D}
+\definecolor{step6}{HTML}{46327E}\definecolor{step7}{HTML}{440154}
+\newcommand{\stepgrid}[2]{% upper left corner, rows from the top
+  \begin{scope}[shift={(#1)},x=.9cm,y=.9cm]
+    \foreach \x in {1,...,7}{
+      \node[small,text=ink!70] at (\x-.5,.35) {\x};
+    \node[small,text=ink!70] at (-.35,.5-\x) {\x};}
+    \foreach \row [count=\r] in {#2}{
+      \foreach \v [count=\c] in \row {
+        \if.\v\else
+        \ifnum\v<3 \def\digitcolor{ink}\else\def\digitcolor{white}\fi
+        \filldraw[draw=white,line width=1pt,fill=step\v] (\c-1,-\r) rectangle ++(1,1);
+        \node[text=\digitcolor,font=\bfseries\sizeat{20}] at (\c-.5,.5-\r) {\v};
+    \fi}}
+\end{scope}}
 
-      % Mask B before this expansion. The light area is the rest of the body.
-      \node[font=\bfseries\sizeat{18}] at (2.90,5.61) {Mask RAM};
-      \begin{scope}[shift={(.57,5.27)},x=.051cm,y=-.051cm]
-        \fill[leaf!19] \connectedMask;
-        \clip (51,0) rectangle (89,42);
-        \fill[leaf] \connectedMask;
+\begin{frame}{What Can the Mask Accelerator Do?}
+  \centering
+  \resizebox{\linewidth}{!}{%
+    \begin{tikzpicture}[deployment]
+      \path[use as bounding box] (0,0) rectangle (30,14.1);
+      \draw[rulegray,thick] (0,6.85)--(30,6.85) (14.95,.1)--(14.95,13.7);
+
+      \node[section title,line start] at (0,13.3) {1. Grow};
+      \node[small,line start] at (3,13.3) {A cell is set if it or a neighbor is set.};
+      \cellgrid{0.4,12.2}{.6}{{0,0,0,0,0},{0,0,0,0,0},{0,0,1,0,0},{0,0,0,0,0},{0,0,0,0,0}}
+      \cellgrid{5.6,12.2}{.6}{{0,0,0,0,0},{0,0,2,0,0},{0,2,1,2,0},{0,0,2,0,0},{0,0,0,0,0}}
+      \cellgrid{10.8,12.2}{.6}{{0,0,0,0,0},{0,2,2,2,0},{0,2,1,2,0},{0,2,2,2,0},{0,0,0,0,0}}
+      \draw[flow] (3.6,10.7)--(5.4,10.7);
+      \node[small,on line] at (9.7,10.7) {or};
+      \node[small,on line] at (1.9,8.75) {Input};
+      \node[small,on line] at (7.1,8.75) {4 neighbors};
+      \node[small,on line] at (12.3,8.75) {8 neighbors};
+      \node[small,on line] at (7.2,7.65) {row \textbf{OR} left shift \textbf{OR} right shift \textbf{OR} above \textbf{OR} below};
+
+      \node[section title,line start] at (15.5,13.3) {2. Shrink};
+      \node[small,line start] at (19,13.3) {Invert, grow, invert again.};
+      \cellgrid{15.5,12.2}{.55}{{0,0,0,0,0},{0,1,1,1,0},{0,1,1,1,1},{0,1,1,1,0},{0,0,0,0,0}}
+      \cellgrid{19.35,12.2}{.55}{{1,1,1,1,1},{1,0,0,0,1},{1,0,0,0,0},{1,0,0,0,1},{1,1,1,1,1}}
+      \cellgrid{23.2,12.2}{.55}{{1,1,1,1,1},{1,2,2,2,1},{1,2,0,2,2},{1,2,2,2,1},{1,1,1,1,1}}
+      \cellgrid{27.05,12.2}{.55}{{0,0,0,0,0},{0,0,0,0,0},{0,0,1,0,0},{0,0,0,0,0},{0,0,0,0,0}}
+      \foreach \x in {18.37,22.22,26.07} \draw[flow] (\x,10.825)--++(.86,0);
+      \foreach \x/\t in {16.87/Input,20.72/Invert,24.57/{Grow (8)},28.42/Invert} \node[small,on line] at (\x,8.75) {\t};
+      \node[small,on line] at (22.6,7.65) {Every edge moves in by one cell. Thin parts disappear.};
+
+      \node[section title,line start] at (0,6.1) {3. Limit or remove};
+      \node[small,line start] at (6.5,6.1) {Combine with a second mask.};
+      \cellgrid{0,4.95}{.55}{{0,0,0,0,0},{0,1,1,1,0},{0,1,1,1,0},{0,1,1,1,0},{0,0,0,0,0}}
+      \cellgrid{3.7,4.95}{.55}{{0,0,0,0,0},{0,0,0,0,0},{0,0,1,1,1},{0,0,1,1,1},{0,0,1,1,1}}
+      \cellgrid{7.4,4.95}{.55}{{0,0,0,0,0},{0,0,0,0,0},{0,0,1,1,0},{0,0,1,1,0},{0,0,0,0,0}}
+      \cellgrid{11.1,4.95}{.55}{{0,0,0,0,0},{0,1,1,1,0},{0,1,0,0,0},{0,1,0,0,0},{0,0,0,0,0}}
+      \foreach \x/\t in {1.375/{$X$},5.075/{$M$},8.775/{$X$ \textbf{AND} $M$},12.475/{$X$ \textbf{AND NOT} $M$}}
+      \node[small,on line] at (\x,1.5) {\t};
+      \node[small,on line] at (7.2,.5) {Limit growth to the body, or remove a finished spot.};
+
+      \node[section title,line start] at (15.5,6.1) {4. Count and add};
+      \node[small,line start] at (21.6,6.1) {Only the \textcolor{ochre}{\textbf{new cells}} count.};
+      \cellgrid{16.2,4.75}{.55}{{1,1,1,1,0},{1,2,2,2,0},{2,2,0,0,0},{0,0,0,0,0},{0,0,0,0,0}}
+      \foreach \i in {0,...,4}{
+        \node[note] at (16.475+.55*\i,5.05) {\i};
+      \node[note] at (15.9,4.475-.55*\i) {\i};}
+      \node[small,on line] at (17.575,1.5) {After growing};
+      \foreach \x/\t in {20.8/Row $y$,22.7/$n$,25.2/$\sum x$,28.4/{$\sum y=n\cdot y$}} \node[small,on line] at (\x,4.85) {\t};
+      \draw[leaf,thick] (20,4.4)--(30,4.4) (20,2.75)--(30,2.75);
+      \foreach \y/\r/\n/\s/\t in {3.95/1/3/{1+2+3 = 6}/{3 · 1 = 3},3.2/2/2/{0+1 = 1}/{2 · 2 = 4},2.3/\textbf{Total}/\textbf{5}/\textbf{7}/\textbf{7}}
+      \foreach \x/\v in {20.8/\r,22.7/\n,25.2/\s,28.4/\t} \node[small,on line] at (\x,\y) {\v};
+      \node[small,on line,text=ochre] at (25,1.5) {\textbf{Center} $=(7/5,\;7/5)=(1.4,\;1.4)$};
+      \node[small,on line] at (22.6,.5) {An adder tree adds all 512 cells of a row at once.};
+  \end{tikzpicture}}
+\end{frame}
+
+\begin{frame}{Cleaning the Body Mask}
+  \centering
+  \resizebox{\linewidth}{!}{%
+    \begin{tikzpicture}[deployment]
+      \path[use as bounding box] (0,0) rectangle (30,14.1);
+      \input{images/tracking.tex}
+      \foreach \x/\y/\title/\how in {
+        0/13.5/{1. Body mask}/{Stripes, cable and spots},
+        16.6/13.5/{2. Grow 3 times}/{Gaps close. The cable gets thicker.},
+        0/6.2/{3. Shrink 5 times}/{Cable and spots disappear.},
+      16.6/6.2/{4. Grow 2 times}/{Only the snake is left, at its full width.}}{
+        \node[section title,line start] at (\x,\y) {\title};
+      \node[note,line start] at (\x,\y-.85) {\how};}
+      \begin{scope}[leaf,x=.08cm,y=-.08cm]
+        \fill[shift={(2,-150)}] \dirtyMask;
+        \fill[shift={(207.5,-150)}] \grownMask;
+        \fill[shift={(2,-68)}] \shrunkMask;
+        \fill[shift={(252.5,-46)}] \connectedMask;
       \end{scope}
-      \node[small] at (2.90,2.63) {571 visited cells};
+      % 8 or 4: the neighbors each of the steps takes.
+      \draw[flow] (11.6,9.6)--node[label text,above]{8, 4, 8} (15.9,9.6);
+      \draw[flow] (15.9,8.1)--node[label text,fill=white]{8, 4, 8, 8, 4} (11.6,4);
+      \draw[flow] (11.6,1.9)--node[label text,above]{8, 4} (15.9,1.9);
+  \end{tikzpicture}}
+\end{frame}
 
-      % A view of seven columns in the three buffered rows, centered on (143, 154).
-      \node[font=\bfseries\sizeat{18}] at (9.07,5.61) {3 buffered rows};
-      \foreach \i in {0,...,6}{
-        \foreach \y in {4.91,4.50,4.09}{
-          \ifnum\i>3 \def\bitcolor{leaf}\else\def\bitcolor{white}\fi
-        \filldraw[draw=leaf!75,fill=\bitcolor] (6.97+.6*\i,\y-.205) rectangle ++(.6,.41);}
-        \ifnum\i>3 \def\bitcolor{leaf}\else\def\bitcolor{white}\fi
-        \ifnum\i=3 \def\bitcolor{ochre}\fi
-        \draw[flow,thin,-{Stealth[length=1.9mm]}] (7.27+.6*\i,3.86)--(7.27+.6*\i,3.52);
-      \filldraw[draw=leaf!75,fill=\bitcolor] (6.97+.6*\i,3.10) rectangle ++(.6,.40);}
-      \draw[ochre,line width=1.5pt] (8.17,3.885) rectangle (9.97,5.115);
-      \node[small] at (9.07,2.63) {Dilation + masking};
-      \draw[flow] (5.14,4.28)--(6.72,4.28);
+\begin{frame}{Taking One Spot out of the Mask}
+  \centering
+  \resizebox{\linewidth}{!}{%
+    \begin{tikzpicture}[deployment]
+      \path[use as bounding box] (0,0) rectangle (30,14.1);
+      % An ellipse with half axes 5 and 3. The search starts from the cell the circuit returns: lowest row, first x.
+      \foreach \x/\y/\t in {
+        2.2/13.6/{Start from \textbf{one cell}},12.25/13.6/{Step 1 (4): 1 new},22.3/13.6/{Step 2 (8): 5 new},
+        2.2/9.2/{Step 3 (4): 7 new},12.25/9.2/{Step 4 (8): 13 new},22.3/9.2/{Step 5 (4): 11 new},
+      2.2/4.8/{Step 6 (8): 7 new},12.25/4.8/{Steps 7, 8: none new},22.3/4.8/{\textbf{Remove} the spot}}
+      \node[small,line start,inner sep=0pt] at (\x,\y) {\t};
+      \cellgrid{2.2,13.1}{.46}{{0,0,0,0,0,3,0,0,0,0,0},{0,0,3,3,3,3,3,3,3,0,0},{0,3,3,3,3,3,3,3,3,3,0},{3,3,3,3,3,3,3,3,3,3,3},{0,3,3,3,3,3,3,3,3,3,0},{0,0,3,3,3,3,3,3,3,0,0},{0,0,0,0,0,2,0,0,0,0,0}}
+      \cellgrid{12.25,13.1}{.46}{{0,0,0,0,0,3,0,0,0,0,0},{0,0,3,3,3,3,3,3,3,0,0},{0,3,3,3,3,3,3,3,3,3,0},{3,3,3,3,3,3,3,3,3,3,3},{0,3,3,3,3,3,3,3,3,3,0},{0,0,3,3,3,2,3,3,3,0,0},{0,0,0,0,0,1,0,0,0,0,0}}
+      \cellgrid{22.3,13.1}{.46}{{0,0,0,0,0,3,0,0,0,0,0},{0,0,3,3,3,3,3,3,3,0,0},{0,3,3,3,3,3,3,3,3,3,0},{3,3,3,3,3,3,3,3,3,3,3},{0,3,3,3,2,2,2,3,3,3,0},{0,0,3,3,2,1,2,3,3,0,0},{0,0,0,0,0,1,0,0,0,0,0}}
+      \cellgrid{2.2,8.7}{.46}{{0,0,0,0,0,3,0,0,0,0,0},{0,0,3,3,3,3,3,3,3,0,0},{0,3,3,3,3,3,3,3,3,3,0},{3,3,3,3,2,2,2,3,3,3,3},{0,3,3,2,1,1,1,2,3,3,0},{0,0,3,2,1,1,1,2,3,0,0},{0,0,0,0,0,1,0,0,0,0,0}}
+      \cellgrid{12.25,8.7}{.46}{{0,0,0,0,0,3,0,0,0,0,0},{0,0,3,3,3,3,3,3,3,0,0},{0,3,3,2,2,2,2,2,3,3,0},{3,3,2,2,1,1,1,2,2,3,3},{0,3,2,1,1,1,1,1,2,3,0},{0,0,2,1,1,1,1,1,2,0,0},{0,0,0,0,0,1,0,0,0,0,0}}
+      \cellgrid{22.3,8.7}{.46}{{0,0,0,0,0,3,0,0,0,0,0},{0,0,3,2,2,2,2,2,3,0,0},{0,3,2,1,1,1,1,1,2,3,0},{3,2,1,1,1,1,1,1,1,2,3},{0,2,1,1,1,1,1,1,1,2,0},{0,0,1,1,1,1,1,1,1,0,0},{0,0,0,0,0,1,0,0,0,0,0}}
+      \cellgrid{2.2,4.3}{.46}{{0,0,0,0,0,2,0,0,0,0,0},{0,0,2,1,1,1,1,1,2,0,0},{0,2,1,1,1,1,1,1,1,2,0},{2,1,1,1,1,1,1,1,1,1,2},{0,1,1,1,1,1,1,1,1,1,0},{0,0,1,1,1,1,1,1,1,0,0},{0,0,0,0,0,1,0,0,0,0,0}}
+      \cellgrid{12.25,4.3}{.46}{{0,0,0,0,0,1,0,0,0,0,0},{0,0,1,1,1,1,1,1,1,0,0},{0,1,1,1,1,1,1,1,1,1,0},{1,1,1,1,1,1,1,1,1,1,1},{0,1,1,1,1,1,1,1,1,1,0},{0,0,1,1,1,1,1,1,1,0,0},{0,0,0,0,0,1,0,0,0,0,0}}
+      \cellgrid{22.3,4.3}{.46}{{0,0,0,0,0,0,0,0,0,0,0},{0,0,0,0,0,0,0,0,0,0,0},{0,0,0,0,0,0,0,0,0,0,0},{0,0,0,0,0,0,0,0,0,0,0},{0,0,0,0,0,0,0,0,0,0,0},{0,0,0,0,0,0,0,0,0,0,0},{0,0,0,0,0,0,0,0,0,0,0}}
+      \node[small,line start,inner sep=0pt] at (2.2,.5) {(4), (8): neighbors};
+      \node[small,on line,inner sep=0pt] at (14.78,.5) {$n=45$, center $(5,3)$};
+      \node[small,on line,inner sep=0pt] at (24.83,.5) {Empty: done};
+      \foreach \x in {7.65,17.7} \foreach \y in {11.49,7.09,2.69} \draw[flow] (\x,\y)--++(4.2,0);
+  \end{tikzpicture}}
+\end{frame}
 
-      % The complete updated mask goes back to RAM. Only new cells are counted.
-      \draw[flow] (12.15,4.28)--(15.83,4.28);
-      \fill[ink] (12.15,4.28) circle[radius=2.35pt];
-      \draw[flow] (11.17,3.3)--(12.15,3.3)--(12.15,6.51)--node[label text,fill=leaf!3]
-      {Write back all \textbf{589} visited cells} (2.9,6.51)--(2.9,6.03);
-      \node[small,text=ochre,font=\bfseries\sizeat{16}] at (13.93,4.76) {18 new cells};
-      \node[small] at (13.93,3.81) {589 − 571};
-
-      % Show a small part of the reduction tree. The full 512-input tree has
-      % nine adder levels with registers after levels 3, 6 and 9.
-      \node[font=\bfseries\sizeat{18}] at (18.48,5.61) {Pipelined adder tree};
-      \foreach \i in {0,...,7}{
-        \draw[leaf,thick] (16.58+.6*\i,4.98)--({16.88+1.2*int(\i/2)},4.40);
-      \fill[leaf] (16.58+.6*\i,4.98) circle[radius=2.6pt];}
-      \foreach \i in {0,...,3}
-      \draw[leaf,thick] (16.88+1.2*\i,4.40)--({17.48+2.4*int(\i/2)},3.82);
-      \foreach \x in {17.48,19.88} \draw[leaf,thick] (\x,3.82)--(18.68,3.24);
-      \foreach \x/\y in {16.88/4.40,18.08/4.40,19.28/4.40,20.48/4.40,17.48/3.82,19.88/3.82,18.68/3.24}{
-        \node[draw=leaf,fill=white,circle,text=leaf,font=\bfseries\sizeat{14},
-      inner sep=0pt,minimum size=.46cm] at (\x,\y) {+};}
-      \node[small] at (18.68,2.63) {Sum over 320 rows};
-
-      % MicroBlaze V issues one command and divides only after the full pass.
-      \draw[leaf,thick,rounded corners=4pt] (25.02,2.13) rectangle (29.98,8.15);
-      \node[section title,font=\bfseries\sizeat{19}] at (27.50,7.51) {MicroBlaze V};
-      \draw[control] (25.02,6.47)--node[label text,above,text=ochre]{Expand} (21.73,6.47);
-      \draw[flow] (21.73,4.27)--node[label text,above]{Count $n$} node[label text,below]{$\sum x,\;\sum y$} (25.02,4.27);
-      \begin{scope}[shift={(25.22,6.91)},x=.050cm,y=-.050cm]
-        \fill[leaf!19] \connectedMask;
-        \begin{scope}
-          \clip (51,0) rectangle (89,42);
-          \fill[leaf] \connectedMask;
-        \end{scope}
-        \draw[ochre,line width=3pt] (50.5,20)--(50.5,38);
-        \filldraw[fill=ochre,draw=white,thick] (50.5,29) circle[radius=4.2pt];
+\begin{frame}{Finding the Ends and the Centerline}
+  \centering
+  \resizebox{\linewidth}{!}{%
+    \begin{tikzpicture}[deployment]
+      \path[use as bounding box] (0,0) rectangle (30,14.1);
+      \begin{scope}[yshift=-2.4cm]
+      \node[section title,line start] at (.4,13.4) {1. Start from any cell};
+      \node[section title,line start] at (11.4,13.4) {2. Start from that end};
+      \node[section title,line start] at (22.4,13.4) {3. Connect the centers};
+      \stepgrid{.7,12.2}{{5,4,3,2,2,2,2},{5,4,3,2,1,1,1},{5,4,3,2,1,0,1},{.,.,.,.,1,1,1},{.,.,.,.,2,2,2},{.,.,.,.,3,3,3},{.,.,.,.,4,4,4}}
+      \stepgrid{11.7,12.2}{{1,1,2,3,4,5,6},{0,1,2,3,4,5,6},{1,1,2,3,4,5,6},{.,.,.,.,4,5,6},{.,.,.,.,5,5,6},{.,.,.,.,6,6,6},{.,.,.,.,7,7,7}}
+      % Centers of the cells with the same number in grid 2. Cell x lies at x - 0.5.
+      \begin{scope}[shift={(22.7,12.2)},x=.9cm,y=.9cm]
+        \fill[leaf!20] (0,0) rectangle (7,-3) (4,-3) rectangle (7,-7);
+        \draw[leaf,line width=2.4pt] (1.1,-1.5)--(2.5,-1.5)--(3.5,-1.5)--(4.5,-2)--(5.33,-2.83)--(6.125,-3.625)--(5.5,-6.5);
+        \foreach \x/\y/\k in {1.1/1.5/1,2.5/1.5/2,3.5/1.5/3,4.5/2/4,5.33/2.83/5,6.125/3.625/6,5.5/6.5/7}
+        \node[circle,fill=step\k,draw=white,line width=1pt,minimum size=.72cm,inner sep=0pt,
+        text=\ifnum\k<3 ink\else white\fi,font=\bfseries\sizeat{16}] at (\x,-\y) {\k};
       \end{scope}
-      \node[font=\bfseries\sizeat{17}] at (27.50,4.48) {Strip centroid};
-      \node[small] at (27.50,3.61) {$(\sum x/n,\;\sum y/n)$};
-      \node[text=ochre,font=\bfseries\sizeat{17}] at (27.50,2.75) {(143, 153.5)};
-      \node[section title,anchor=west,font=\bfseries\sizeat{19}] at (0,1.38)
-      {How fast is one mask scan at 80 MHz?};
-      \node[section title,anchor=west,font=\bfseries\sizeat{19}] at (15.45,1.38)
-      {How accurately can we locate the joints?};
-      \node[overlay,anchor=west,align=left,inner sep=0pt,font=\sizeat{17}] at (0,.15)
-      {At one cell per cycle, a scan would take 163,840 cycles.\\
-      In RTL simulation, all 320 rows take \textbf{328 cycles (4.10~µs)}.};
-      \node[overlay,anchor=west,align=left,inner sep=0pt,font=\sizeat{17}] at (15.45,.15)
-      {In \textbf{111 of 120 synthetic frames (92.5\%)}, the average\\
-      position error across all eight joints was \textbf{under 2~cm}.};
+      \draw[flow] (7.7,9)--(10.7,9);
+      \draw[flow] (18.7,9)--(22.1,9);
+      \node[small,line start,inner sep=0pt] at (.4,5.4) {The last cells reached are \textbf{one end}.};
+      \node[small,line start,inner sep=0pt] at (11.4,5.4) {Equal numbers: a \textbf{cross section}.};
+      \node[small,line start,inner sep=0pt] at (22.4,5.4) {Step 4: $(20,\,10)/4=(5,\,2.5)$};
+      \node[note,align=left,anchor=west] at (22.5,7.4) {Shown with\\8 neighbors in\\every step.};
+      \end{scope}
   \end{tikzpicture}}
 \end{frame}
 
@@ -966,6 +1113,7 @@ control/.style={flow,draw=ochre,dash pattern=on 4pt off 3pt}}}
   \resizebox{\linewidth}{!}{%
     \begin{tikzpicture}[deployment]
       \path[use as bounding box] (0,0) rectangle (30,14.1);
+      \begin{scope}[yshift=-1.8cm]
       \node[font=\sizeat{20}] at (15,13.47)
       {One circuit evaluates both layers of 256 LUTs, one lookup at a time.};
 
@@ -1001,68 +1149,7 @@ control/.style={flow,draw=ochre,dash pattern=on 4pt off 3pt}}}
       \draw[flow] (select.south)--(27.68,5.56);
       \node[font=\bfseries\sizeat{18},text=leaf] at (27.68,5.05) {4 actions};
       \node[align=center] at (20.84,4.8) {The count of 1s in each group of\\64 bits selects a gait parameter.};
-
-      % 13,545 active cycles. The 1 Mbaud request and response include 514 and 59 bytes.
-      \draw[rulegray,thick] (0,3.18)--(30,3.18);
-      \node[section title,anchor=west] at (0,2.43) {Inference at 100 MHz};
-      \node[anchor=west,inner sep=0pt] at (0,1.45) {13,545 cycles take \textbf{135.45 µs}.};
-      \node[section title,anchor=west] at (11,2.43) {1 s between decisions};
-      \node[anchor=west,inner sep=0pt] at (11,1.45)
-      {Inference and UART transfers take about \textbf{5.87 ms} in total.};
-      \node[note] at (15,.36) {Timing estimates use RTL simulation and a continuous 1 Mbaud UART link. They exclude firmware delays.};
-  \end{tikzpicture}}
-\end{frame}
-
-\begin{frame}{Real-Time Control and Scheduling}
-  \centering
-  \resizebox{\linewidth}{!}{%
-    \begin{tikzpicture}[deployment]
-      \path[use as bounding box] (0,0) rectangle (30,14.1);
-      \node[font=\sizeat{20}] at (15,13.45)
-      {The CPG updates all eight joints every \textbf{20 ms}, even while the FPGA processes a new frame.};
-
-      % An illustrative one-second interval. Bars are frame processing windows,
-      % diamonds are gait updates, and each vertical tick is one CPG update.
-      \foreach \y/\title/\rate in {10.62/Vision/Variable timing,8.36/Policy/1 s per decision,6.1/CPG/20 ms per update}{
-        \node[section title,anchor=west] at (0,\y+.33) {\title};
-      \node[anchor=west,inner sep=0pt] at (0,\y-.45) {\rate};}
-      \foreach \t in {0,.25,.50,.75,1}{
-      \draw[rulegray,thick,dashed] (6.75+22*\t,5.08)--(6.75+22*\t,11.26);}
-      \foreach \t/\lab in {0/0,.25/250,.50/500,.75/750,1/1000}{
-      \draw[ink,thick] (6.75+22*\t,5.08)--++(0,-.16) node[below,label text]{\lab};}
-      \draw[ink,thick] (6.75,5.08)--(28.75,5.08);
-      \node[anchor=west,inner sep=0pt] at (0,4.58) {Time (ms)};
-
-      % Only idle periods admit a new frame. The firmware checks for a due
-      % decision when it finishes tracking a frame.
-      \foreach \t/\length in {0/1.08,1/1.9,3/1.03,4/1.26,5/2.45,7/1.23,8/1.72,10/1.1,11/1.14,12/1.94,14/1.4667}
-      \fill[slate,rounded corners=1.7pt] (6.75+22*\t/15,10.23) rectangle ++(\length,.78);
-      \foreach \t in {2,6,9,13}{
-        \draw[ochre,line width=2pt,line cap=round] (6.75+22*\t/15-.13,11.2)--++(.26,.26)
-      (6.75+22*\t/15-.13,11.46)--++(.26,-.26);}
-      \fill[slate,rounded corners=1.5pt] (7.12,11.95) rectangle ++(.84,.39);
-      \node[anchor=west] at (8.08,12.15) {Processing a frame};
-      \draw[ochre,line width=2pt,line cap=round] (18.1,12.01)--++(.28,.28) (18.1,12.29)--++(.28,-.28);
-      \node[anchor=west] at (18.56,12.15) {Skipped frame};
-
-      \draw[leaf,very thick] (6.75,8.36)--(28.75,8.36);
-      \foreach \x in {6.75,28.75}{
-        \node[diamond,fill=leaf,inner sep=0pt,minimum size=.52cm] at (\x,8.36) {};
-      \node[label text,above] at (\x,8.68) {Update};}
-      \node[fill=white,text=leaf,font=\bfseries\sizeat{18},inner xsep=9pt] at (17.75,8.36)
-      {Four gait parameters guide 50 CPG updates};
-      \foreach \i in {0,...,49}
-      \fill[leaf] (6.75+.44*\i+.14,5.7) rectangle ++(.16,.8);
-      \node[note,anchor=east] at (30,3.79) {Example schedule. The FPGA skips frames while busy to avoid processing stale images.};
-
-      \draw[rulegray,thick] (0,3.27)--(30,3.27);
-      \node[module,minimum width=5.45cm] (dwc) at (2.76,1.61) {Sequential DWC};
-      \node[module,minimum width=6.18cm,fill=leaf!8] (ram) at (12.23,1.61) {Dual-port gait RAM};
-      \node[module,minimum width=3.55cm] (cpg) at (21.12,1.61) {CPG};
-      \node[module,minimum width=3.78cm] (servo) at (28.04,1.61) {8 servos};
-      \draw[flow] (dwc)--node[label text,above]{Write} node[label text,below]{Port B} (ram);
-      \draw[flow] (ram)--node[label text,above]{Read} node[label text,below]{Port A} (cpg);
-      \draw[flow] (cpg)--node[label text,above]{PWM} (servo);
+      \end{scope}
   \end{tikzpicture}}
 \end{frame}
 
