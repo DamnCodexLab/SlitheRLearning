@@ -107,6 +107,50 @@ pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries
   \end{itemize}
 \end{frame}
 
+\begin{frame}{Motion Control Challenges}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.48\textwidth}
+      \centering
+      {\large\bfseries\color{forest}Redundant degrees of freedom\par}
+      \medskip
+      \begin{tikzpicture}
+        % Two joint patterns with the same direction of travel.
+        \path[use as bounding box] (0,-.2) rectangle (6,2.65);
+        \foreach \y/\angles in {1.65/{20,30,15,-15,-30,-20,0},.35/{35,0,-35,-35,0,35,0}}{
+          \coordinate (p0) at (0,\y);
+          \foreach \a [count=\i,remember=\i as \prev (initially 0)] in \angles{
+            \path (p\prev) ++(\a:.65) coordinate (p\i);
+            \draw[leaf,line width=4pt] (p\prev)--(p\i);
+          }
+          \foreach \i in {0,...,7}{\draw[leaf,thick,fill=white] (p\i) circle (.09);}
+          \draw[ink,very thick,-{Stealth}] (4.55,\y)--(5.95,\y);
+        }
+      \end{tikzpicture}\par\medskip
+      \raggedright
+      Many gaits can follow the same path. The controller must choose when and how far
+      to bend each of the eight joints to move efficiently.
+    \end{column}
+    \begin{column}{.48\textwidth}
+      \centering
+      {\large\bfseries\color{forest}Unknown surface friction\par}
+      \medskip
+      \begin{tikzpicture}[font=\small]
+        % Qualitative comparison of forward travel over one gait cycle.
+        \path[use as bounding box] (0,-.2) rectangle (6,2.65);
+        \foreach \y/\slip/\distance in {1.65/Less/5.85,.35/More/4.1}{
+          \node[anchor=east] at (1.8,\y) {\slip\ slip};
+          \draw[slate!50,thick] (2,\y-.18)--(2,\y+.18);
+          \draw[leaf,line width=2pt,-{Stealth}] (2,\y)--(\distance,\y);
+        }
+        \node[slate] at (3.93,2.28) {Travel per cycle};
+      \end{tikzpicture}\par\medskip
+      \raggedright
+      With the same gait, the wheels may slip more on unfamiliar ground. The controller
+      must adapt the gait to keep the snake moving forward.
+    \end{column}
+  \end{columns}
+\end{frame}
+
 \begin{frame}{Our Goal}
   \centering
   Use the FPGA board to steer the snake through the maze to a designated goal.
@@ -861,8 +905,8 @@ control/.style={flow,draw=ochre,dash pattern=on 4pt off 3pt}}}
       % The arena as the calibrated camera sees it and on the floor, with the same grid of a
       % sixth and a third. The marked place is that of the pair.
       \begin{scope}[shift={(1.4,1.8)},x=.75cm,y=.75cm]
-      \draw[leaf,thick,fill=leaf!6] (0.16,0.11)--(0.59,0.06)--(1.10,0.04)--(1.67,0.04)--(2.25,0.07)--(2.81,0.13)--(3.33,0.21)--(3.77,0.30)--(4.13,0.40)--(4.09,0.66)--(4.05,0.91)--(4.00,1.16)--(3.94,1.39)--(3.87,1.62)--(3.80,1.83)--(3.73,2.03)--(3.66,2.21)--(3.32,2.22)--(2.93,2.23)--(2.51,2.22)--(2.07,2.20)--(1.62,2.17)--(1.18,2.14)--(0.77,2.09)--(0.39,2.04)--(0.35,1.84)--(0.31,1.63)--(0.27,1.41)--(0.23,1.17)--(0.20,0.91)--(0.18,0.65)--(0.16,0.38)--cycle;
-      \draw[leaf!45] (0.76,0.05)--(0.76,0.35)--(0.77,0.64)--(0.78,0.92)--(0.80,1.19)--(0.82,1.45)--(0.85,1.69)--(0.88,1.90)--(0.90,2.11)
+        \draw[leaf,thick,fill=leaf!6] (0.16,0.11)--(0.59,0.06)--(1.10,0.04)--(1.67,0.04)--(2.25,0.07)--(2.81,0.13)--(3.33,0.21)--(3.77,0.30)--(4.13,0.40)--(4.09,0.66)--(4.05,0.91)--(4.00,1.16)--(3.94,1.39)--(3.87,1.62)--(3.80,1.83)--(3.73,2.03)--(3.66,2.21)--(3.32,2.22)--(2.93,2.23)--(2.51,2.22)--(2.07,2.20)--(1.62,2.17)--(1.18,2.14)--(0.77,2.09)--(0.39,2.04)--(0.35,1.84)--(0.31,1.63)--(0.27,1.41)--(0.23,1.17)--(0.20,0.91)--(0.18,0.65)--(0.16,0.38)--cycle;
+        \draw[leaf!45] (0.76,0.05)--(0.76,0.35)--(0.77,0.64)--(0.78,0.92)--(0.80,1.19)--(0.82,1.45)--(0.85,1.69)--(0.88,1.90)--(0.90,2.11)
         (1.47,0.04)--(1.47,0.35)--(1.46,0.65)--(1.46,0.95)--(1.46,1.23)--(1.46,1.49)--(1.46,1.73)--(1.47,1.96)--(1.47,2.16)
         (2.25,0.07)--(2.23,0.39)--(2.21,0.69)--(2.18,0.99)--(2.16,1.27)--(2.14,1.53)--(2.11,1.78)--(2.09,2.00)--(2.07,2.20)
         (2.99,0.15)--(2.96,0.46)--(2.92,0.75)--(2.88,1.04)--(2.84,1.31)--(2.79,1.57)--(2.75,1.81)--(2.70,2.03)--(2.66,2.22)
@@ -1095,25 +1139,25 @@ control/.style={flow,draw=ochre,dash pattern=on 4pt off 3pt}}}
     \begin{tikzpicture}[deployment]
       \path[use as bounding box] (0,0) rectangle (30,14.1);
       \begin{scope}[yshift=-2.4cm]
-      \node[section title,line start] at (.4,13.4) {1. Start from any cell};
-      \node[section title,line start] at (11.4,13.4) {2. Start from that end};
-      \node[section title,line start] at (22.4,13.4) {3. Connect the centers};
-      \stepgrid{.7,12.2}{{5,4,3,2,2,2,2},{5,4,3,2,1,1,1},{5,4,3,2,1,0,1},{.,.,.,.,1,1,1},{.,.,.,.,2,2,2},{.,.,.,.,3,3,3},{.,.,.,.,4,4,4}}
-      \stepgrid{11.7,12.2}{{1,1,2,3,4,5,6},{0,1,2,3,4,5,6},{1,1,2,3,4,5,6},{.,.,.,.,4,5,6},{.,.,.,.,5,5,6},{.,.,.,.,6,6,6},{.,.,.,.,7,7,7}}
-      % Centers of the cells with the same number in grid 2. Cell x lies at x - 0.5.
-      \begin{scope}[shift={(22.7,12.2)},x=.9cm,y=.9cm]
-        \fill[leaf!20] (0,0) rectangle (7,-3) (4,-3) rectangle (7,-7);
-        \draw[leaf,line width=2.4pt] (1.1,-1.5)--(2.5,-1.5)--(3.5,-1.5)--(4.5,-2)--(5.33,-2.83)--(6.125,-3.625)--(5.5,-6.5);
-        \foreach \x/\y/\k in {1.1/1.5/1,2.5/1.5/2,3.5/1.5/3,4.5/2/4,5.33/2.83/5,6.125/3.625/6,5.5/6.5/7}
-        \node[circle,fill=step\k,draw=white,line width=1pt,minimum size=.72cm,inner sep=0pt,
-        text=\ifnum\k<3 ink\else white\fi,font=\bfseries\sizeat{16}] at (\x,-\y) {\k};
-      \end{scope}
-      \draw[flow] (7.7,9)--(10.7,9);
-      \draw[flow] (18.7,9)--(22.1,9);
-      \node[small,line start,inner sep=0pt] at (.4,5.4) {The last cells reached are \textbf{one end}.};
-      \node[small,line start,inner sep=0pt] at (11.4,5.4) {Equal numbers: a \textbf{cross section}.};
-      \node[small,line start,inner sep=0pt] at (22.4,5.4) {Step 4: $(20,\,10)/4=(5,\,2.5)$};
-      \node[note,align=left,anchor=west] at (22.5,7.4) {Shown with\\8 neighbors in\\every step.};
+        \node[section title,line start] at (.4,13.4) {1. Start from any cell};
+        \node[section title,line start] at (11.4,13.4) {2. Start from that end};
+        \node[section title,line start] at (22.4,13.4) {3. Connect the centers};
+        \stepgrid{.7,12.2}{{5,4,3,2,2,2,2},{5,4,3,2,1,1,1},{5,4,3,2,1,0,1},{.,.,.,.,1,1,1},{.,.,.,.,2,2,2},{.,.,.,.,3,3,3},{.,.,.,.,4,4,4}}
+        \stepgrid{11.7,12.2}{{1,1,2,3,4,5,6},{0,1,2,3,4,5,6},{1,1,2,3,4,5,6},{.,.,.,.,4,5,6},{.,.,.,.,5,5,6},{.,.,.,.,6,6,6},{.,.,.,.,7,7,7}}
+        % Centers of the cells with the same number in grid 2. Cell x lies at x - 0.5.
+        \begin{scope}[shift={(22.7,12.2)},x=.9cm,y=.9cm]
+          \fill[leaf!20] (0,0) rectangle (7,-3) (4,-3) rectangle (7,-7);
+          \draw[leaf,line width=2.4pt] (1.1,-1.5)--(2.5,-1.5)--(3.5,-1.5)--(4.5,-2)--(5.33,-2.83)--(6.125,-3.625)--(5.5,-6.5);
+          \foreach \x/\y/\k in {1.1/1.5/1,2.5/1.5/2,3.5/1.5/3,4.5/2/4,5.33/2.83/5,6.125/3.625/6,5.5/6.5/7}
+          \node[circle,fill=step\k,draw=white,line width=1pt,minimum size=.72cm,inner sep=0pt,
+          text=\ifnum\k<3 ink\else white\fi,font=\bfseries\sizeat{16}] at (\x,-\y) {\k};
+        \end{scope}
+        \draw[flow] (7.7,9)--(10.7,9);
+        \draw[flow] (18.7,9)--(22.1,9);
+        \node[small,line start,inner sep=0pt] at (.4,5.4) {The last cells reached are \textbf{one end}.};
+        \node[small,line start,inner sep=0pt] at (11.4,5.4) {Equal numbers: a \textbf{cross section}.};
+        \node[small,line start,inner sep=0pt] at (22.4,5.4) {Step 4: $(20,\,10)/4=(5,\,2.5)$};
+        \node[note,align=left,anchor=west] at (22.5,7.4) {Shown with\\8 neighbors in\\every step.};
       \end{scope}
   \end{tikzpicture}}
 \end{frame}
@@ -1176,41 +1220,41 @@ control/.style={flow,draw=ochre,dash pattern=on 4pt off 3pt}}}
     \begin{tikzpicture}[deployment]
       \path[use as bounding box] (0,0) rectangle (30,14.1);
       \begin{scope}[yshift=-1.8cm]
-      \node[font=\sizeat{20}] at (15,13.47)
-      {One circuit evaluates both layers of 256 LUTs, one lookup at a time.};
+        \node[font=\sizeat{20}] at (15,13.47)
+        {One circuit evaluates both layers of 256 LUTs, one lookup at a time.};
 
-      % dwc_usb.sv and usb_board.py. The six inputs of a node arrive one bit at a time.
-      \node[module,draw=ochre,fill=ochre!6,text=ochre,minimum width=6cm,minimum height=1.95cm]
-      (fsm) at (3.06,11.36) {Control FSM\\\mdseries Program counter};
-      \node[module,minimum width=19.5cm,minimum height=1.95cm,fill=leaf!7]
-      (mem) at (20.2,11.36) {\textcolor{leaf}{DWC memory (3 BRAMs)}\\\mdseries
-      87 inputs, thresholds, wiring, truth tables and action tables};
-      \draw[control] (fsm)--node[label text,above,text=ochre]{Address} (mem);
+        % dwc_usb.sv and usb_board.py. The six inputs of a node arrive one bit at a time.
+        \node[module,draw=ochre,fill=ochre!6,text=ochre,minimum width=6cm,minimum height=1.95cm]
+        (fsm) at (3.06,11.36) {Control FSM\\\mdseries Program counter};
+        \node[module,minimum width=19.5cm,minimum height=1.95cm,fill=leaf!7]
+        (mem) at (20.2,11.36) {\textcolor{leaf}{DWC memory (3 BRAMs)}\\\mdseries
+        87 inputs, thresholds, wiring, truth tables and action tables};
+        \draw[control] (fsm)--node[label text,above,text=ochre]{Address} (mem);
 
-      \node[module,minimum width=4.85cm] (cmp) at (2.49,7.37) {Comparator};
-      \node[module,minimum width=4.25cm] (index) at (8.46,7.37) {6-bit index};
-      \node[module,minimum width=4.6cm,fill=leaf!13,text=leaf] (lut) at (14.89,7.37) {Shared LUT6};
-      \node[module,minimum width=4.6cm] (count) at (21.42,7.37) {Popcount};
-      \node[module,minimum width=4.5cm] (select) at (27.68,7.37) {Action table};
-      \draw[flow] (11.57,10.385)--(11.57,9.56)--(2.49,9.56)--(cmp.north);
-      \node[label text,above] at (8.34,9.56) {Input and threshold};
-      \draw[control] (.68,10.385)--(.68,8.17);
-      \node[label text,right,text=ochre] at (.68,8.8) {L1};
-      \draw[flow] (14.89,10.385)--node[label text,right]{Table bytes} (lut.north);
-      \draw[flow] (27.68,10.385)--node[label text,left]{Action values} (select.north);
-      \draw[flow] (cmp)--(index);
-      \draw[flow] (index)--(lut);
-      \draw[flow] (lut)--node[label text,above]{L2} (count);
-      \draw[flow] (count)--(select);
+        \node[module,minimum width=4.85cm] (cmp) at (2.49,7.37) {Comparator};
+        \node[module,minimum width=4.25cm] (index) at (8.46,7.37) {6-bit index};
+        \node[module,minimum width=4.6cm,fill=leaf!13,text=leaf] (lut) at (14.89,7.37) {Shared LUT6};
+        \node[module,minimum width=4.6cm] (count) at (21.42,7.37) {Popcount};
+        \node[module,minimum width=4.5cm] (select) at (27.68,7.37) {Action table};
+        \draw[flow] (11.57,10.385)--(11.57,9.56)--(2.49,9.56)--(cmp.north);
+        \node[label text,above] at (8.34,9.56) {Input and threshold};
+        \draw[control] (.68,10.385)--(.68,8.17);
+        \node[label text,right,text=ochre] at (.68,8.8) {L1};
+        \draw[flow] (14.89,10.385)--node[label text,right]{Table bytes} (lut.north);
+        \draw[flow] (27.68,10.385)--node[label text,left]{Action values} (select.north);
+        \draw[flow] (cmp)--(index);
+        \draw[flow] (index)--(lut);
+        \draw[flow] (lut)--node[label text,above]{L2} (count);
+        \draw[flow] (count)--(select);
 
-      % L1 writes one bit per lookup. During L2, wiring indices select the stored bits.
-      \node[module,minimum width=5.28cm] (reg) at (8.46,4.66) {L1 register\\\mdseries 256 bits};
-      \draw[flow] (lut.south)--(14.89,4.66)--node[label text,above]{L1 output} (reg.east);
-      \draw[flow] (reg.north)--(index.south);
-      \node[label text,anchor=east] at (8.28,6.03) {L2 input};
-      \draw[flow] (select.south)--(27.68,5.56);
-      \node[font=\bfseries\sizeat{18},text=leaf] at (27.68,5.05) {4 actions};
-      \node[align=center] at (20.84,4.8) {The count of 1s in each group of\\64 bits selects a gait parameter.};
+        % L1 writes one bit per lookup. During L2, wiring indices select the stored bits.
+        \node[module,minimum width=5.28cm] (reg) at (8.46,4.66) {L1 register\\\mdseries 256 bits};
+        \draw[flow] (lut.south)--(14.89,4.66)--node[label text,above]{L1 output} (reg.east);
+        \draw[flow] (reg.north)--(index.south);
+        \node[label text,anchor=east] at (8.28,6.03) {L2 input};
+        \draw[flow] (select.south)--(27.68,5.56);
+        \node[font=\bfseries\sizeat{18},text=leaf] at (27.68,5.05) {4 actions};
+        \node[align=center] at (20.84,4.8) {The count of 1s in each group of\\64 bits selects a gait parameter.};
       \end{scope}
   \end{tikzpicture}}
 \end{frame}
