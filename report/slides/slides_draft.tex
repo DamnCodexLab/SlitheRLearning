@@ -124,20 +124,104 @@ pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries
 
 \begin{frame}{Our Demo Video}
   \centering
-  \begin{tikzpicture}
-    \node[draw=rulegray,dashed,fill=ink!3,text=slate,inner sep=0pt,
-    minimum width=11.2cm,minimum height=6.3cm] {Demo video};
-  \end{tikzpicture}
+  % Clicking the cover opens demo.mp4, which must sit next to the PDF.
+  \href{run:demo.mp4}{\begin{tikzpicture}
+    \node[inner sep=0pt] {\includegraphics[width=11.2cm]{images/demo_cover.png}};
+    \fill[forest,opacity=.8] (0,0) circle[radius=.7cm];
+    \fill[white] (-.2,.35)--(-.2,-.35)--(.4,0)--cycle;
+  \end{tikzpicture}}
 \end{frame}
 
 \agendaframe[1]{3}
 
 \begin{frame}{Methodology: Architecture}
   \centering
-  \begin{tikzpicture}
-    \node[draw=rulegray,dashed,fill=ink!3,text=slate,
-    minimum width=13cm,minimum height=6cm] {Architecture diagram};
-  \end{tikzpicture}
+  % Slide version of report/paper/snake-overview.tex. The policy and the CPG form the agent.
+  \resizebox{\linewidth}{!}{%
+    \begin{tikzpicture}[dwc diagram,line cap=round,line join=round,
+      head/.style={font=\bfseries\sizeat{20}}]
+      \path[use as bounding box] (0,0) rectangle (30,14.1);
+      \foreach \x/\name/\tone in {.05/Agent/leaf,19.35/Environment/slate}{
+        \begin{scope}
+          \clip[rounded corners=6pt] (\x,.05) rectangle ++(10.6,14);
+          \fill[\tone!4] (\x,.05) rectangle ++(10.6,14);
+          \fill[\tone!16] (\x,12.75) rectangle ++(10.6,1.3);
+        \end{scope}
+        \draw[\tone,thick,rounded corners=6pt] (\x,.05) rectangle ++(10.6,14);
+        \node[text=\tone,font=\bfseries\sizeat{23}] at (\x+5.3,13.4) {\name};}
+
+      \node[head] at (5.35,12) {RL policy $\pi_\theta$};
+      \node[head] at (24.65,12) {Visual tracking};
+      % Schematic network with four outputs.
+      \begin{scope}[shift={(5.35,9.85)},xscale=1.22]
+        \foreach \x/\n/\spacing in {365/5/.68,540/6/.56,715/6/.56,890/4/.82}{
+          \foreach \k in {1,...,\n}{
+        \coordinate (p\x-\k) at (\x/100-6.275,{(\k-(\n+1)/2)*\spacing});}}
+        \foreach \a/\b/\m/\n in {365/540/5/6,540/715/6/6,715/890/6/4}{
+          \foreach \i in {1,...,\m}{\foreach \j in {1,...,\n}{
+        \draw[leaf!34,line width=.65pt] (p\a-\i)--(p\b-\j);}}}
+        \foreach \x/\n/\shade in {365/5/white,540/6/leaf!20,715/6/leaf!20,890/4/leaf}{
+          \foreach \k in {1,...,\n}{
+        \draw[leaf,line width=1.25pt,fill=\shade] (p\x-\k) ellipse(.145 and .175);}}
+      \end{scope}
+      \begin{scope}[shift={(24.65,9.85)},scale=1.07]
+        \foreach \sx in {-1,1}{\foreach \sy in {-1,1}{
+        \draw[slate,line width=2pt] (\sx*2.55,\sy*1.48)--(\sx*3.22,\sy*1.48)--(\sx*3.22,\sy*.85);}}
+        \draw[slate!27,line width=10pt] plot[smooth] coordinates {(-2.74,-.39) (-2.02,-.59) (-1.27,-.51) (-.61,-.16) (0,.28) (.7,.54) (1.44,.44) (2.08,.05)};
+        \foreach \x/\y in {-2.74/-.39,-2.02/-.59,-1.27/-.51,-.61/-.16,0/.28,.7/.54,1.44/.44,2.08/.05}{
+        \draw[fill=white,draw=slate,line width=1.9pt] (\x,\y) circle(.135);}
+        \draw[dwc wire=slate] (-.27,1)--(1.1,1.12);
+        \node[small,inner sep=0pt,anchor=east] at (-.51,1) {Heading};
+      \end{scope}
+
+      % Within each panel the signals run in opposite directions.
+      \draw[dwc wire=leaf] (5.35,7.95)--(5.35,4.95)
+      node[midway,head,text=leaf,fill=leaf!4] {4 gait parameters $a_t$};
+      \draw[dwc wire=slate] (24.65,4.95)--(24.65,7.95)
+      node[midway,head,text=slate,fill=slate!4] {Camera frames};
+
+      \node[head] at (5.35,4.3) {Gait generator (CPG)};
+      \node[head] at (24.65,4.3) {Snake robot on the course};
+      % Phase-shifted joint commands, schematic only.
+      \begin{scope}[shift={(1.36,2.05)},xscale=1.2]
+        \draw[rulegray,line width=1pt] (0,-1.5)--(0,1.5) (0,0)--(6.65,0);
+        \foreach \phase/\tone in {90/slate!55,60/slate,30/leaf!55,0/leaf}{
+        \draw[\tone,line width=2.1pt] plot[samples=100,domain=0:6.6] (\x,{1.24*sin(83*\x-\phase)});}
+      \end{scope}
+      % Top view of the robot with head marker, tape and goal.
+      \begin{scope}[shift={(19.72,2.05)},scale=.76]
+        \draw[ink!80,line width=4pt,line cap=butt] (0,1.9)--(9.95,1.9)--(9.95,1.11)
+        (0,-1.9)--(4.18,-1.9)--(4.18,-1.07) (7.86,-1.9)--(12.98,-1.9);
+        \coordinate (joint0) at (.55,-.42);
+        \foreach \angle [count=\j from 0] in {-16,6,28,36,20,-8,-31,-22}{
+          \pgfmathtruncatemacro{\next}{\j+1}
+          \path (joint\j) ++(\angle:1.15) coordinate (joint\next);
+          \begin{scope}[shift={(joint\j)},rotate=\angle]
+            \draw[ink,line width=5pt] (0,0)--(1.15,0);
+            \foreach \side in {-1,1}{
+            \fill[ink,rounded corners=1.4pt] (.28,\side*.29) rectangle (.76,\side*.48);}
+            \draw[draw=forest,fill=leaf!65,line width=1.2pt,rounded corners=3pt]
+            (.04,-.32) rectangle (.95,.32);
+            \fill[forest] (.59,-.31) rectangle (.74,.31);
+            \draw[draw=ink,fill=white,line width=1.7pt] (0,0) circle(.18);
+            \fill[ink] (0,0) circle(.075);
+            \ifnum\j=7\fill[red!72!black] (.72,-.29) rectangle (.93,.29);\fi
+        \end{scope}}
+        \draw[fill=orange!60,draw=ochre,line width=1.6pt] (11.55,.2) circle(.38);
+        \node[small,inner sep=0pt,text=ochre] at (11.55,-.72) {Goal};
+      \end{scope}
+
+      % The reward is only used during training.
+      \draw[dwc wire=slate] (19.35,9.85)--(10.65,9.85);
+      \draw[dwc wire=ochre,dashed] (19.35,6.45)--(10.65,6.45);
+      \draw[dwc wire=leaf] (10.65,2.05)--(19.35,2.05);
+      \foreach \y/\tone/\labeltext/\descriptiontext in {
+        9.85/slate/{Observation $o_{t+1}$}/{87-D vector},
+        6.45/ochre/{Reward $r_{t+1}$}/{Training only},
+        2.05/leaf/{Servo commands $u_t$}/{8 target angles}}{
+        \node[head,text=\tone] at (15,\y+.7) {\labeltext};
+      \node[small] at (15,\y-.65) {\descriptiontext};}
+  \end{tikzpicture}}
 \end{frame}
 
 \agendaframe[2]{3}
@@ -244,14 +328,27 @@ pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries
     \end{column}
     \begin{column}{.41\textwidth}
       \centering
-      \IfFileExists{images/led-latency.jpg}{%
-        \includegraphics[width=\linewidth,height=4.6cm,keepaspectratio]{images/led-latency.jpg}%
-      }{%
-        \begin{tikzpicture}
-          \node[draw=rulegray,dashed,text=slate,align=center,
-          minimum width=.95\linewidth,minimum height=4cm] {LED latency test photo};
-        \end{tikzpicture}%
-      }
+      \begin{tikzpicture}[font=\small,line cap=round,line join=round,thick]
+        % LED switching on.
+        \foreach \angle in {0,45,...,180}{\draw[ochre] (0,.15)++(\angle:.48)--++(\angle:.2);}
+        \draw[ochre,fill=ochre!35] (-.25,-.25)--(-.25,.15) arc(180:0:.25)--(.25,-.25)--cycle;
+        \draw[ink] (-.12,-.25)--(-.12,-.55) (.12,-.25)--(.12,-.45);
+        % Camera.
+        \draw[slate,fill=slate!12,rounded corners=2pt] (1.7,-.4) rectangle (2.7,.3);
+        \draw[slate,fill=slate!12] (2,.3) rectangle (2.4,.45);
+        \draw[slate,fill=white] (2.2,-.05) circle(.23);
+        % Computer that has detected the LED.
+        \draw[leaf,fill=leaf!10,rounded corners=2pt] (3.8,-.3) rectangle (5,.5);
+        \draw[leaf] (4.4,-.3)--(4.4,-.5) (4.1,-.5)--(4.7,-.5);
+        \draw[leaf,very thick] (4.18,.1)--(4.35,-.07)--(4.65,.27);
+        \draw[-{Stealth},ink] (.85,0)--(1.5,0);
+        \draw[-{Stealth},ink] (2.9,0)--(3.6,0);
+        \node at (0,-.95) {LED on};
+        \node at (2.2,-.95) {Camera};
+        \node at (4.4,-.95) {Detected};
+        \draw[{Stealth}-{Stealth},ochre] (0,-1.5)--(4.4,-1.5)
+        node[midway,below=2pt,text=ochre] {\textbf{Measured delay}};
+      \end{tikzpicture}
     \end{column}
   \end{columns}
 \end{frame}
@@ -263,16 +360,15 @@ pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries
   \centering
   SAC learns which gaits work by trying them in simulation.\par\bigskip
   \begin{tikzpicture}[font=\small,line cap=round]
-    % A set of gait controls for the actor; two value gauges for the critics.
+    % A set of gait controls for the actor; one value gauge for the critics.
     \fill[leaf!8] (0,0) circle (1.0);
     \foreach \y/\knob in {.38/-.23,0/.34,-.38/.02}{
       \draw[leaf,thick] (-.62,\y)--(.62,\y);
     \fill[leaf] (\knob,\y) circle (3pt);}
     \fill[ochre!9] (8,0) circle (1.0);
-    \foreach \x/\angle in {7.55/57,8.45/72}{
-      \draw[ochre,very thick] (\x-.37,0) arc (180:0:.37);
-      \draw[ochre,thick] (\x,0)--++(\angle:.30);
-    \fill[ochre] (\x,0) circle (1.6pt);}
+    \draw[ochre,very thick] (7.4,-.25) arc (180:0:.6);
+    \draw[ochre,thick] (8,-.25)--++(60:.48);
+    \fill[ochre] (8,-.25) circle (2pt);
     \node[font=\large\bfseries,text=leaf] at (0,-1.45) {Actor};
     \node[font=\large\bfseries,text=ochre] at (8,-1.45) {Critics};
     \draw[gait arrow,draw=leaf] (1.12,.22) .. controls (2.6,1.45) and (5.4,1.45) ..

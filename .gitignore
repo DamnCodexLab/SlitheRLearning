@@ -25,3 +25,4 @@ models/
 
 *.mp4
 *.avi
+!demo.mp4
