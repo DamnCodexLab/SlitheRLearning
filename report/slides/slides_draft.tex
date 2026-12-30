@@ -980,15 +980,25 @@ control/.style={flow,draw=ochre,dash pattern=on 4pt off 3pt}}}
 
       \node[section title,line start] at (0,13.3) {1. Grow};
       \node[small,line start] at (3,13.3) {A cell is set if it or a neighbor is set.};
-      \cellgrid{0.4,12.2}{.6}{{0,0,0,0,0},{0,0,0,0,0},{0,0,1,0,0},{0,0,0,0,0},{0,0,0,0,0}}
-      \cellgrid{5.6,12.2}{.6}{{0,0,0,0,0},{0,0,2,0,0},{0,2,1,2,0},{0,0,2,0,0},{0,0,0,0,0}}
-      \cellgrid{10.8,12.2}{.6}{{0,0,0,0,0},{0,2,2,2,0},{0,2,1,2,0},{0,2,2,2,0},{0,0,0,0,0}}
-      \draw[flow] (3.6,10.7)--(5.4,10.7);
-      \node[small,on line] at (9.7,10.7) {or};
-      \node[small,on line] at (1.9,8.75) {Input};
-      \node[small,on line] at (7.1,8.75) {4 neighbors};
-      \node[small,on line] at (12.3,8.75) {8 neighbors};
-      \node[small,on line] at (7.2,7.65) {row \textbf{OR} left shift \textbf{OR} right shift \textbf{OR} above \textbf{OR} below};
+      \cellgrid{0,11.5}{.44}{{0,0,0,0,0},{0,0,0,0,0},{0,0,1,0,0},{0,0,0,0,0},{0,0,0,0,0}}
+      \cellgrid{3.2,11.5}{.44}{{0,0,0,0,0},{0,0,2,0,0},{0,2,1,2,0},{0,0,2,0,0},{0,0,0,0,0}}
+      \cellgrid{6.6,11.5}{.44}{{0,0,0,0,0},{0,2,2,2,0},{0,2,1,2,0},{0,2,2,2,0},{0,0,0,0,0}}
+      \draw[flow] (2.3,10.4)--(3.1,10.4);
+      \node[small,on line] at (6,10.3) {or};
+      \node[small,on line] at (1.1,8.75) {Input};
+      \node[small,on line] at (4.3,8.75) {4 neighbors};
+      \node[small,on line] at (7.7,8.75) {8 neighbors};
+      % The outlined row of the input on its way to that of the 4 neighbors.
+      \draw[ink,line width=1.6pt] (0,10.18) rectangle ++(2.2,.44) (3.2,10.18) rectangle ++(2.2,.44);
+      \foreach \t/\cells [count=\i from 0] in {Row/{0,0,1,0,0},\textbf{OR} left/{0,2,0,0,0},\textbf{OR} right/{0,0,0,2,0},\textbf{OR} above/{0,0,0,0,0},\textbf{OR} below/{0,0,0,0,0},Result/{0,2,1,2,0}}{
+        \node[small,line start,inner sep=0pt] at (9.35,12.02-.76*\i) {\t};
+        \foreach \v [count=\c] in \cells {
+          \def\cellcolor{white}\def\digitcolor{ink}\def\digit{0}
+          \ifnum\v=1 \def\cellcolor{leaf}\def\digitcolor{white}\def\digit{1}\fi
+          \ifnum\v=2 \def\cellcolor{ochre}\def\digitcolor{white}\def\digit{1}\fi
+          \filldraw[draw=leaf!55,line width=.6pt,fill=\cellcolor] (11.52+.52*\c,11.74-.76*\i) rectangle ++(.52,.56);
+      \node[inner sep=0pt,font=\bfseries\sizeat{16},text=\digitcolor] at (11.78+.52*\c,12.02-.76*\i) {\digit};}}
+      \draw[leaf,thick] (9.35,8.6)--(14.64,8.6);
 
       \node[section title,line start] at (15.5,13.3) {2. Shrink};
       \node[small,line start] at (19,13.3) {Invert, grow, invert again.};
@@ -1105,6 +1115,58 @@ control/.style={flow,draw=ochre,dash pattern=on 4pt off 3pt}}}
       \node[small,line start,inner sep=0pt] at (22.4,5.4) {Step 4: $(20,\,10)/4=(5,\,2.5)$};
       \node[note,align=left,anchor=west] at (22.5,7.4) {Shown with\\8 neighbors in\\every step.};
       \end{scope}
+  \end{tikzpicture}}
+\end{frame}
+
+% Left: dwc_policy.sv of rtl.py. Right: dwc_usb.sv.
+\begin{frame}{Parallel vs. Sequential DWC}
+  \centering
+  \resizebox{\linewidth}{!}{%
+    \begin{tikzpicture}[deployment,
+        part/.style={module,minimum height=1.2cm,minimum width=1.75cm,font=\bfseries\sizeat{16}},
+      lut/.style={part,fill=leaf!13,text=leaf}]
+      \path[use as bounding box] (0,0) rectangle (30,14.1);
+      \foreach \x/\title in {0/Parallel DWC,15.4/Sequential DWC}{
+        \draw[leaf,thick,rounded corners=4pt,fill=leaf!3] (\x,1.75) rectangle ++(14.6,12.2);
+      \node[section title,on line] at (\x+7.3,13.1) {\title};}
+
+      % Every node has its own circuit.
+      \foreach \x/\t in {1.5/Compare,4.6/Layer 1,7.7/Layer 2,10.55/Popcount,13.2/Action}
+      \node[small,on line] at (\x,11.75) {\t};
+      \foreach \i/\y in {1/10.5,2/8.7,3/6.9,4/3.9}{
+        \node[part,minimum width=1.1cm] (c\i) at (1.5,\y) {$\geq$};
+        \node[lut] (a\i) at (4.6,\y) {LUT6};
+        \node[lut] (b\i) at (7.7,\y) {LUT6};
+        \node[part,minimum width=1.1cm] (p\i) at (10.55,\y) {$+$};
+        \node[part] (t\i) at (13.2,\y) {Table};
+      \draw[flow] (p\i)--(t\i);}
+      \foreach \x in {1.5,4.6,7.7} \node at (\x,5.45) {$\vdots$};
+      \foreach \u/\v in {1/1,1/2,2/1,2/3,3/2,3/4,4/3,4/4}{
+        \draw[leaf,semithick] (c\u.east)--(a\v.west);
+      \draw[leaf,semithick] (a\u.east)--(b\v.west);}
+      % Each of the four counts takes 64 nodes of layer 2.
+      \foreach \i in {1,2,3,4}{
+        \draw[leaf,semithick] (b\i.east)--(p\i.west);
+      \foreach \d in {-.7,-.35,.35,.7} \draw[leaf,semithick] ([shift={(-.95,\d)}]p\i.west)--(p\i.west);}
+      \foreach \x/\t in {4.6/{× 256},7.7/{× 256}}
+      \node[note,on line] at (\x,2.5) {\t};
+
+      % All nodes take turns on one circuit.
+      \node[module,minimum width=13.2cm,minimum height=1.5cm,fill=leaf!7] (mem) at (22.7,11.2) {Memory};
+      \node[part] (c) at (17.1,7.5) {$\geq$};
+      \node[lut,minimum width=2.2cm] (l) at (20.8,7.5) {LUT6};
+      \node[part] (p) at (24.6,7.5) {$+$};
+      \node[part] (t) at (28.2,7.5) {Table};
+      \foreach \n in {c,l,t} \draw[flow] (\n|-mem.south)--(\n);
+      \draw[flow] (c)--(l); \draw[flow] (l)--(p); \draw[flow] (p)--(t);
+      \node[module,minimum width=5cm,minimum height=1.5cm] (r) at (20.8,3.4) {Register};
+      \draw[flow] ([xshift=.6cm]l.south)--([xshift=.6cm]r.north);
+      \draw[flow] ([xshift=-.6cm]r.north)--([xshift=-.6cm]l.south);
+      \node[small,anchor=west,align=left,inner sep=0pt] at (21.7,5.5) {Layer 1};
+      \node[small,anchor=east,align=right,inner sep=0pt] at (19.9,5.5) {Layer 2};
+
+      \node[on line,font=\sizeat{20}] at (15,.6)
+      {Inference runs at only \textbf{1 Hz}, so we chose the \textbf{sequential} circuit to save area.};
   \end{tikzpicture}}
 \end{frame}
 
