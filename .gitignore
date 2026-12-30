@@ -22,3 +22,6 @@ models/
 *.fdb_latexmk
 *.fls
 *.xdv
+
+*.mp4
+*.avi
