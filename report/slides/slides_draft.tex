@@ -241,7 +241,7 @@ pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries
 
 % Stage zero shows the complete workflow. Stages 1--4 highlight one card.
 \newcommand{\motionworkflow}[1]{%
-  \begin{frame}{Policy Training and Deployment}
+  \begin{frame}{Policy Training}
     How we make the snake move?\par
     \bigskip
     \centering
@@ -711,6 +711,24 @@ pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries
     \item On the \textbf{FPGA}, vision locates the snake, the policy chooses a gait, and eight servos bend the joints.
     \item The \textbf{next camera image} captures the resulting motion.
   \end{itemize}
+\end{frame}
+
+\begin{frame}{Image Processing}
+  \centering
+  \resizebox{\linewidth}{!}{%
+    \begin{tikzpicture}[dwc diagram,photo/.style={inner sep=0pt}]
+      \node[photo] (camera) at (0,0) {\includegraphics[height=5.4cm]{images/ori_arena.png}};
+      \node[photo] (floor) at (11.3,0) {\includegraphics[height=5.4cm]{images/flattened.png}};
+      \node[photo] (output) at (21.4,0) {\includegraphics[height=5.4cm]{images/fpga_op.png}};
+      \draw[flow,very thick,draw=leaf,shorten <=3mm,shorten >=3mm] (camera)--(floor);
+      \draw[flow,very thick,draw=leaf,shorten <=3mm,shorten >=3mm] (floor)--(output);
+      \foreach \stage/\heading/\caption in {
+        camera/Camera input/{Capture the arena from above.},
+        floor/Top-down view/{Map pixels to the floor grid.},
+        output/FPGA output/{Identify the snake and goal.}}{
+        \node[head,text=leaf,above=4mm] at (\stage.north) {\heading};
+        \node[below=4mm] at (\stage.south) {\caption};}
+    \end{tikzpicture}}
 \end{frame}
 
 % The four deployment slides use the same scale as the DWC diagrams above.
