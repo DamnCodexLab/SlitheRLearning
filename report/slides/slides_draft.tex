@@ -125,10 +125,11 @@ pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries
 \begin{frame}{Our Demo Video}
   \centering
   % Clicking the cover opens demo.mp4, which must sit next to the PDF.
-  \href{run:demo.mp4}{\begin{tikzpicture}
-    \node[inner sep=0pt] {\includegraphics[width=11.2cm]{images/demo_cover.png}};
-    \fill[forest,opacity=.8] (0,0) circle[radius=.7cm];
-    \fill[white] (-.2,.35)--(-.2,-.35)--(.4,0)--cycle;
+  \href{run:demo.mp4}{
+    \begin{tikzpicture}
+      \node[inner sep=0pt] {\includegraphics[width=11.2cm]{images/demo_cover.png}};
+      \fill[forest,opacity=.8] (0,0) circle[radius=.7cm];
+      \fill[white] (-.2,.35)--(-.2,-.35)--(.4,0)--cycle;
   \end{tikzpicture}}
 \end{frame}
 
@@ -148,7 +149,7 @@ pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries
           \fill[\tone!16] (\x,12.75) rectangle ++(10.6,1.3);
         \end{scope}
         \draw[\tone,thick,rounded corners=6pt] (\x,.05) rectangle ++(10.6,14);
-        \node[text=\tone,font=\bfseries\sizeat{23}] at (\x+5.3,13.4) {\name};}
+      \node[text=\tone,font=\bfseries\sizeat{23}] at (\x+5.3,13.4) {\name};}
 
       \node[head] at (5.35,12) {RL policy $\pi_\theta$};
       \node[head] at (24.65,12) {Visual tracking};
@@ -218,7 +219,7 @@ pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries
       \foreach \y/\tone/\labeltext/\descriptiontext in {
         9.85/slate/{Observation $o_{t+1}$}/{87-D vector},
         6.45/ochre/{Reward $r_{t+1}$}/{Training only},
-        2.05/leaf/{Servo commands $u_t$}/{8 target angles}}{
+      2.05/leaf/{Servo commands $u_t$}/{8 target angles}}{
         \node[head,text=\tone] at (15,\y+.7) {\labeltext};
       \node[small] at (15,\y-.65) {\descriptiontext};}
   \end{tikzpicture}}
@@ -385,7 +386,7 @@ pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries
   \centering
   \begin{tikzpicture}[font=\small,align=center,
       controller/.style={draw=leaf,fill=leaf!7,rounded corners=4pt,
-      minimum height=1.4cm,minimum width=2.5cm,font=\small\bfseries}]
+    minimum height=1.4cm,minimum width=2.5cm,font=\small\bfseries}]
     \node[inner sep=0pt] (photo) at (0,0) {\includegraphics[width=5.6cm]{images/flattened.png}};
     \node[above=4pt] at (photo.north) {\textbf{Overhead Camera}};
     \node[below=4pt] at (photo.south) {Snake pose and obstacles};
@@ -561,40 +562,40 @@ pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries
       \tikzset{left head/.style={head,anchor=base west,inner sep=0pt},
         formula/.style={anchor=base,inner sep=0pt,font=\sizeat{24.88}},
         axis/.style={draw=ink!50,line width=1.2pt},
-        curve/.style={draw=leaf,line width=3.5pt}}
+      curve/.style={draw=leaf,line width=3.5pt}}
       \begin{scope}[shift={(16,6.3)},scale=.92,shift={(-16,-5)},transform shape]
-      \foreach \x/\title/\description/\formula/\note in {
-        1/Learnable Truth Tables/Train 64 values per LUT6./{$T_i=\mathbf{1}[\theta_i\geq 0]$}/64-bit truth table,
+        \foreach \x/\title/\description/\formula/\note in {
+          1/Learnable Truth Tables/Train 64 values per LUT6./{$T_i=\mathbf{1}[\theta_i\geq 0]$}/64-bit truth table,
         16.6/Learnable Wiring/Score 8 candidates per input pin./{$j=\arg\max_i\, w_i$}/Select the highest score.}{
-        \node[left head,text=leaf] at (\x,13){\title};
-        \node[anchor=west,inner sep=0pt] at (\x,11.82){\description};
-        \draw[leaf,thick,fill=leaf!3,rounded corners=4pt] (\x,5) rectangle ++(14.4,5.5);
-        \node[formula] at (\x+7.2,9.35){\formula};
+          \node[left head,text=leaf] at (\x,13){\title};
+          \node[anchor=west,inner sep=0pt] at (\x,11.82){\description};
+          \draw[leaf,thick,fill=leaf!3,rounded corners=4pt] (\x,5) rectangle ++(14.4,5.5);
+          \node[formula] at (\x+7.2,9.35){\formula};
         \node at (\x+7.2,5.65){\note};}
-      % Left card: the first entries of one table.
-      \foreach \bit [count=\i] in {0,1,1,0,1,0}{
-        \ifnum\bit=1\def\shade{leaf}\def\digit{white}\else\def\shade{leaf!12}\def\digit{ink}\fi
-        \node[fill=\shade,text=\digit,rounded corners=3pt,minimum size=1.1cm,inner sep=0pt,font=\bfseries\sizeat{20}]
-      at ({3.65+1.3*\i},7.45){\bit};}
-      \node at (12.75,7.45){$\cdots$};
-      % Right card: eight candidates for one input pin, the fifth has the highest score.
-      \node[block,draw=leaf,fill=leaf!12,text=leaf,font=\bfseries\sizeat{18},inner ysep=5pt] (pin) at (23.8,6.75){LUT};
-      \foreach \i in {1,2,3,4,6,7,8}{
-        \draw[dashed,semithick,ink!45] ({19.3+\i},8.45)--(pin.north);
-      \fill[ink!35] ({19.3+\i},8.45) circle(.19);}
-      \draw[leaf,line width=2.4pt] (24.3,8.45)--(pin.north);
-      \fill[leaf] (24.3,8.45) circle(.24);
+        % Left card: the first entries of one table.
+        \foreach \bit [count=\i] in {0,1,1,0,1,0}{
+          \ifnum\bit=1\def\shade{leaf}\def\digit{white}\else\def\shade{leaf!12}\def\digit{ink}\fi
+          \node[fill=\shade,text=\digit,rounded corners=3pt,minimum size=1.1cm,inner sep=0pt,font=\bfseries\sizeat{20}]
+        at ({3.65+1.3*\i},7.45){\bit};}
+        \node at (12.75,7.45){$\cdots$};
+        % Right card: eight candidates for one input pin, the fifth has the highest score.
+        \node[block,draw=leaf,fill=leaf!12,text=leaf,font=\bfseries\sizeat{18},inner ysep=5pt] (pin) at (23.8,6.75){LUT};
+        \foreach \i in {1,2,3,4,6,7,8}{
+          \draw[dashed,semithick,ink!45] ({19.3+\i},8.45)--(pin.north);
+        \fill[ink!35] ({19.3+\i},8.45) circle(.19);}
+        \draw[leaf,line width=2.4pt] (24.3,8.45)--(pin.north);
+        \fill[leaf] (24.3,8.45) circle(.24);
       \end{scope}
       \draw[rulegray] (1,5.75)--(31,5.75);
       \node[left head] at (1,4.55){Straight-Through Estimator (STE)};
       \node[anchor=west,align=left,inner sep=0pt] at (1,2.65)
-        {\textbf{Forward:} Use binary entries and discrete wires.\\[6pt]
-         \textbf{Backward:} Pass gradients through the\\
-         threshold as if it were the identity function.};
+      {\textbf{Forward:} Use binary entries and discrete wires.\\[6pt]
+        \textbf{Backward:} Pass gradients through the\\
+      threshold as if it were the identity function.};
       \foreach \x/\label in {20/Forward,27.7/Backward}{
         \node[head,text=leaf] at (\x,4.8){\label};
         \draw[axis] (\x,0.55)--(\x,4);
-        }
+      }
       \node[below] at (23,1.05){$\theta$};
       \node[below] at (30.7,2.25){$\theta$};
       \draw[axis] (17,1.05)--(23,1.05);
@@ -743,10 +744,10 @@ pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries
       \foreach \stage/\heading/\caption in {
         camera/Camera input/{Capture the arena from above.},
         floor/Top-down view/{Map pixels to the floor grid.},
-        output/FPGA output/{Identify the snake and goal.}}{
+      output/FPGA output/{Identify the snake and goal.}}{
         \node[head,text=leaf,above=4mm] at (\stage.north) {\heading};
-        \node[below=4mm] at (\stage.south) {\caption};}
-    \end{tikzpicture}}
+      \node[below=4mm] at (\stage.south) {\caption};}
+  \end{tikzpicture}}
 \end{frame}
 
 % The four deployment slides use the same scale as the DWC diagrams above.
@@ -790,21 +791,24 @@ control/.style={flow,draw=ochre,dash pattern=on 4pt off 3pt}}}
       \node[section title] at (27.265,11.55) {Binary masks};
       \foreach \y/\name in {10.1/Body,8.77/Head marker,7.44/Goal}{
       \node[module,fill=leaf!10,text=leaf,minimum width=4.37cm,minimum height=1.04cm] at (27.265,\y) {\name};}
-      \node[note] at (27.265,6.36) {5 mm per cell};
+      \node[note] at (27.265,6.36) {512 × 320 cells};
 
-      % Compare payload sizes, not the physical allocation of all six memory planes.
+      % Compare data sizes for the detections, excluding the working masks.
       \draw[rulegray,thick] (0,5.14)--(30,5.14);
-      \node[section title,anchor=west] at (0,4.38) {Data per frame};
-      \foreach \y/\name/\w/\col/\amount in {
-        3.17/{RGB frame}/14/slate/{6.22 MB},
-      1.97/{Three masks}/.13827/leaf/{61.44 kB}}{
+      \foreach \x/\heading in {0/Format,5.2/Resolution,10.25/Bits per location,16.15/Data per frame}
+      \node[section title,anchor=west,font=\bfseries\sizeat{19}] at (\x,4.35) {\heading};
+      \foreach \y/\name/\dims/\depth/\w/\col/\amount in {
+        3.12/{RGB frame}/{1920 × 1080}/{3 × 8 = 24 bits}/6.55/slate/{6.22 MB},
+      1.93/{Three masks}/{512 × 320}/{3 × 1 = 3 bits}/.06469/leaf/{61.44 kB}}{
         \node[anchor=west,inner sep=0pt] at (0,\y) {\name};
-        \fill[\col] (4.8,\y-.32) rectangle ++(\w,.64);
-      \node[anchor=west,font=\bfseries\sizeat{19},text=\col] at (5.05+\w,\y) {\amount};}
-      \node[text=leaf,font=\bfseries\sizeat{28}] at (26.3,3.03) {0.99\%};
-      \node at (26.3,1.98) {of the RGB data};
-      \node[note] at (15,.48)
-      {The RGB frame uses 24 bits per pixel. Each 512 × 320 mask uses one bit per cell.};
+        \node[anchor=west,inner sep=0pt,font=\bfseries\sizeat{18},text=\col] at (5.2,\y) {\dims};
+        \node[anchor=west,inner sep=0pt] at (10.25,\y) {\depth};
+        \fill[\col] (16.15,\y-.32) rectangle ++(\w,.64);
+      \node[anchor=west,font=\bfseries\sizeat{18},text=\col] at (16.32+\w,\y) {\amount};}
+      \node[text=leaf,font=\bfseries\sizeat{27}] at (28.05,3.15) {0.99\%};
+      \node[small] at (28.05,2.05) {of the RGB data};
+      \node at (15,.51)
+      {Several pixels can map to one 5 mm cell. Each mask uses \textbf{one bit per cell} to mark a detection.};
   \end{tikzpicture}}
 \end{frame}
 
@@ -836,27 +840,84 @@ control/.style={flow,draw=ochre,dash pattern=on 4pt off 3pt}}}
       \end{scope}}
       \node at (15,9.1) {Dilation joins the stripes. Erosion removes the cable. The tracker then follows the body from one end.};
 
-      % planes.sv works across columns. The processor uses one set of sums per pass.
-      \draw[leaf,rounded corners=4pt,thick,fill=leaf!3] (.02,3.76) rectangle (20.55,8.02);
-      \node[section title] at (10.28,7.32) {Mask accelerator};
-      \node[module,minimum width=4.25cm] (rows) at (2.76,5.55) {Mask RAM\\\mdseries Three rows};
-      \node[module,minimum width=6.75cm] (lanes) at (10,5.55) {512 parallel cells\\\mdseries One row per cycle};
-      \node[module,minimum width=4.85cm] (tree) at (17.48,5.55) {Adder tree\\\mdseries Count and sums};
-      \draw[flow] (rows)--(lanes);
-      \draw[flow] (lanes)--(tree);
-      \node[module,minimum width=5.14cm,minimum height=2.32cm] (cpu) at (27.36,5.86)
-      {MicroBlaze V\\\mdseries Connects the\\\mdseries centroids};
-      \draw[control] (24.79,6.56)--node[label text,above,text=ochre]{Command} (20.55,6.56);
-      \draw[flow] (tree.east)--node[label text,below,pos=.56]{$n,\;\sum x,\;\sum y$} (24.79,5.55);
-      \draw[flow] (10,4.75)--(10,4.24)--node[label text,fill=leaf!3]{Write back} (2.76,4.24)--(2.76,4.75);
+      % One NEAR8 | with(A) | ONLY_NEW expansion of the synthetic snake above.
+      % At step 34, the visited set B grows from 571 to 589 cells. The tree sees
+      % only column 143, rows 145..162. Its sums are (2574, 2763) for 18 cells.
+      \draw[leaf,thick,rounded corners=4pt,fill=leaf!3] (.02,2.13) rectangle (21.73,8.15);
+      \node[section title,anchor=west] at (.49,7.51) {Mask accelerator};
+      \node[anchor=east,inner sep=0pt] at (21.25,7.51) {One row per cycle, 512 cells in parallel};
 
-      \draw[rulegray,thick] (0,3.12)--(30,3.12);
-      \node[anchor=west,inner sep=0pt,section title] at (0,2.41) {Mask processing in RTL simulation};
-      \node[anchor=west,inner sep=0pt,section title] at (15.1,2.41) {Tracking accuracy on synthetic frames};
-      \node[anchor=north west,inner sep=0pt,text width=14.1cm,align=flush left] at (0,1.79)
-      {One pass takes \textbf{328 cycles (4.10 µs)} at 80 MHz. Tracing the body takes multiple passes.};
-      \node[anchor=north west,inner sep=0pt,text width=14.85cm,align=flush left] at (15.1,1.79)
-      {In \textbf{111 of 120 frames (92.5\%)}, the mean position error across all eight joints was below 2 cm.};
+      % Mask B before this expansion. The light area is the rest of the body.
+      \node[font=\bfseries\sizeat{18}] at (2.90,5.61) {Mask RAM};
+      \begin{scope}[shift={(.57,5.27)},x=.051cm,y=-.051cm]
+        \fill[leaf!19] \connectedMask;
+        \clip (51,0) rectangle (89,42);
+        \fill[leaf] \connectedMask;
+      \end{scope}
+      \node[small] at (2.90,2.63) {571 visited cells};
+
+      % A view of seven columns in the three buffered rows, centered on (143, 154).
+      \node[font=\bfseries\sizeat{18}] at (9.07,5.61) {3 buffered rows};
+      \foreach \i in {0,...,6}{
+        \foreach \y in {4.91,4.50,4.09}{
+          \ifnum\i>3 \def\bitcolor{leaf}\else\def\bitcolor{white}\fi
+        \filldraw[draw=leaf!75,fill=\bitcolor] (6.97+.6*\i,\y-.205) rectangle ++(.6,.41);}
+        \ifnum\i>3 \def\bitcolor{leaf}\else\def\bitcolor{white}\fi
+        \ifnum\i=3 \def\bitcolor{ochre}\fi
+        \draw[flow,thin,-{Stealth[length=1.9mm]}] (7.27+.6*\i,3.86)--(7.27+.6*\i,3.52);
+      \filldraw[draw=leaf!75,fill=\bitcolor] (6.97+.6*\i,3.10) rectangle ++(.6,.40);}
+      \draw[ochre,line width=1.5pt] (8.17,3.885) rectangle (9.97,5.115);
+      \node[small] at (9.07,2.63) {Dilation + masking};
+      \draw[flow] (5.14,4.28)--(6.72,4.28);
+
+      % The complete updated mask goes back to RAM. Only new cells are counted.
+      \draw[flow] (12.15,4.28)--(15.83,4.28);
+      \fill[ink] (12.15,4.28) circle[radius=2.35pt];
+      \draw[flow] (11.17,3.3)--(12.15,3.3)--(12.15,6.51)--node[label text,fill=leaf!3]
+      {Write back all \textbf{589} visited cells} (2.9,6.51)--(2.9,6.03);
+      \node[small,text=ochre,font=\bfseries\sizeat{16}] at (13.93,4.76) {18 new cells};
+      \node[small] at (13.93,3.81) {589 − 571};
+
+      % Show a small part of the reduction tree. The full 512-input tree has
+      % nine adder levels with registers after levels 3, 6 and 9.
+      \node[font=\bfseries\sizeat{18}] at (18.48,5.61) {Pipelined adder tree};
+      \foreach \i in {0,...,7}{
+        \draw[leaf,thick] (16.58+.6*\i,4.98)--({16.88+1.2*int(\i/2)},4.40);
+      \fill[leaf] (16.58+.6*\i,4.98) circle[radius=2.6pt];}
+      \foreach \i in {0,...,3}
+      \draw[leaf,thick] (16.88+1.2*\i,4.40)--({17.48+2.4*int(\i/2)},3.82);
+      \foreach \x in {17.48,19.88} \draw[leaf,thick] (\x,3.82)--(18.68,3.24);
+      \foreach \x/\y in {16.88/4.40,18.08/4.40,19.28/4.40,20.48/4.40,17.48/3.82,19.88/3.82,18.68/3.24}{
+        \node[draw=leaf,fill=white,circle,text=leaf,font=\bfseries\sizeat{14},
+      inner sep=0pt,minimum size=.46cm] at (\x,\y) {+};}
+      \node[small] at (18.68,2.63) {Sum over 320 rows};
+
+      % MicroBlaze V issues one command and divides only after the full pass.
+      \draw[leaf,thick,rounded corners=4pt] (25.02,2.13) rectangle (29.98,8.15);
+      \node[section title,font=\bfseries\sizeat{19}] at (27.50,7.51) {MicroBlaze V};
+      \draw[control] (25.02,6.47)--node[label text,above,text=ochre]{Expand} (21.73,6.47);
+      \draw[flow] (21.73,4.27)--node[label text,above]{Count $n$} node[label text,below]{$\sum x,\;\sum y$} (25.02,4.27);
+      \begin{scope}[shift={(25.22,6.91)},x=.050cm,y=-.050cm]
+        \fill[leaf!19] \connectedMask;
+        \begin{scope}
+          \clip (51,0) rectangle (89,42);
+          \fill[leaf] \connectedMask;
+        \end{scope}
+        \draw[ochre,line width=3pt] (50.5,20)--(50.5,38);
+        \filldraw[fill=ochre,draw=white,thick] (50.5,29) circle[radius=4.2pt];
+      \end{scope}
+      \node[font=\bfseries\sizeat{17}] at (27.50,4.48) {Strip centroid};
+      \node[small] at (27.50,3.61) {$(\sum x/n,\;\sum y/n)$};
+      \node[text=ochre,font=\bfseries\sizeat{17}] at (27.50,2.75) {(143, 153.5)};
+
+      \node[section title,anchor=west,font=\bfseries\sizeat{19}] at (0,1.38) {One 512 × 320 mask pass at 80 MHz};
+      \node[section title,anchor=west,font=\bfseries\sizeat{19}] at (15.45,1.38) {Tracking on synthetic frames};
+      \node[anchor=west,inner sep=0pt,small] at (0,.54) {1 cell/cycle (estimate)};
+      \node[anchor=east,inner sep=0pt,small] at (14.18,.54) {163,840 cycles};
+      \node[overlay,anchor=west,inner sep=0pt,small] at (0,-.24) {512 cells/cycle (RTL simulation)};
+      \node[overlay,anchor=east,inner sep=0pt,small] at (14.18,-.24) {\textbf{328 cycles (4.10~µs)}};
+      \node[overlay,anchor=west,align=left,inner sep=0pt] at (15.45,.15)
+      {In \textbf{111 of 120 frames (92.5\%)}, the mean error\\across all eight joints was below 2~cm.};
   \end{tikzpicture}}
 \end{frame}
 
