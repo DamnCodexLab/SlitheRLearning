@@ -2,6 +2,7 @@
 *.toc
 *.nav
 *.synctex.gz
+*.synctex(busy)
 *.xdv
 *.fls
 *.fdb_latexmk

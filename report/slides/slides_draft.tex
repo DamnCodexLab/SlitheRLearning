@@ -386,16 +386,16 @@ pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries
   \resizebox{\linewidth}{!}{%
     \begin{tikzpicture}[dwc diagram,
         controller/.style={block,draw=leaf,fill=leaf!7,minimum height=2.7cm,
-          minimum width=5.4cm,font=\bfseries\sizeat{30}},
+        minimum width=5.4cm,font=\bfseries\sizeat{30}},
         signal/.style={flow,line width=2.5pt,-{Stealth[length=5mm]}},
         guide/.style={draw=slate!65,line width=1.5pt},
         vector/.style={flow,draw=ochre,line width=2.5pt},
         pics/snake/.style={code={
-          \draw[leaf,line width=5pt,line cap=round] (-1.4,0)
+            \draw[leaf,line width=5pt,line cap=round] (-1.4,0)
             .. controls (-.9,.8) and (-.5,-.8) .. (0,0);
-          \fill[forest] (0,0) circle (.16);}}]
+      \fill[forest] (0,0) circle (.16);}}]
       \node[inner sep=0pt] (photo) at (4.25,11.25)
-        {\includegraphics[width=8.5cm]{images/flattened.png}};
+      {\includegraphics[width=8.5cm]{images/flattened.png}};
       \node[controller] (policy) at (18,11.25) {SAC Policy};
       \node[controller] (cpg) at (27.3,11.25) {CPG};
       \draw[signal] (photo)--node[above=4pt,font=\bfseries\sizeat{20}]{87-D observation} (policy);
@@ -405,17 +405,17 @@ pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries
       \node[head,text=leaf] at (15,6.55) {SAC input: 87 dimensions};
       \foreach \x/\label/\dims in {
         2.5/Camera history/60,7.5/Past actions/12,12.5/Waypoints/4,
-        17.5/CPG phase/2,22.5/Displacement/2,27.5/Boundary rays/7}{
+      17.5/CPG phase/2,22.5/Displacement/2,27.5/Boundary rays/7}{
         \node[font=\bfseries\sizeat{17}] at (\x,1.35) {\label};
-        \node[font=\bfseries\sizeat{19},text=leaf] at (\x,.45) {\dims D};}
+      \node[font=\bfseries\sizeat{19},text=leaf] at (\x,.45) {\dims D};}
 
       % Camera samples and the last three four-parameter actions.
       \foreach \x in {1.9,2.2,2.5}{
-        \draw[guide,fill=white,rounded corners=2pt] (\x-1.28,\x+.96) rectangle ++(2.56,1.55);}
+      \draw[guide,fill=white,rounded corners=2pt] (\x-1.28,\x+.96) rectangle ++(2.56,1.55);}
       \pic at (3.18,4.23) {snake};
       \node[small] at (2.5,2.33) {$10\times6$};
       \foreach \x in {6.05,7.5,8.95}{
-        \node[block,draw=slate,fill=slate!6,inner sep=4pt,small] at (\x,3.9) {$R\ \omega$\\$\theta\ \delta$};}
+      \node[block,draw=slate,fill=slate!6,inner sep=4pt,small] at (\x,3.9) {$R\ \omega$\\$\theta\ \delta$};}
       \node[small] at (7.5,2.33) {$3\times4$};
 
       \pic at (12,3.24) {snake};
@@ -443,8 +443,8 @@ pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries
       \draw[guide] (26.6,5.35)--(28.7,5.35)--(29.5,4.65)--(29.5,2.35)--(26.6,2.35);
       \foreach \angle/\dist in {-90/1.5,-60/1.73,-30/2.89,0/2.5,30/2.37,60/1.73,90/1.5}{
         \draw[ochre,line width=2pt,shorten <=5pt] (27,3.85)--++(\angle:\dist)
-          node[fill=ochre,circle,inner sep=2.5pt] {};}
-    \end{tikzpicture}}
+      node[fill=ochre,circle,inner sep=2.5pt] {};}
+  \end{tikzpicture}}
 \end{frame}
 
 \begin{frame}{How Does a Central Pattern Generator (CPG) Move the Snake?}
