@@ -18,13 +18,15 @@
 \setbeamercolor{title}{fg=forest}
 \setbeamercolor{footline}{fg=white,bg=forest}
 \setbeamerfont{frametitle}{series=\bfseries}
-\setbeamerfont{title}{size=\LARGE,series=\bfseries}
+\setbeamerfont{title}{size=\huge,series=\bfseries}
+\setbeamerfont{subtitle}{size=\large,series=\mdseries}
 \setbeamertemplate{navigation symbols}{}
 \setbeamertemplate{footline}{%
   \begin{beamercolorbox}[wd=\paperwidth,ht=2.6ex,dp=1.1ex,leftskip=.5cm,rightskip=.5cm]{footline}
     \usebeamerfont{footline}\rlap{Group 12}\hfill DCLab Final Project\hfill\llap{\insertframenumber}
 \end{beamercolorbox}}
-\title{Snake Robot Policy on FPGA}
+\title{SlitheRLearning}
+\subtitle{FPGA-Accelerated Autonomous Locomotion for a Snake Robot}
 \author{Team 12}
 \date{}
 \newcommand{\sizeat}[1]{\fontsize{#1}{\dimexpr#1pt*6/5\relax}\selectfont}
@@ -83,7 +85,9 @@ pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries
     \foreach \y in {.53,.97}{\fill[white] (10.95,\y) circle(.09);}
   \end{tikzpicture}\par\medskip
   {\usebeamerfont{title}\usebeamercolor[fg]{title}\inserttitle\par}
-  \medskip
+  \smallskip
+  {\usebeamerfont{subtitle}\insertsubtitle\par}
+  \bigskip
   {\color{leaf}\bfseries\insertauthor\par}
   \smallskip
   \begin{tabular}{r l}
