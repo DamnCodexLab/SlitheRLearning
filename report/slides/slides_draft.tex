@@ -910,6 +910,7 @@ control/.style={flow,draw=ochre,dash pattern=on 4pt off 3pt}}}
       \node[small] at (27.50,3.61) {$(\sum x/n,\;\sum y/n)$};
       \node[text=ochre,font=\bfseries\sizeat{17}] at (27.50,2.75) {(143, 153.5)};
 
+      <<<<<<< HEAD
       \node[section title,anchor=west,font=\bfseries\sizeat{19}] at (0,1.38) {One 512 × 320 mask pass at 80 MHz};
       \node[section title,anchor=west,font=\bfseries\sizeat{19}] at (15.45,1.38) {Tracking on synthetic frames};
       \node[anchor=west,inner sep=0pt,small] at (0,.54) {1 cell/cycle (estimate)};
@@ -918,6 +919,18 @@ control/.style={flow,draw=ochre,dash pattern=on 4pt off 3pt}}}
       \node[overlay,anchor=east,inner sep=0pt,small] at (14.18,-.24) {\textbf{328 cycles (4.10~µs)}};
       \node[overlay,anchor=west,align=left,inner sep=0pt] at (15.45,.15)
       {In \textbf{111 of 120 frames (92.5\%)}, the mean error\\across all eight joints was below 2~cm.};
+      =======
+      \node[section title,anchor=west,font=\bfseries\sizeat{19}] at (0,1.38)
+      {How fast is one mask scan at 80 MHz?};
+      \node[section title,anchor=west,font=\bfseries\sizeat{19}] at (15.45,1.38)
+      {How accurately can we locate the joints?};
+      \node[overlay,anchor=west,align=left,inner sep=0pt,font=\sizeat{17}] at (0,.15)
+      {At one cell per cycle, a scan would take 163,840 cycles.\\
+      In RTL simulation, all 320 rows take \textbf{328 cycles (4.10~µs)}.};
+      \node[overlay,anchor=west,align=left,inner sep=0pt,font=\sizeat{17}] at (15.45,.15)
+      {In \textbf{111 of 120 synthetic frames (92.5\%)}, the average\\
+      position error across all eight joints was \textbf{under 2~cm}.};
+      >>>>>>> 3013069 (Revise slide content for clarity and accuracy in joint tracking presentation)
   \end{tikzpicture}}
 \end{frame}
 
