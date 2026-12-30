@@ -23,7 +23,10 @@ module planes(
     output reg [26:0] sum_x = 0, sum_y = 0,
     output reg [17:0] some = 0,        // {y, x} of one of the cells counted
     input wire [15:0] address,         // while not busy: {plane, y, 32 cells}
-    output reg [31:0] data             // two cycles later
+    output reg [31:0] data,            // two cycles later
+    output wire showing,               // for display.sv: a command reads row `show_row` of the colours
+    output wire [8:0] show_row,
+    output wire [511:0] show_green, show_red, show_disc
 );
     localparam ROWS = 320;
     reg [15:0] c = 0;
@@ -136,6 +139,9 @@ module planes(
         end
     end
     assign busy = start || running || reading || on0 || on1 || on != 0 || wiping;
+    assign showing = reading && at < ROWS;
+    assign show_row = at;
+    assign {show_green, show_red, show_disc} = {q[3], q[4], q[5]};
 endmodule
 
 // 16384 x 1 to write and 512 x 32 to read: one block RAM of 18 Kbit.

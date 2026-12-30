@@ -14,6 +14,7 @@
 //                  computer, sending to the policy, broken, complete, picture arriving}
 //               7                                 r: {new, byte} from the policy; reading takes it
 //   0x90000000  the planes, 32 cells per word: plane << 15 | y << 6 | word << 2
+//   0xA0000000  w: the words of display.sv
 module processor #(parameter MHZ = 80) (
     input wire clk, reset,
     output reg start = 0,
@@ -29,7 +30,10 @@ module processor #(parameter MHZ = 80) (
     input wire [1:0] buttons,
     output reg [7:0] leds = 0,
     output wire to_policy, to_computer,
-    input wire from_policy
+    input wire from_policy,
+    output reg draw = 0,
+    output reg [5:0] draw_at,
+    output reg [31:0] draw_data
 );
     wire [31:0] instruction_address, data_address, data_write;
     reg [31:0] instruction, loaded;
@@ -93,6 +97,8 @@ module processor #(parameter MHZ = 80) (
         if (write_register && register == 0) command <= data_write[15:0];
         if (write_register && register == 1) point <= data_write[17:0];
         if (write_register && register == 3) leds <= data_write[7:0];
+        draw <= data_strobe && writes && data_address[31:28] == 4'hA;
+        if (data_strobe) {draw_at, draw_data} <= {data_address[7:2], data_write};
         cycle <= cycle == MHZ-1 ? 7'd0 : cycle + 1'b1;
         if (cycle == MHZ-1) now <= now + 1'b1;
         if (take) unread <= 0;

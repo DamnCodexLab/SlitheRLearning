@@ -1,6 +1,7 @@
 // Send the JPEG pictures of the camera over a dedicated 100BASE-T link. The FPGA decodes
 // them, so this side only removes what the FPGA does not need: the headers and the zero
-// stuffed behind each 0xFF.
+// stuffed behind each 0xFF. With a file name it also keeps every picture it sends, whole and
+// one behind the other: what the FPGA saw, to look at afterwards.
 #include "../camera.hpp"
 #include <net/if.h>
 #include <netpacket/packet.h>
@@ -57,8 +58,8 @@ std::vector<unsigned char> pattern_jpeg() {
 
 int main(int argc, char **argv) {
     bool pattern = argc == 3 && !strcmp(argv[1], "pattern");
-    if (!pattern && !((argc == 3 || argc == 4) && !strcmp(argv[1], "camera"))) {
-        fprintf(stderr, "Usage: sender pattern IFACE | sender camera IFACE [/dev/video0]\n");
+    if (!pattern && !(argc >= 3 && argc <= 5 && !strcmp(argv[1], "camera"))) {
+        fprintf(stderr, "Usage: sender pattern IFACE | sender camera IFACE [/dev/video0 [FILE.mjpeg]]\n");
         return 2;
     }
     sockaddr_ll dest{};
@@ -77,7 +78,9 @@ int main(int argc, char **argv) {
     if (pattern) {
         auto jpeg = pattern_jpeg();
         data = strip(tjInitDecompress(), jpeg.data(), jpeg.size());
-    } else camera = std::make_unique<Camera>(argc == 4 ? argv[3] : "/dev/video0");
+    } else camera = std::make_unique<Camera>(argc >= 4 ? argv[3] : "/dev/video0");
+    int record = argc == 5 ? open(argv[4], O_WRONLY | O_CREAT | O_TRUNC, 0644) : -1;
+    if (argc == 5) check(record, argv[4]);
 
     using namespace std::chrono;
     auto start = steady_clock::now();
@@ -89,6 +92,11 @@ int main(int argc, char **argv) {
             data.clear();
             if (!(latest.flags & V4L2_BUF_FLAG_ERROR))
                 data = strip(camera->jpeg, camera->images[latest.index], latest.bytesused);
+            if (record >= 0 && !data.empty() &&
+                write(record, camera->images[latest.index], latest.bytesused) < 0) {
+                perror(argv[4]);                     // a full card must not stop the snake
+                record = -1;
+            }
             check(ioctl(camera->fd, VIDIOC_QBUF, &latest), "requeue latest");
             if (data.empty()) { fprintf(stderr, "Not a 1080p 4:2:2 JPEG\n"); continue; }
         } else std::this_thread::sleep_for(milliseconds(33));

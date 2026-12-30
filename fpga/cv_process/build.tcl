@@ -6,7 +6,7 @@ create_ip -vlnv xilinx.com:ip:microblaze_riscv -module_name core -dir ip
 set_property -dict {CONFIG.C_USE_FPU 1 CONFIG.C_USE_MULDIV 2 CONFIG.C_USE_BARREL 1 CONFIG.C_DEBUG_ENABLED 0} [get_ips core]
 generate_target synthesis [get_ips core]
 synth_ip [get_ips core]
-read_verilog -sv {ethernet_rx.sv jpeg.sv pixels.sv planes.sv processor.sv cv_top.sv dwc_usb.sv gait.sv}
+read_verilog -sv {ethernet_rx.sv jpeg.sv pixels.sv planes.sv processor.sv display.sv cv_top.sv dwc_usb.sv gait.sv}
 read_xdc board.xdc
 synth_design -top cv_top -part xc7a100tcsg324-1
 # Signals between these three go through synchronizers or stay still long enough.

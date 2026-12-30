@@ -81,10 +81,50 @@ static Policy policy;
 static Way way;
 static Vec goal;
 
+// ---------------------------------------------------- the screen, see display.sv
+// What inference/run.py draws on the camera's picture, here on the cells of the last picture:
+// the joints, the heading from the middle and a circle for each waypoint left.
+static volatile uint32_t *const screen = (volatile uint32_t *)0xA0000000;
+enum { LIME = 2 << 27, MAGENTA = 5 << 27, YELLOW = 6 << 27, WHITE = 7 << 27, RING = 1 << 26 };
+constexpr float POINTS = 1.5f / CELL;            // of the screen for a cm; the floor's window begins at 20, 60
+static_assert(8 + NODE_COUNT + 1 + 4 <= 24 && sizeof(TAPES) / sizeof(TAPES[0]) < 8, "display.sv has no room");
+
+// A place in cm as the camera shows it.
+static uint32_t point(Vec p) {
+    int x = 20 + (int)(POINTS * (p.x + MARGIN)), y = 60 + (int)(POINTS * (ARENA_Y * 100 + MARGIN - p.y));
+    return (y < 0 ? 0 : y > 1023 ? 1023 : y) << 10 | (x < 0 ? 0 : x > 1023 ? 1023 : x);
+}
+static void mark(int i, unsigned how, float radius, Vec p) { screen[i] = how | (int)(POINTS * radius) << 20 | point(p); }
+
+// The floor and its strips, which no picture shows: they come from the map. A strip is as wide
+// as the policy takes it to be.
+static void lay_out() {
+    auto rectangle = [](int i, Vec a, Vec b, float more) {
+        screen[32 + 2 * i] = point(100.f * Vec{fminf(a.x, b.x) - more, fmaxf(a.y, b.y) + more});
+        screen[33 + 2 * i] = point(100.f * Vec{fmaxf(a.x, b.x) + more, fminf(a.y, b.y) - more});
+    };
+    rectangle(0, {0, 0}, {ARENA_X, ARENA_Y}, 0);
+    int i = 1;
+    for (const auto &tape : TAPES) rectangle(i++, tape[0], tape[1], LINE_WIDTH / 2);
+}
+
+static void show(bool found, float ahead) {
+    Vec middle{0, 0}, step{cosf(ahead), sinf(ahead)};
+    for (Vec v : tracker.joint) middle = middle + 0.125f * v;
+    for (int i = 0; i < 8; i++) mark(i, found ? i ? WHITE : YELLOW : 0, i ? 1.2f : 2.f, tracker.joint[i]);
+    for (int i = 0; i <= NODE_COUNT; i++) {
+        if (i < way.left()) mark(8 + i, LIME | RING, 100 * (i < way.left() - 1 ? WAYPOINT_RADIUS : GOAL_RADIUS), 100.f * way.at(i));
+        else screen[8 + i] = 0;
+    }
+    for (int i = 0; i < 4; i++)                  // 20 cm of heading, on top of all
+        mark(9 + NODE_COUNT + i, found ? MAGENTA : 0, i < 3 ? 0.8f : 1.5f, middle + 5.f * (i + 1) * step);
+}
+
 int main() {
     bool running = false;
     uint32_t buttons = 0, next = 0, seen = 0, pictures = 0;
     float ahead = 0;
+    lay_out();
     for (;;) {
         reg[2] = 0;                              // take the next picture
         uint32_t waiting = now(), taken = 0, status;
@@ -136,6 +176,7 @@ int main() {
         // LD12-15: waypoints left
         reg[3] = (pictures >> 2 & 1) | found << 1 | running << 2 | !!(status & BROKEN) << 3 | (way.left() & 15) << 4;
         if (status & COMPLETE) {
+            show(found, ahead);
             letter(found ? 'S' : 'N');           // then ms since the picture came, heading (mrad), mm
             number((now() - taken) / 1000);
             number((int)(ahead * 1000));

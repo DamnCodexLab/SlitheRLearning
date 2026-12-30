@@ -64,6 +64,17 @@ Pi 每 150 張報告速率和 JPEG 大小，收圖以 LED0 為準。
 其他格式 sender 會拒絕並顯示訊息。Huffman 表不檢查，用了別的表畫面會是亂的。
 此版只顯示畫面，沒有 CV、回傳縮圖或馬達控制。
 
+要留下相機看到的畫面，在最後加一個檔名。sender 把送出的每張 JPEG 原樣接在檔案後面，
+Ctrl+C 結束後轉成影片，或把檔案複製出去：
+
+```sh
+sudo ./sender camera eth0 /dev/video0 ~/run.mjpeg
+ffmpeg -framerate 30 -i ~/run.mjpeg -c copy ~/run.avi
+```
+
+檔案裡沒有時間，`-framerate` 填 sender 報的速率。Pi 3B+ 的卡量到每秒寫 16 MB，網路線最多送
+12.5 MB，所以錄影不拖慢送圖。卡滿了只停止錄，圖照送。
+
 停送或斷線時螢幕會停在最後一張完整的畫面，是否仍在更新要看 LED0。
 VGA 每色只有 4 bits，漸層會有色階。
 

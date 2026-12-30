@@ -6,6 +6,7 @@
 ethernet_rx → jpeg → pixels → planes ⇄ processor ⇄ dwc_usb → 8 顆伺服
 收封包        解壓縮  分色、     512 格   關節、       policy、步態
                      轉場地座標 同時運算  observation  (fpga/dwc)
+                                   └── display ──┘ → VGA 螢幕（給人看的，走路不需要它）
 ```
 
 | 檔案 | 工作 | 做法 |
@@ -13,6 +14,7 @@ ethernet_rx → jpeg → pixels → planes ⇄ processor ⇄ dwc_usb → 8 顆�
 | `pixels.sv` | 每個時脈處理一對像素：判斷是不是蛇的綠色、頭的紅膠帶或目標圓片的顏色，同時算出它在地板上的位置 | 管線，不存畫面，不用 DDR2 |
 | `planes.sv` | 地板 512 × 320 格，每格 5 mm。膨脹、侵蝕、取出一塊、沿身體一步步走，並算格數與座標和 | 一個時脈處理一整列 512 格，一張約 4 µs |
 | `processor.sv` | 軟核 MicroBlaze V，跑 `firmware/` | 只下指令，以及每張畫面約 200 個數字的浮點運算 |
+| `display.sv` | VGA 800 × 600、60 Hz：地板的俯視圖，上面是最後一張完整畫面的三種顏色格子，加上韌體放的點和圈 | 指令掃過每一列時順便抄一份，不佔運算時間；相機畫面本身沒有存，所以不顯示 |
 | `firmware/snake.hpp` | 沿身體的中線、8 個關節、80 或 87 維 observation、目標圓片、沿路網到圓片的 waypoint | 電腦上測的也是同一份 |
 | `export.py` | 由校正檔產生查表、`config.hpp`，並編譯韌體 | |
 | `scene.py`, `test_cv.py`, `*_tb.sv` | 合成畫面與測試 | |
@@ -82,6 +84,16 @@ python -m serial.tools.miniterm COM5 1000000
 
 `S` 是找到、`N` 是沒有，接著是處理時間（ms）、heading（mrad）、8 個關節的 x y（mm，頭在前，原點在左下角）、
 剩下的 waypoint 數（0：沒有圓片或沒有路）、圓片的 x y（mm）。
+
+VGA 螢幕上看到的（黑底是邊框外 20 cm，深灰是場地，3 個點是 1 cm）：
+
+| 畫面上 | 意思 |
+| --- | --- |
+| 深綠、紅、橘黃的色塊 | 電路判成蛇身、頭上紅膠帶、圓片的格子，就是找蛇用的那一份 |
+| 白點、黃點 | 8 個關節，黃的是頭 |
+| 紫色的一排點 | 從蛇的中心往 heading 方向 20 cm |
+| 綠圈 | 剩下的 waypoint（半徑 10 cm）和圓片（半徑 5 cm）；沒有圈：沒看到圓片或沒有路 |
+| 木色的線 | 木條。不是看到的，是地圖上的位置，寬度是 policy 以為的 2 cm |
 
 ## 測試
 
