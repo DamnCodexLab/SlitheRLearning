@@ -50,7 +50,7 @@ pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries
     \begin{itemize}
         \setlength{\itemsep}{.6em}
         \foreach \sectionid/\sectionname in
-        {1/Background,2/Demo Video,3/Methodology,4/Demo Time!}{
+        {1/Background,2/Demo Video,3/Methodology,4/Conclusion,5/Demo Time!}{
           \colorlet{entry}{ink}
           \ifnum#2>0 \ifnum#2=\sectionid\relax\else
           \colorlet{entry}{black!32}\setbeamercolor{itemize item}{fg=entry}\fi\fi
@@ -124,12 +124,10 @@ pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries
 
 \begin{frame}{Our Demo Video}
   \centering
-  % Clicking the cover opens demo.mp4, which must sit next to the PDF.
-  \href{run:demo.mp4}{
-    \begin{tikzpicture}
-      \node[inner sep=0pt] {\includegraphics[width=11.2cm]{images/demo_cover.png}};
-      \fill[forest,opacity=.8] (0,0) circle[radius=.7cm];
-      \fill[white] (-.2,.35)--(-.2,-.35)--(.4,0)--cycle;
+  \href{https://youtu.be/FQg2RaFipZE}{\begin{tikzpicture}
+    \node[inner sep=0pt] {\includegraphics[width=11.2cm]{images/demo_cover.png}};
+    \fill[forest,opacity=.8] (0,0) circle[radius=.7cm];
+    \fill[white] (-.2,.35)--(-.2,-.35)--(.4,0)--cycle;
   \end{tikzpicture}}
 \end{frame}
 
@@ -389,7 +387,6 @@ pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries
     minimum height=1.4cm,minimum width=2.5cm,font=\small\bfseries}]
     \node[inner sep=0pt] (photo) at (0,0) {\includegraphics[width=5.6cm]{images/flattened.png}};
     \node[above=4pt] at (photo.north) {\textbf{Overhead Camera}};
-    \node[below=4pt] at (photo.south) {Snake pose and obstacles};
     \node[controller] (policy) at (5,0) {SAC Policy};
     \node (route) at (5,1.8) {Next waypoints};
     \draw[gait arrow] (photo.east)--(policy.west);
@@ -1040,5 +1037,42 @@ control/.style={flow,draw=ochre,dash pattern=on 4pt off 3pt}}}
 \end{frame}
 
 \agendaframe{4}
+
+\begin{frame}{Timing}
+  \centering
+  \begin{tikzpicture}
+    \node[draw=leaf,dashed,rounded corners=4pt,minimum width=.96\linewidth,
+      minimum height=5.8cm,text=ink!65] {Vivado timing summary};
+  \end{tikzpicture}
+\end{frame}
+
+\begin{frame}{Utilization}
+  \centering
+  \begin{tikzpicture}
+    \node[draw=leaf,dashed,rounded corners=4pt,minimum width=.96\linewidth,
+      minimum height=5.8cm,text=ink!65] {Vivado utilization report};
+  \end{tikzpicture}
+\end{frame}
+
+\begin{frame}{Why Do We Need an FPGA?}
+  \centering
+  The snake needs regular joint updates even when vision processing takes longer.
+  \par\bigskip
+  \resizebox{\linewidth}{!}{%
+    \begin{tikzpicture}[dwc diagram]
+      \foreach \y/\value/\unit/\heading/\detail in {
+        7.5/512/cells per cycle/Parallel image processing/{The FPGA processes a full row of the body mask in one\\clock cycle to locate the snake.},
+        2.5/20 ms/per update/Independent motor control/{The CPG updates all eight joints on schedule while the\\vision hardware processes the next frame.}}{
+        \node[font=\bfseries\sizeat{36},text=leaf] at (3.5,\y+.45){\value};
+        \node at (3.5,\y-.8){\unit};
+        \node[head,anchor=west] at (7.5,\y+.97){\heading};
+        \node[anchor=west,align=left] at (7.5,\y-.55){\detail};}
+      \draw[rulegray,thick] (0,5)--(30,5);
+    \end{tikzpicture}}
+  \par\bigskip
+  The Raspberry Pi forwards camera images. The FPGA runs the control loop.
+\end{frame}
+
+\agendaframe{5}
 
 \end{document}
