@@ -606,37 +606,6 @@ pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries
   \end{tikzpicture}}
 \end{frame}
 
-\begin{frame}{From SAC to DWC}
-  \centering
-  \resizebox{\linewidth}{!}{%
-    \begin{tikzpicture}[dwc diagram]
-      \path[use as bounding box] (1,1) rectangle (31,14.8);
-      \node[box=ink,minimum width=4.8cm] (obs) at (3.4,10.6){87-D input};
-      \node[box=slate] (teacher) at (12,13.1){SAC Teacher};
-      \node[box=leaf] (student) at (12,8.1){DWC Student};
-      \node[box=slate,fill=white] (ta) at (20.3,13.1){Teacher Action};
-      \node[box=leaf,fill=white] (sa) at (20.3,8.1){Student Action};
-      \node[box=ink,minimum width=4.6cm] (loss) at (28.7,10.6){MSE Loss};
-      \node[box=ochre,minimum width=7cm] (rollout) at (12,3.95){MuJoCo Rollout};
-      % Training: the same observation goes to both, and the error changes only the student.
-      \draw[dwc wire=ink] (obs.east)--++(1.2,0)|-(teacher.west);
-      \draw[dwc wire=ink] (obs.east)--++(1.2,0)|-(student.west);
-      \draw[dwc wire=slate] (teacher)--(ta);
-      \draw[dwc wire=leaf] (student)--(sa);
-      \draw[dwc wire=slate] (ta.east)-|(loss.north);
-      \draw[dwc wire=leaf] (sa.east)-|([xshift=-1.1cm]loss.south);
-      \draw[dwc wire=leaf,dashed] ([xshift=1.1cm]loss.south)|-(20.3,6.05)-|([xshift=1.3cm]student.south);
-      \node[pill=leaf] at (20.3,6.05){Update};
-      % DAgger: the student drives, and what it saw becomes new training data.
-      \draw[dwc wire=ochre] ([xshift=-1.3cm]student.south)--([xshift=-1.3cm]rollout.north);
-      \draw[dwc wire=ochre,dashed] (rollout.west)-|(obs.south);
-      \node[pill=ochre] at (3.4,6.6){DAgger};
-      \foreach \y/\c/\who/\what in {4.65/slate/SAC Teacher/Frozen,3.9/leaf/DWC Student/Trainable,3.15/ochre/DAgger/SAC labels student states}{
-        \fill[\c,rounded corners=1.5pt] (20.1,\y-.08) rectangle ++(.4,.4);
-      \node[small,anchor=mid west] at (20.7,\y){\textbf{\who} · \what};}
-  \end{tikzpicture}}
-\end{frame}
-
 \begin{frame}{Learning the DWC Truth Tables and Wiring}
   \centering
   \resizebox{\linewidth}{!}{%
@@ -688,6 +657,37 @@ pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries
       \draw[axis] (24.7,2.25)--(30.7,2.25);
       \draw[curve] (25.1,.65)--(30.3,3.85);
       \node[above left] at (27.7,3.05){$y=\theta$};
+  \end{tikzpicture}}
+\end{frame}
+
+\begin{frame}{From SAC to DWC}
+  \centering
+  \resizebox{\linewidth}{!}{%
+    \begin{tikzpicture}[dwc diagram]
+      \path[use as bounding box] (1,1) rectangle (31,14.8);
+      \node[box=ink,minimum width=4.8cm] (obs) at (3.4,10.6){87-D input};
+      \node[box=slate] (teacher) at (12,13.1){SAC Teacher};
+      \node[box=leaf] (student) at (12,8.1){DWC Student};
+      \node[box=slate,fill=white] (ta) at (20.3,13.1){Teacher Action};
+      \node[box=leaf,fill=white] (sa) at (20.3,8.1){Student Action};
+      \node[box=ink,minimum width=4.6cm] (loss) at (28.7,10.6){MSE Loss};
+      \node[box=ochre,minimum width=7cm] (rollout) at (12,3.95){MuJoCo Rollout};
+      % Training: the same observation goes to both, and the error changes only the student.
+      \draw[dwc wire=ink] (obs.east)--++(1.2,0)|-(teacher.west);
+      \draw[dwc wire=ink] (obs.east)--++(1.2,0)|-(student.west);
+      \draw[dwc wire=slate] (teacher)--(ta);
+      \draw[dwc wire=leaf] (student)--(sa);
+      \draw[dwc wire=slate] (ta.east)-|(loss.north);
+      \draw[dwc wire=leaf] (sa.east)-|([xshift=-1.1cm]loss.south);
+      \draw[dwc wire=leaf,dashed] ([xshift=1.1cm]loss.south)|-(20.3,6.05)-|([xshift=1.3cm]student.south);
+      \node[pill=leaf] at (20.3,6.05){Update};
+      % DAgger: the student drives, and what it saw becomes new training data.
+      \draw[dwc wire=ochre] ([xshift=-1.3cm]student.south)--([xshift=-1.3cm]rollout.north);
+      \draw[dwc wire=ochre,dashed] (rollout.west)-|(obs.south);
+      \node[pill=ochre] at (3.4,6.6){DAgger};
+      \foreach \y/\c/\who/\what in {4.65/slate/SAC Teacher/Frozen,3.9/leaf/DWC Student/Trainable,3.15/ochre/DAgger/SAC labels student states}{
+        \fill[\c,rounded corners=1.5pt] (20.1,\y-.08) rectangle ++(.4,.4);
+      \node[small,anchor=mid west] at (20.7,\y){\textbf{\who} · \what};}
   \end{tikzpicture}}
 \end{frame}
 
