@@ -358,7 +358,9 @@ pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries
 \tikzset{gait arrow/.style={-{Stealth[length=2.5mm]},thick,draw=ink}}
 \begin{frame}{What Is Soft Actor-Critic (SAC)?}
   \centering
-  SAC learns which gaits work by trying them in simulation.\par\bigskip
+  SAC is an \textbf{off-policy reinforcement learning} algorithm.\\
+  It reuses experience from past interactions with the environment\\
+  to update the actor and both critics.\par\bigskip
   \begin{tikzpicture}[font=\small,line cap=round]
     % A set of gait controls for the actor; one value gauge for the critics.
     \fill[leaf!8] (0,0) circle (1.0);
@@ -381,20 +383,19 @@ pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries
 
 \begin{frame}{How Does the Snake Choose a Gait?}
   \centering
-  \begin{tikzpicture}[font=\small,align=center]
-    \node[inner sep=0pt] (photo) at (0,0) {\includegraphics[width=6.6cm]{images/flattened.png}};
+  \begin{tikzpicture}[font=\small,align=center,
+      controller/.style={draw=leaf,fill=leaf!7,rounded corners=4pt,
+      minimum height=1.4cm,minimum width=2.5cm,font=\small\bfseries}]
+    \node[inner sep=0pt] (photo) at (0,0) {\includegraphics[width=5.6cm]{images/flattened.png}};
     \node[above=4pt] at (photo.north) {\textbf{Overhead Camera}};
     \node[below=4pt] at (photo.south) {Snake pose and obstacles};
-    \node[draw=leaf,fill=leaf!7,rounded corners=4pt,minimum height=1.4cm,
-    minimum width=2.5cm] (policy) at (5.4,0) {\textbf{Learned}\\\textbf{Policy}};
-    \node (route) at (5.4,1.8) {Next waypoints};
+    \node[controller] (policy) at (5,0) {SAC Policy};
+    \node (route) at (5,1.8) {Next waypoints};
     \draw[gait arrow] (photo.east)--(policy.west);
     \draw[gait arrow] (route)--(policy);
-    \node[align=left,anchor=west] (params) at (7.3,0)
-    {\textbf{Gait Settings}\\[4pt]Frequency\\Amplitude\\Phase lag\\Steering bias};
-    \draw[gait arrow] (policy)--(params);
+    \node[controller] (cpg) at (9.8,0) {CPG};
+    \draw[gait arrow] (policy)--node[above] {$R,\ \omega,\ \theta,\ \delta$} (cpg);
   \end{tikzpicture}\par\bigskip
-  The 87 inputs include distances to obstacles in seven directions.
 \end{frame}
 
 \begin{frame}{How Does a Central Pattern Generator (CPG) Move the Snake?}
@@ -484,7 +485,6 @@ pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries
       \foreach \y/\c/\who/\what in {4.65/slate/SAC Teacher/Frozen,3.9/leaf/DWC Student/Trainable,3.15/ochre/DAgger/SAC labels student states}{
         \fill[\c,rounded corners=1.5pt] (20.1,\y-.08) rectangle ++(.4,.4);
       \node[small,anchor=mid west] at (20.7,\y){\textbf{\who} · \what};}
-      \takeaway{The DWC learns to match the four gait commands from the trained SAC policy.}
   \end{tikzpicture}}
 \end{frame}
 
@@ -557,18 +557,20 @@ pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries
   \centering
   \resizebox{\linewidth}{!}{%
     \begin{tikzpicture}[dwc diagram]
-      \path[use as bounding box] (1,1) rectangle (31,14.8);
-      \tikzset{points/.style={anchor=north west,align=flush left,inner sep=0pt,text width=14.4cm},
-        left head/.style={head,anchor=base west,inner sep=0pt},
-      formula/.style={anchor=base,inner sep=0pt,font=\sizeat{24.88}}}
-      \foreach \x/\title/\first/\second/\formula/\note in {
-        1/Learnable Truth Tables/Maintain 64 trainable real-valued parameters per~LUT6./Binarize the parameters during the forward pass./{$T_i=\mathbf{1}[\theta_i\geq 0]$}/64-bit truth table,
-      16.6/Learnable Wiring/Assign trainable scores to 8 candidate connections per input./Select the highest-scoring connection./{$j=\arg\max_i\, w_i$}/One selected connection per input pin}{
-        \node[left head,text=leaf] at (\x,14){\title};
-        \node[points] at (\x,13.35){\point{\first}\vspace{2mm}\point{\second}};
+      \path[use as bounding box] (1,0) rectangle (31,14.8);
+      \tikzset{left head/.style={head,anchor=base west,inner sep=0pt},
+        formula/.style={anchor=base,inner sep=0pt,font=\sizeat{24.88}},
+        axis/.style={draw=ink!50,line width=1.2pt},
+        curve/.style={draw=leaf,line width=3.5pt}}
+      \begin{scope}[shift={(16,6.3)},scale=.92,shift={(-16,-5)},transform shape]
+      \foreach \x/\title/\description/\formula/\note in {
+        1/Learnable Truth Tables/Train 64 values per LUT6./{$T_i=\mathbf{1}[\theta_i\geq 0]$}/64-bit truth table,
+        16.6/Learnable Wiring/Score 8 candidates per input pin./{$j=\arg\max_i\, w_i$}/Select the highest score.}{
+        \node[left head,text=leaf] at (\x,13){\title};
+        \node[anchor=west,inner sep=0pt] at (\x,11.82){\description};
         \draw[leaf,thick,fill=leaf!3,rounded corners=4pt] (\x,5) rectangle ++(14.4,5.5);
         \node[formula] at (\x+7.2,9.35){\formula};
-      \node at (\x+7.2,5.65){\note};}
+        \node at (\x+7.2,5.65){\note};}
       % Left card: the first entries of one table.
       \foreach \bit [count=\i] in {0,1,1,0,1,0}{
         \ifnum\bit=1\def\shade{leaf}\def\digit{white}\else\def\shade{leaf!12}\def\digit{ink}\fi
@@ -582,10 +584,26 @@ pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries
       \fill[ink!35] ({19.3+\i},8.45) circle(.19);}
       \draw[leaf,line width=2.4pt] (24.3,8.45)--(pin.north);
       \fill[leaf] (24.3,8.45) circle(.24);
-      \draw[rulegray] (1,4.5)--(31,4.5);
-      \node[left head] at (1,3.5){Straight-Through Estimator (STE)};
-      \node[points,text width=30cm] at (1,2.98){\point{\textbf{Forward:} Discrete binary values and connections.}%
-      \point{\textbf{Backward:} Approximate gradients enable parameter updates.}};
+      \end{scope}
+      \draw[rulegray] (1,5.75)--(31,5.75);
+      \node[left head] at (1,4.55){Straight-Through Estimator (STE)};
+      \node[anchor=west,align=left,inner sep=0pt] at (1,2.65)
+        {\textbf{Forward:} Use binary entries and discrete wires.\\[6pt]
+         \textbf{Backward:} Pass gradients through the\\
+         threshold as if it were the identity function.};
+      \foreach \x/\label in {20/Forward,27.7/Backward}{
+        \node[head,text=leaf] at (\x,4.8){\label};
+        \draw[axis] (\x,0.55)--(\x,4);
+        }
+      \node[below] at (23,1.05){$\theta$};
+      \node[below] at (30.7,2.25){$\theta$};
+      \draw[axis] (17,1.05)--(23,1.05);
+      \draw[curve] (17,1.05)--(20,1.05)--(20,3.55)--(23,3.55);
+      \node[below left] at (20,1.05){0};
+      \node[left] at (20,3.55){1};
+      \draw[axis] (24.7,2.25)--(30.7,2.25);
+      \draw[curve] (25.1,.65)--(30.3,3.85);
+      \node[above left] at (27.7,3.05){$y=\theta$};
   \end{tikzpicture}}
 \end{frame}
 
