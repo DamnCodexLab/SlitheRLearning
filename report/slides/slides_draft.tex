@@ -497,38 +497,7 @@ pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries
 
 \motionworkflow{3}
 
-\begin{frame}{From SAC to DWC}
-  \centering
-  \resizebox{\linewidth}{!}{%
-    \begin{tikzpicture}[dwc diagram]
-      \path[use as bounding box] (1,1) rectangle (31,14.8);
-      \node[box=ink,minimum width=4.8cm] (obs) at (3.4,10.6){87-D input};
-      \node[box=slate] (teacher) at (12,13.1){SAC Teacher};
-      \node[box=leaf] (student) at (12,8.1){DWC Student};
-      \node[box=slate,fill=white] (ta) at (20.3,13.1){Teacher Action};
-      \node[box=leaf,fill=white] (sa) at (20.3,8.1){Student Action};
-      \node[box=ink,minimum width=4.6cm] (loss) at (28.7,10.6){MSE Loss};
-      \node[box=ochre,minimum width=7cm] (rollout) at (12,3.95){MuJoCo Rollout};
-      % Training: the same observation goes to both, and the error changes only the student.
-      \draw[dwc wire=ink] (obs.east)--++(1.2,0)|-(teacher.west);
-      \draw[dwc wire=ink] (obs.east)--++(1.2,0)|-(student.west);
-      \draw[dwc wire=slate] (teacher)--(ta);
-      \draw[dwc wire=leaf] (student)--(sa);
-      \draw[dwc wire=slate] (ta.east)-|(loss.north);
-      \draw[dwc wire=leaf] (sa.east)-|([xshift=-1.1cm]loss.south);
-      \draw[dwc wire=leaf,dashed] ([xshift=1.1cm]loss.south)|-(20.3,6.05)-|([xshift=1.3cm]student.south);
-      \node[pill=leaf] at (20.3,6.05){Update};
-      % DAgger: the student drives, and what it saw becomes new training data.
-      \draw[dwc wire=ochre] ([xshift=-1.3cm]student.south)--([xshift=-1.3cm]rollout.north);
-      \draw[dwc wire=ochre,dashed] (rollout.west)-|(obs.south);
-      \node[pill=ochre] at (3.4,6.6){DAgger};
-      \foreach \y/\c/\who/\what in {4.65/slate/SAC Teacher/Frozen,3.9/leaf/DWC Student/Trainable,3.15/ochre/DAgger/SAC labels student states}{
-        \fill[\c,rounded corners=1.5pt] (20.1,\y-.08) rectangle ++(.4,.4);
-      \node[small,anchor=mid west] at (20.7,\y){\textbf{\who} · \what};}
-  \end{tikzpicture}}
-\end{frame}
-
-\begin{frame}{What Is a Differentiable Weightless Controller (DWC)?}
+\begin{frame}{Differentiable Weightless Controller (DWC)?}
   \centering
   \begin{tikzpicture}[font=\normalsize,line cap=round]
     \node at (-4,2.1) {Input bits};
@@ -552,7 +521,7 @@ pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries
   \href{https://arxiv.org/abs/2512.01467}{arXiv:2512.01467}}
 \end{frame}
 
-\begin{frame}{Why DWC?}
+\begin{frame}{MLP vs. DWC}
   \centering
   \resizebox{\linewidth}{!}{%
     \begin{tikzpicture}[dwc diagram]
@@ -590,6 +559,37 @@ pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries
       (d2-3.east)--(27.3,8.02)--(rom.west);
       \node[font=\sizeat{19}] at (16,2.33){The DWC implements the gait policy with comparisons, lookups and bit counts.};
       \dwcpaper
+  \end{tikzpicture}}
+\end{frame}
+
+\begin{frame}{From SAC to DWC}
+  \centering
+  \resizebox{\linewidth}{!}{%
+    \begin{tikzpicture}[dwc diagram]
+      \path[use as bounding box] (1,1) rectangle (31,14.8);
+      \node[box=ink,minimum width=4.8cm] (obs) at (3.4,10.6){87-D input};
+      \node[box=slate] (teacher) at (12,13.1){SAC Teacher};
+      \node[box=leaf] (student) at (12,8.1){DWC Student};
+      \node[box=slate,fill=white] (ta) at (20.3,13.1){Teacher Action};
+      \node[box=leaf,fill=white] (sa) at (20.3,8.1){Student Action};
+      \node[box=ink,minimum width=4.6cm] (loss) at (28.7,10.6){MSE Loss};
+      \node[box=ochre,minimum width=7cm] (rollout) at (12,3.95){MuJoCo Rollout};
+      % Training: the same observation goes to both, and the error changes only the student.
+      \draw[dwc wire=ink] (obs.east)--++(1.2,0)|-(teacher.west);
+      \draw[dwc wire=ink] (obs.east)--++(1.2,0)|-(student.west);
+      \draw[dwc wire=slate] (teacher)--(ta);
+      \draw[dwc wire=leaf] (student)--(sa);
+      \draw[dwc wire=slate] (ta.east)-|(loss.north);
+      \draw[dwc wire=leaf] (sa.east)-|([xshift=-1.1cm]loss.south);
+      \draw[dwc wire=leaf,dashed] ([xshift=1.1cm]loss.south)|-(20.3,6.05)-|([xshift=1.3cm]student.south);
+      \node[pill=leaf] at (20.3,6.05){Update};
+      % DAgger: the student drives, and what it saw becomes new training data.
+      \draw[dwc wire=ochre] ([xshift=-1.3cm]student.south)--([xshift=-1.3cm]rollout.north);
+      \draw[dwc wire=ochre,dashed] (rollout.west)-|(obs.south);
+      \node[pill=ochre] at (3.4,6.6){DAgger};
+      \foreach \y/\c/\who/\what in {4.65/slate/SAC Teacher/Frozen,3.9/leaf/DWC Student/Trainable,3.15/ochre/DAgger/SAC labels student states}{
+        \fill[\c,rounded corners=1.5pt] (20.1,\y-.08) rectangle ++(.4,.4);
+      \node[small,anchor=mid west] at (20.7,\y){\textbf{\who} · \what};}
   \end{tikzpicture}}
 \end{frame}
 
@@ -687,7 +687,7 @@ pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries
       \node[small] at (29.25,{11.05-.8*\i}){\name};}
       \foreach \a/\b in {4.25/5.5,8.95/10.85,17.3/19.45,22.55/23.95,26.65/28.1}{\draw[flow,very thick](\a,10.05)--(\b,10.05);}
       % One sentence per component, under the stage it belongs to.
-      \foreach \x/\w/\name/\text in {1/8.2/Thermometer Encoding/Compare each value against 63~thresholds.,
+      \foreach \x/\w/\name/\text in {1/8.2/Thermometer Encoding/Compare each value against 63~threshold.,
         10/8/LUT6/Use six selected bits to look up one output bit.,
         18.8/6.2/Popcount/Count the ones in each group of 64 bits.,
       25.9/5.1/ROM/Map each count to an action value.}{
