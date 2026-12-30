@@ -228,7 +228,24 @@ pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries
 
 \begin{frame}{Hardware Design}
   \centering
-  \includegraphics[height=6.5cm]{images/hardware-exploded.png}\par
+  \begin{tikzpicture}[scale=.74,y=-1cm,font=\small,line cap=round]
+    % Clip the labels baked into the PNG. One unit is 100 pixels from the top left.
+    \begin{scope}
+      \clip (0,.25) -| (11.15,1.55) -| (11.75,7.05) -| (5,8.6)
+      -| (0,2.55) -- (2.78,2.55) -- (3.04,1.93) -- (0,1.93) -- cycle;
+      \node[anchor=north west,inner sep=0pt,transform shape] at (0,0)
+      {\includegraphics[width=14.45cm]{images/hardware-exploded.png}};
+    \end{scope}
+    \foreach \labeltext/\side/\x/\y/\px/\py in {
+      Body rib/east/.25/2.25/2.92/2.25,
+      Passive wheels/east/.25/5.65/1.65/7.05,
+      MG90S servo/west/12.3/2.25/11.13/2.25,
+    Coupler/west/12.3/5.65/10.95/5.65}{
+      \node[anchor=\side] at (\x,\y) {\labeltext};
+      \draw[slate,semithick] (\x,\y) -- (\px,\py);
+      \filldraw[fill=slate,draw=white,semithick] (\px,\py) circle[radius=3.5pt];
+    }
+  \end{tikzpicture}\par\smallskip
   {\scriptsize Mechanical design adapted from
   \href{https://www.thingiverse.com/thing:4812686}{Slitherbot by mvipin (CC BY)}.}
 \end{frame}
