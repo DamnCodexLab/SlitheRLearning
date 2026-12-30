@@ -116,7 +116,7 @@
 \begin{center}
   {\large \bfseries Digital Circuits Lab} \\
   \vspace{1em}
-  {\Large \bfseries Final Project Report} \\
+  {\Large \bfseries FPGA-Based Visual Navigation for a Snake Robot} \\
   \vspace{0.5em}
   {\large \bfseries Team 12} \\
 
@@ -148,13 +148,17 @@
 % --------------------------------------------------------------
 \section{Introduction}
 
-機器蛇由多個關節串聯而成，細長的身體能沿著狹窄通道彎曲前進，因而具有災害搜救與工業檢測等應用潛力~\cite{moosavi2025snake}。在平面上，機器蛇可藉由側向蜿蜒（lateral undulation）前進。相鄰關節依序擺動，使彎曲的波形沿蛇身傳遞，再利用縱向與橫向的摩擦力差異產生推進力。當通道連續轉彎時，控制器必須在維持關節協調的同時，根據蛇身與通道的相對位置調整步態。
+本專題以 Nexys A7-100T FPGA 實作八關節機器蛇的視覺導航控制器。機器蛇要根據俯視相機拍到的畫面，沿著木條圍成的迷宮通道抵達指定圓片。機器蛇在直行時，蛇頭也會隨著步態左右擺動。到了彎道，控制器必須從擺動中判斷實際的行進方向，才能決定何時開始轉彎以及轉向的幅度。
 
-Jiang 等人~\cite{jiang2023hierarchical} 將機器蛇導航分為全域路徑規劃、局部導航、步態生成與步態追蹤四個層次。全域規劃器沿路徑選取一系列中繼點（waypoints）。研究團隊以強化學習（reinforcement learning, RL）訓練局部導航策略，使其能根據中繼點的相對位置調整中央模式產生器（central pattern generator, CPG）的參數。由於 CPG 負責產生各關節的週期性運動，策略只需決定如何改變步態。該研究以 COBRA 機器蛇的模擬模型驗證了此架構在迷宮中的導航能力。
+視覺導航與關節控制對時間的要求不同。若影像在處理過程中排隊，控制器看到蛇頭接近彎道時，機器蛇可能已經錯過轉向的位置。另一方面，即使下一張影像還沒到，控制器仍須每 20 ms 更新八個關節的目標角度，讓各關節依序擺動。
 
-將這套分層控制方法應用於實體機器蛇時，輪子與地面的摩擦力及伺服馬達的響應會影響每個步態週期的前進距離與轉向幅度。此外，蛇頭在直行時也會左右擺動，而相機影像到達控制器時，蛇身已移至新的位置。如何從延遲的影像中區分週期性擺動與實際的航向變化，是利用視覺回授控制機器蛇轉彎的關鍵。在 FPGA 上實作時，控制器還需在有限的邏輯與記憶體資源下處理影像、執行策略推論並定期更新關節命令。
+FPGA 可以讓影像處理與關節控制各自運作，並用硬體計時維持固定的馬達更新週期。為了在有限的邏輯與記憶體下實作整套控制器，我們依各項工作的時間需求分配硬體資源。需要跟上像素輸入速度的運算採用平行電路，更新較慢的導航策略則可在兩次決策之間重複使用同一組電路。
 
-本研究以 Nexys A7-100T 控制八關節機器蛇，目標是沿木條隔出的迷宮通道抵達指定圓片。如圖~\ref{fig:snake-overview} 所示，策略依視覺與路徑資訊調整步態，再由 CPG 產生關節角度。我們以實體量測校準由 CAD 網格建立的 MuJoCo~\cite{mujoco} 模型，在模擬中訓練 Soft Actor-Critic（SAC）策略，再將其蒸餾為可在 FPGA 上查表推論的 Differentiable Weightless Controller（DWC）。
+\section{Mapping the Navigation Policy to FPGA Logic}
+
+\subsection{Control Interface}
+
+機器蛇靠相鄰關節依序擺動，利用被動輪縱向與橫向的摩擦力差異前進~\cite{moosavi2025snake}。我們採用 Jiang 等人~\cite{jiang2023hierarchical} 的分層控制方式，將導航與關節控制分開。如圖~\ref{fig:snake-overview} 所示，策略根據蛇身與中繼點的相對位置調整四個步態參數，中央模式產生器（central pattern generator, CPG）負責維持八個關節的相位關係。
 
 \begin{figure}[htbp]
   \centering
@@ -164,22 +168,8 @@ Jiang 等人~\cite{jiang2023hierarchical} 將機器蛇導航分為全域路徑�
   \label{fig:snake-overview}
 \end{figure}
 
-\section{Background}
+我們以實體量測校準由 CAD 網格建立的 MuJoCo~\cite{mujoco} 模型，並以 Stable-Baselines3~\cite{sb3} 在模擬中訓練 Soft Actor-Critic（SAC）~\cite{haarnoja2018,haarnoja2018apps}。訓練後，我們固定 Actor 的權重，將它對每筆觀測輸出的振幅 $R$、角頻率 $\omega$、相鄰關節相位差 $\theta$ 與轉向偏移量 $\delta$ 作為標註，訓練可在板上查表推論的 Differentiable Weightless Controller（DWC）。
 
-\subsection{Soft Actor-Critic}
-\label{sec:sac}
-
-Soft Actor-Critic（SAC）~\cite{haarnoja2018,haarnoja2018apps} 是適用於連續動作的 off-policy 強化學習演算法。它將過去與環境互動的紀錄存入重播緩衝區（replay buffer）$\mathcal D$，並反覆從中取樣更新網路。每筆互動資料可使用多次，適合模擬成本較高的機器人任務。
-
-SAC 包含一個 Actor 與兩個 Critic。Actor 根據觀測 $\mathbf o$ 輸出動作 $\mathbf a$ 的機率分布 $\pi(\mathbf a\mid\mathbf o)$，Critic 則估計動作的長期報酬 $Q_i(\mathbf o,\mathbf a)$。Actor 最小化
-\begin{equation}
-  J_\pi=\mathbb E_{\mathbf o\sim\mathcal D,\,\mathbf a\sim\pi}
-  \left[\alpha\log\pi(\mathbf a\mid\mathbf o)-\min_{i=1,2}Q_i(\mathbf o,\mathbf a)\right].
-  \label{eq:sac}
-\end{equation}
-第二項使 Actor 偏好評分較高的動作，取兩個 Critic 的較小值可減輕高估。第一項鼓勵策略保持隨機性，由溫度係數 $\alpha$ 調整探索的程度。訓練完成後只保留 Actor，並以分布的平均值作為確定性動作。
-
-Actor 使用 Stable-Baselines3~\cite{sb3} 訓練，含兩層各 256 個神經元的隱藏層。每秒根據 87 維觀測輸出振幅 $R$、角頻率 $\omega$、相鄰關節的相位差 $\theta$ 與轉向偏移量 $\delta$。
 \subsection{Central Pattern Generator}
 \label{sec:cpg}
 
@@ -204,9 +194,9 @@ Actor 使用 Stable-Baselines3~\cite{sb3} 訓練，含兩層各 256 個神經元
 
 \subsubsection{From Multiplication to Lookup}
 
-SAC 的 Actor 是多層感知器（multilayer perceptron, MLP）。單次推論需使用 $87\times256+256\times256+256\times4=88{,}832$ 個權重，每個權重對應一次乘加運算。以 32 位元浮點數儲存時，權重約占 $347\,\mathrm{KiB}$。同一片 FPGA 還需容納影像解碼與追蹤電路，因此我們希望以更少的運算與記憶體執行策略。
+SAC 的 Actor 是多層感知器（multilayer perceptron, MLP），含兩層各 256 個神經元的隱藏層。單次推論需使用 $87\times256+256\times256+256\times4=88{,}832$ 個權重，每個權重對應一次乘加運算。以 32 位元浮點數儲存時，權重約占 $347\,\mathrm{KiB}$。同一片 FPGA 還需容納影像解碼與追蹤電路，因此我們希望以更少的運算與記憶體執行策略。
 
-無權重神經網路（weightless neural network）以查找表（lookup table, LUT）取代帶有權重的神經元。每個神經元只讀取前一層的少數位元，將其組成位址後查出一個輸出位元。Bacellar 等人~\cite{bacellar2024} 提出可微分的訓練方法，使真值表與連線都能以梯度學習。Kresse 與 Lampert~\cite{kresse2026} 進一步加入適合連續觀測的輸入編碼與連續動作的輸出解碼，提出 Differentiable Weightless Controller（DWC）。在他們測試的五項 MuJoCo 任務中，DWC 除 HalfCheetah 外，報酬皆與全精度網路相近。
+無權重神經網路（weightless neural network）以查找表（lookup table, LUT）取代帶有權重的神經元。每個神經元只讀取前一層的少數位元，將其組成位址後查出一個輸出位元。Bacellar 等人~\cite{bacellar2024} 提出可微分的訓練方法，使真值表與連線都能以梯度學習。Kresse 與 Lampert~\cite{kresse2026} 進一步加入適合連續觀測的輸入編碼與連續動作的輸出解碼，提出 Differentiable Weightless Controller（DWC）。我們在電腦上學習真值表與連線，匯出後將兩者存入 BRAM。模型中的 LUT6 代表六輸入的布林函數，實作時可讓多個函數共用同一組查表電路。
 
 \subsubsection{Inference}
 
@@ -234,48 +224,34 @@ SAC 的 Actor 是多層感知器（multilayer perceptron, MLP）。單次推論�
 \end{equation}
 其中 $\lambda_m$ 與 $\beta_m$ 為可訓練的參數。由於 $c_m$ 只有 0 至 64 共 65 種可能，我們在建置電路前先算出所有結果，存成動作表。推論時只需計數與查表，不必計算指數或雙曲正切。
 
-\subsubsection{Learning Truth Tables and Wiring}
-
-訓練的對象是真值表的內容與 LUT 的連線。每個真值表的 64 個表項各對應一個實數參數 $\theta_i$，前向運算時依正負號轉為位元 $\mathcal T_i=\mathbf 1[\theta_i\ge0]$。每個輸入端另有八個候選來源，各有一個分數 $w_i$，前向運算時選用分數最高者。
-門檻函數的導數幾乎處處為零，無法直接用於梯度下降。因此反向傳播採用 straight-through estimator（STE），將門檻函數視為恆等函數，使梯度能更新被讀取的表項。連線的梯度則由八個候選來源的分數經 softmax 加權後估計。為了將梯度傳回前一層，我們固定位址中的其他位元，比較某一位元為 1 與 0 時對應的表項，
-\begin{equation}
-  \frac{\partial y}{\partial z_\ell}\approx p(\theta_{h_1})-p(\theta_{h_0}),\qquad
-  p(\theta)=\frac{\operatorname{clip}(\theta,-1,1)+1}{2},
-  \label{eq:fd}
-\end{equation}
-其中 $h_1$ 與 $h_0$ 為該位元分別設為 1 與 0 時的位址。此差值反映改變一個輸入位元對輸出的影響。原論文使用 extended finite difference 彙整所有位址的貢獻，我們則自行實作上述的局部差分與八選一連線，使模型能在 CPU 上訓練。
-
-\subsubsection{Distillation from SAC}
-\label{sec:distill}
-
-我們採用策略蒸餾~\cite{rusu2015}，固定 SAC 教師的權重，讓 DWC 學生對同一觀測輸出相近的動作。訓練目標為兩者動作的均方誤差
-\begin{equation}
-  \mathcal L=\frac1{4N}\sum_{n=1}^{N}\sum_{m=1}^{4}
-  \left[\hat a_m(\mathbf o_n)-a_m^{\mathrm{SAC}}(\mathbf o_n)\right]^2 .
-\end{equation}
-
-若只使用教師走過的軌跡，學生稍微偏離路線後便會遇到訓練資料中沒有的狀態，誤差可能逐步累積。我們依照 DAgger~\cite{ross2011} 的作法，讓離散化後的學生實際控制模擬中的機器蛇，再由教師標註這些狀態的正確動作，加入資料集後繼續訓練。
-
 \subsubsection{Hardware Cost}
 
-匯出模型時，每個輸入端只保留選中的來源，每個表項只保留一個位元。兩層真值表共需 $2\times256\times64=32{,}768$ 位元，即 $4\,\mathrm{KiB}$。四張動作表各有 65 個 16 位元的值，共 520 位元組。第一層最多使用 $256\times6=1{,}536$ 個比較結果，硬體只需計算選中的比較，不必產生全部 5,481 個位元。加上索引與門檻，模型可存入三個 block RAM（BRAM）。第~\ref{sec:dwc} 節說明對應的電路。
+匯出模型時，每個輸入端只保留選中的來源，每個表項只保留一個位元。兩層真值表共需 $2\times256\times64=32{,}768$ 位元，即 $4\,\mathrm{KiB}$。四張動作表各有 65 個 16 位元的值，共 520 位元組。第一層最多使用 $256\times6=1{,}536$ 個比較結果，硬體只需計算選中的比較，不必產生全部 5,481 個位元。加上索引與門檻，模型可存入三個 BRAM。第~\ref{sec:dwc} 節說明對應的電路。
 
+\clearpage
 \section{System Architecture}
 \label{sec:arch}
 
 \subsection{Primary Data Path}
 \label{sec:primary}
 
-機器蛇由八個伺服馬達關節與十六個被動輪組成，機構改自開源設計 Slitherbot~\cite{slitherbot}。圖~\ref{fig:overview} 為系統的主要資料路徑。俯視相機拍攝機器蛇與目標，Raspberry Pi 將每張 JPEG 影像經乙太網路轉送至 Nexys A7-100T。後續的影像處理、策略推論與伺服控制皆在 FPGA 上完成。
+機器蛇由八個伺服馬達關節與十六個被動輪組成，機構改自開源設計 Slitherbot~\cite{slitherbot}。如圖~\ref{fig:overview} 所示，Raspberry Pi 透過乙太網路轉送俯視相機的 JPEG 影像。從接收影像到輸出八路伺服脈波，資料在 FPGA 內依序經過三個時脈域。
 
-\begin{figure}[!htbp]
+\begin{figure}[H]
   \centering
   \includegraphics[width=\linewidth]{overview.pdf}
   \caption{FPGA 上的主要資料路徑。實線為資料與狀態，虛線為控制訊號。}
   \label{fig:overview}
 \end{figure}
 
-各模組以三種時脈運作。乙太網路接收端使用 50 MHz，影像電路與 MicroBlaze V 處理器使用 80 MHz，DWC 與 CPG 使用 100 MHz。Frame selector 只將處理器要求的影像寫入遮罩。處理器經晶片內的 UART 與 DWC 交換觀測、動作及步態狀態。
+\textbf{50 MHz 至 80 MHz。}
+乙太網路接收端每 80 ns 最多收到一個位元組。每有新資料，接收端便翻轉一次旗標，80 MHz 端以三級暫存器取樣旗標，當後兩級的值不同時便將資料寫入環形緩衝區。接收端在檢查封包期間先寫入資料，通過 CRC-32 後才更新 JPEG 解碼器可讀的範圍。若檢查失敗，寫入指標退回上一個有效位置，該張影像作廢。
+
+\textbf{80 MHz 影像處理。}
+MicroBlaze V 選取下一張影像。解碼器、像素轉換電路與遮罩加速器依序把壓縮資料轉成可供追蹤的統計值。韌體透過記憶體映射暫存器下達遮罩指令，等候忙碌旗標清除，再讀回格數與座標和。
+
+\textbf{80 MHz 至 100 MHz。}
+處理器透過晶片內的 UART 將觀測送給 DWC。推論電路將四個參數直接寫入步態記憶體，CPG 依自己的計時器更新關節。處理器也經由同一介面讀回步態狀態，供下一次航向估計使用。
 
 \subsection{Streaming Image Processing}
 \label{sec:stream}
@@ -290,7 +266,7 @@ SAC 的 Actor 是多層感知器（multilayer perceptron, MLP）。單次推論�
 \end{figure}
 
 \textbf{接收與解碼。}
-每個乙太網路封包攜帶 1,024 位元組的資料。接收電路逐位元組計算 CRC-32，檢查通過後才將該包資料開放給解碼器，否則捨棄該張影像其餘的部分。JPEG 解碼器依序執行 Huffman 解碼、反量化與二維 IDCT，並以雙緩衝連接相鄰兩級，使各級能同時處理不同的區塊。
+每個乙太網路封包攜帶 1,024 位元組的資料。JPEG 解碼器依序執行 Huffman 解碼、反量化與二維 IDCT，並以雙緩衝連接相鄰兩級，使各級能同時處理不同的區塊。
 
 \textbf{像素轉換。}
 一張 $1920\times1080$ 的 24 位元影像約需 6.22 MB，遠大於 FPGA 上的 BRAM 容量。追蹤只需要知道各物件位於地面的哪些位置，因此我們不儲存 RGB 影像，而是在解碼的同時完成分類與座標轉換。如圖~\ref{fig:pixel} 所示，pixel mapper 每個時脈週期處理一對相鄰像素，並分成兩條平行的路徑。
@@ -306,7 +282,7 @@ SAC 的 Actor 是多層感知器（multilayer perceptron, MLP）。單次推論�
   \item \textbf{顏色分類。}電路求出 RGB 的最大值與最小值，再依 HSV 的範圍判斷像素屬於蛇身、頭部標記或目標。色相與飽和度的比較改以交叉相乘完成，不需要除法器。
   \item \textbf{座標轉換。}校正表每隔 32 個像素記錄一個地面座標，內容已包含鏡頭變形與透視。四組記憶體同時讀出周圍的四個校正點，再以雙線性內插求得像素所在的格子。
 \end{itemize}
-地面分成 $512\times320$ 格，每格邊長 5 mm。每張遮罩以一個位元表示一格，三張共約 61 KB。
+地面分成 $512\times320$ 格，每格邊長 5 mm。每張遮罩以一個位元表示一格，三張合計 60 KiB，約為原始 RGB 畫面的百分之一。每張遮罩分成 16 組記憶體，寫入時以像素座標選取單一位元，讀取時每組同時送出 32 位元，合併成下一級所需的 512 位元。
 
 \subsection{Mask Accelerator}
 \label{sec:mask}
@@ -318,9 +294,9 @@ Mask accelerator 每個時脈週期處理一整列 512 格，支援以下四種�
   \item \textbf{Limit or remove。}與第二張遮罩取 AND 或 AND NOT，可將擴張限制在蛇身內，或移除已處理的區域。
   \item \textbf{Count and add。}加法樹統計一列中新增格子的數量 $n$ 與水平座標總和，再累加各列結果，即可由 $(\sum x/n,\ \sum y/n)$ 求得中心。
 \end{enumerate}
-處理器只需送出指令並讀取統計值，不必逐格讀取遮罩。
+掃描 320 列加上管線開銷共需 328 個週期。韌體可依連通區域的形狀決定何時停止擴張，每次擴張只需讀取新增格數與座標和。
 
-\subsection{Snake Tracking}
+\subsection{Snake Tracking on MicroBlaze V}
 \label{sec:tracking}
 
 圖~\ref{fig:tracking} 顯示追蹤程式如何從分離的綠色條紋定位關節。
@@ -342,14 +318,14 @@ Mask accelerator 每個時脈週期處理一整列 512 格，支援以下四種�
 
 蛇身即使直行也會左右擺動，單張影像的蛇身方向不等於行進方向。因此，程式將 CPG 的關節角度重建為蛇身形狀，旋轉至與八個關節點重合，再以最近兩秒的方向角擬合隨 CPG 相位變化的週期項。扣除週期項後，即為目前的航向。
 
-每次決策從當下起每隔 0.3 秒回溯一筆影像紀錄，共十筆。每筆以六個值表示航向差、最近障礙物的距離與方向，以及資料的時間差。再加入最近三次動作、前方兩個中繼點、第一關節的 CPG 相位、一秒內的位移與七個方向的障礙物距離，共 $10\times6+3\times4+2\times2+2+2+7=87$ 維。位置與方向皆以蛇身為基準。
+韌體將追蹤結果轉為 DWC 的輸入。每次決策從當下起每隔 0.3 秒回溯一筆影像紀錄，共十筆。每筆以六個值表示航向差、最近障礙物的距離與方向，以及資料的時間差。再加入最近三次動作、前方兩個中繼點、第一關節的 CPG 相位、一秒內的位移與七個方向的障礙物距離，共 $10\times6+3\times4+2\times2+2+2+7=87$ 維。位置與方向皆以蛇身為基準。
 
 \subsection{Sequential DWC}
 \label{sec:dwc}
 
-本系統每秒只決策一次，不需要平行電路的速度。以早期的第一階段模型合成時，僅含策略的平行電路使用 10,984 個 LUT，而包含策略、CPG 與伺服輸出的序列電路只使用 148 個 LUT、4 個 BRAM 與 1 個 DSP。更換模型時只需更新 BRAM 的內容，電路大小不隨訓練結果改變。
+在 100 MHz 下，兩次決策相隔一億個時脈週期，足以讓兩層共 512 個邏輯節點依序查表。以早期的第一階段模型合成時，僅含策略的平行電路使用 10,984 個 LUT，而包含策略、CPG 與伺服輸出的序列電路只使用 148 個 LUT、4 個 BRAM 與 1 個 DSP。完整系統中，策略與步態模組的資源用量見圖~\ref{fig:util}。
 
-圖~\ref{fig:dwc-seq} 為序列電路的資料路徑。控制 FSM 以程式計數器依序讀取 BRAM 中的觀測、門檻、連線、真值表與動作表。
+如圖~\ref{fig:dwc-seq} 所示，有限狀態機（FSM）以程式計數器依序讀取三個 BRAM。每個 BRAM 配置為 $4096\times9$ 位元。每個字的低八位存放資料，第九位標示控制資訊。第一層推論時，A 埠依序取出輸入索引與門檻，第一個 BRAM 的 B 埠依索引讀取觀測值。模型規格相同時，更新連線與真值表只需更換 BRAM 內容。
 
 \begin{figure}[!htbp]
   \centering
@@ -432,6 +408,7 @@ FPGA 上有三項工作以不同的頻率執行。影像處理由新影像觸發
 
 處理器在影像開始到達時就讀取 CPG 狀態，而不是等到追蹤完成。如此一來，步態相位與影像中的蛇身姿勢對應到相近的時刻，航向估計也較準確。\texttt{WALK} 失敗時會重試一次，仍失敗則停止機器蛇。CPG 不受主迴圈影響，影像處理時間變長時仍持續更新關節。若約 3 秒未收到新的 \texttt{WALK}，它會自行逐步降低振幅與偏移量。
 
+\clearpage
 \subsection{Execution Time}
 
 表~\ref{tab:time} 整理各項工作的觸發頻率與所需時間。JPEG 的時間為 IDCT 吞吐量決定的下限，實際時間還受封包到達速度與影像內容影響。遮罩運算與 DWC 的週期數則為固定值。
@@ -448,32 +425,71 @@ FPGA 上有三項工作以不同的頻率執行。影像處理由新影像觸發
     JPEG 解碼 & 每張影像 & $\ge 120\times135\times4\times32$ & $\ge25.92\,\mathrm{ms}$\\
     單次遮罩運算 & 處理器指令 & 328 & $4.10~\mu\mathrm{s}$\\
     DWC 推論 & 每秒一次 & 13,545 & $135.45~\mu\mathrm{s}$\\
-    DWC 指令往返（含 UART） & 每張影像與每次決策 & --- & 約 $5.87\,\mathrm{ms}$\\
+    DWC 指令往返（含推論） & 每張影像與每次決策 & --- & 約 $5.87\,\mathrm{ms}$\\
     CPG 運算（不含脈波計時） & 每 20 ms & $400\times8=3{,}200$ & $32~\mu\mathrm{s}$\\
     \bottomrule
   \end{tabular*}
 \end{table}
 
-DWC 推論只占決策週期的 $0.014\%$，指令往返時間主要花在 1 Mbaud 的 UART 傳輸。CPG 運算占更新週期的 $0.16\%$，其餘時間可依序產生八路伺服脈波。追蹤每張影像所需的遮罩運算次數則隨蛇身形狀與雜點數量而變。
+雖然策略只用 87 維觀測，UART 仍固定傳送 256 個 16 位元欄位，加上指令與檢查碼共 514 位元組，回覆為 59 位元組。以 1 Mbaud、8N1 格式計算，傳輸需 $(514+59)\times10/10^6=5.73\,\mathrm{ms}$。加上推論的 $0.13545\,\mathrm{ms}$，一次往返約需 $5.87\,\mathrm{ms}$。推論只占往返時間的 $2.3\%$。
 
-\section{Report Timing Summary}
+CPG 運算占更新週期的 $0.16\%$，其餘時間可依序產生八路伺服脈波。追蹤每張影像所需的遮罩運算次數則隨蛇身形狀與雜點數量而變。
+
+\section{Report Screenshot}
+\subsection{Post-Route Timing}
+
+圖~\ref{fig:timing} 列出整合後的 \texttt{cv\_top} 在 Vivado 佈線後的靜態時序分析結果。建立時間（setup）與保持時間（hold）的最小裕量分別為 $0.520\,\mathrm{ns}$ 與 $0.015\,\mathrm{ns}$，兩者違反限制的端點數均為零。建置腳本將三個時脈域設為非同步群組。跨域傳輸由第~\ref{sec:primary} 節的同步旗標與 UART 處理。
 
 \begin{figure}[H]
   \centering
   \includegraphics[width=\linewidth,trim=405bp 75bp 650bp 763bp,clip]{../slides/images/timing.png}
-  \caption{\texttt{cv\_top} 佈線後符合所有時序限制。}
+  \caption{\texttt{cv\_top} 佈線後符合所有已設定的時序限制。}
+  \label{fig:timing}
 \end{figure}
 
-\section{Report Utilization}
+\clearpage
+\subsection{Resource Utilization}
+
+圖~\ref{fig:util} 顯示整體設計使用 117.5 個 BRAM tile，其中影像子系統占 77.5 個，乙太網路接收緩衝區占 36 個，策略與步態控制合計使用 4 個。剩餘 17.5 個 BRAM tile 的容量約為 79 KiB，小於一張 $512\times320$ 的 8 位元灰階圖所需的 160 KiB。串流分類讓追蹤電路只需保留各格的顏色判斷結果。
+
+全系統使用 19,360 個 Slice LUT 與 36 個 DSP，分別占全板的 $30.5\%$ 與 $15.0\%$。其中影像子系統含 MicroBlaze V，共使用 18,975 個 Slice LUT。序列化的策略與步態模組合計只需 173 個 Slice LUT 與 1 個 DSP。
 
 \begin{figure}[H]
   \centering
   \includegraphics[width=\linewidth,trim=326bp 105bp 710bp 792bp,clip]{../slides/images/utilization.png}
   \caption{Nexys A7-100T 的資源使用量。BRAM 使用率最高，達 $87.0\%$。}
+  \label{fig:util}
 \end{figure}
 
-\section{Challenges \& Solutions and Key Takeaways}
+\section{System Integration and Validation}
 
+\subsection{Camera Latency and Frame Selection}
+\label{sec:slow-cv}
+
+\textbf{問題。}
+如表~\ref{tab:latency} 所示，電腦同時執行影像擷取與追蹤時，吞吐量降至每秒 13 張。高負載時影像在驅動程式中排隊，延遲在 $0.15$--$0.68\,\mathrm{s}$ 之間變動，使策略依過時的位置決策。
+
+\begin{table}[H]
+  \centering\small
+  \caption{以 LED 量測的影像延遲中位數。FPGA 的結果只量到解碼完成，不含追蹤。}
+  \label{tab:latency}
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr@{}}
+    \toprule
+    測試條件 & 每秒影像數 & LED 至取得影像 (ms) & LED 至辨識完成 (ms)\\
+    \midrule
+    電腦，僅擷取影像 & 29.5 & 77.78 & ---\\
+    電腦，擷取並追蹤 & 13.0 & 172.45 & 259.62\\
+    Raspberry Pi 與 FPGA，擷取並解碼 & 29.4 & 63.18 & 未量測\\
+    \bottomrule
+  \end{tabular*}
+\end{table}
+
+\textbf{解法。}
+我們在電腦上略過排隊的舊影像，並在取得影像時同步讀取 CPG 狀態。在模擬中，這兩項修改使航向誤差的均方根由 $3.5^\circ$ 降至 $1.8^\circ$。觀測中也記錄每筆資料的時間差，訓練時則加入會變動的延遲，使策略能適應不規則的影像。
+
+在 FPGA 上，韌體完成追蹤後才啟用影格選擇器。電路略過忙碌期間到達的影像，從下一張影像的起始標記開始寫入遮罩。表中每秒 29.4 張是擷取與解碼的吞吐量。要估計完整的控制延遲，還需計入追蹤、等待決策與伺服更新的時間。
+
+\clearpage
 \subsection{Real2Sim2Real Gap}
 \label{sec:gap}
 
@@ -509,56 +525,62 @@ DWC 推論只占決策週期的 $0.014\%$，指令往返時間主要花在 1 Mba
 
 我們也限制策略的動作範圍，只允許實體上可行的步態，即頻率 $0.5$--$1.0\,\mathrm{Hz}$、振幅 $30^\circ$--$50^\circ$、相位差 $25^\circ$--$35^\circ$。轉向範圍曾放寬至 $\pm25^\circ$，但實體機器蛇在五次錄影中皆未抵達目標，且有 $17\%$ 的決策從一側大幅轉向另一側。因此我們將範圍改回 $\pm15^\circ$，並對過大的轉向變化加入懲罰。
 
-\subsection{Policy Training}
+\subsection{Policy Training for the Hardware Control Loop}
 \label{sec:training}
+
+\subsubsection{Training the SAC Teacher}
 
 \textbf{獎勵設計。}
 策略會利用獎勵函數的漏洞。早期設計中，停在原地的報酬為 0，碰撞則扣 50 分，策略因此學會以最小振幅原地擺動直到時間結束。我們加入每秒 0.5 的時間成本，並以繞過障礙物的路徑距離計算進度，使策略必須沿通道前進才能獲得正報酬。
 
 \textbf{終止條件。}
-早期場地以膠帶標示通道，最後才改為木條，模擬中則一直以膠帶線段表示。若蛇身任一部分碰到膠帶就結束回合，條件過於嚴格，第一階段經過九次訓練與評估後，成功率仍只有 $3\%$--$23\%$。若只檢查蛇身中心，策略又可能壓著膠帶前進。最後的作法是以蛇身中心決定是否結束，蛇身其他部分碰到膠帶時則按時間扣分。
+早期場地用膠帶標示通道，實體後來改用木條，模擬仍使用膠帶線段。若蛇身任一處碰到膠帶就結束，第一階段經過九次訓練與評估，成功率仍只有 $3\%$--$23\%$。若僅檢查蛇身中心，策略又可能壓線前進。因此我們以蛇身中心決定是否結束，其餘部位壓線時按時間扣分。
 
 \textbf{課程與晉級。}
-完整迷宮的路徑較長，尚未學會轉彎的策略不易抵達目標並獲得獎勵。因此我們採用六階段的課程學習，從無障礙的空地開始，逐步增加路徑長度與轉彎次數，暖身階段也加入三組已知能使實體前進的步態。最初只要連續兩次評估達到 $80\%$ 就晉級，但其中一個晉級的策略在 120 個回合中只有 $61\%$ 成功。後來改為通過評估後，須在 30 個新回合中全數成功才能晉級。只有第五階段例外，因為最後的完整迷宮也會練習相同的路段。
+我們將迷宮分成六階段，從空地逐步增加路徑長度與轉彎次數，暖身時加入三組已知能讓實體前進的步態。早期以連續兩次評估達到 $80\%$ 為晉級條件，但其中一個晉級策略在 120 個新回合中成功率僅 $61\%$。後來要求通過評估後還須連續完成 30 個新回合。第五階段因路段與完整迷宮重疊，免除這項額外測試。
 
 \textbf{觀測與決策頻率。}
-使用場地的絕對座標時，策略遇到新的朝向便需重新學習，因此我們將所有觀測改為以蛇身為基準。決策週期原為 2 秒，蛇身中心在一次動作內的移動距離已相當於它與膠帶的間距，每次直角轉彎約有 $11\%$ 的回合失敗。我們因此將週期縮短為 1 秒。
+為了適應不同朝向，我們改用以蛇身為基準的座標。決策週期為 2 秒時，蛇身中心在一次動作內的位移已接近它與膠帶的間距，每次直角轉彎約有 $11\%$ 的回合失敗。實作時我們將決策週期縮短為 1 秒。
 
-\subsection{Slow Computer Vision on a Computer}
-\label{sec:slow-cv}
+\subsubsection{Learning Truth Tables and Wiring}
 
-\textbf{問題。}
-如表~\ref{tab:latency} 所示，電腦同時執行影像擷取與追蹤時，吞吐量降至每秒 13 張。高負載時影像在驅動程式中排隊，延遲在 $0.15$--$0.68\,\mathrm{s}$ 之間變動，使策略依過時的位置決策。
+訓練的對象是真值表的內容與 LUT 的連線。每個真值表的 64 個表項各對應一個實數參數 $\theta_i$，前向運算時依正負號轉為位元 $\mathcal T_i=\mathbf 1[\theta_i\ge0]$。每個輸入端另有八個候選來源，各有一個分數 $w_i$，前向運算時選用分數最高者。
+門檻函數的導數幾乎處處為零，無法直接用於梯度下降。因此反向傳播採用 straight-through estimator（STE），將門檻函數視為恆等函數，使梯度能更新被讀取的表項。連線的梯度則由八個候選來源的分數經 softmax 加權後估計。為了將梯度傳回前一層，我們固定位址中的其他位元，比較某一位元為 1 與 0 時對應的表項，
+\begin{equation}
+  \frac{\partial y}{\partial z_\ell}\approx p(\theta_{h_1})-p(\theta_{h_0}),\qquad
+  p(\theta)=\frac{\operatorname{clip}(\theta,-1,1)+1}{2},
+  \label{eq:fd}
+\end{equation}
+其中 $h_1$ 與 $h_0$ 為該位元分別設為 1 與 0 時的位址。此差值反映改變一個輸入位元對輸出的影響。原論文使用 extended finite difference 彙整所有位址的貢獻，我們則自行實作上述的局部差分與八選一連線，使模型能在 CPU 上訓練。
 
-\begin{table}[H]
-  \centering\small
-  \caption{以 LED 量測的影像延遲中位數。FPGA 的結果只量到解碼完成，不含追蹤。}
-  \label{tab:latency}
-  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr@{}}
-    \toprule
-    測試條件 & 每秒影像數 & LED 至取得影像 (ms) & LED 至辨識完成 (ms)\\
-    \midrule
-    電腦，僅擷取影像 & 29.5 & 77.78 & ---\\
-    電腦，擷取並追蹤 & 13.0 & 172.45 & 259.62\\
-    Raspberry Pi 與 FPGA，擷取並解碼 & 29.4 & 63.18 & 未量測\\
-    \bottomrule
-  \end{tabular*}
-\end{table}
+\subsubsection{Distillation from SAC}
+\label{sec:distill}
 
-\textbf{解法。}
-在演算法上，系統一律只處理最新的影像，並在取得影像時同步讀取 CPG 狀態。在模擬中，這兩項修改使航向誤差的均方根由 $3.5^\circ$ 降至 $1.8^\circ$。觀測中也記錄每筆資料的時間差，訓練時則加入會變動的延遲，使策略能適應不規則的影像。
+我們採用策略蒸餾~\cite{rusu2015}，固定 SAC 教師的權重，讓 DWC 學生對同一觀測輸出相近的動作。訓練目標為兩者動作的均方誤差
+\begin{equation}
+  \mathcal L=\frac1{4N}\sum_{n=1}^{N}\sum_{m=1}^{4}
+  \left[\hat a_m(\mathbf o_n)-a_m^{\mathrm{SAC}}(\mathbf o_n)\right]^2 .
+\end{equation}
 
-移至 FPGA 後，從 LED 亮起至解碼完成的延遲中位數為 $63.18\,\mathrm{ms}$，每秒可處理 29.4 張。此測試未量測追蹤完成的時間。
+若只使用教師走過的軌跡，學生稍微偏離路線後便會遇到訓練資料中沒有的狀態，誤差可能逐步累積。我們依照 DAgger~\cite{ross2011} 的作法，讓離散化後的學生實際控制模擬中的機器蛇，再由教師標註這些狀態的正確動作，加入資料集後繼續訓練。
 
-\subsection{Key Takeaways}
+\subsection{Hardware and Firmware Verification}
 
-影像吞吐量決定遮罩運算所需的平行度，決策與步態的更新週期則容許序列電路共用運算單元。對實機導航而言，量測除了用來校準模擬，也決定策略可選的步態範圍。
+我們以 NumPy 參考模型逐位元比對 DWC 電路輸出，並在電腦上測試追蹤韌體。上板時，系統能辨識機器蛇與目標，卻找不到路徑，最後追查到 MicroBlaze V 的韌體啟動程式。這項問題只在實際處理器上出現。
 
-驗證時，我們以 NumPy 版本逐位元比對 DWC 電路輸出，並在電腦上測試追蹤韌體。上板後曾出現能辨識蛇與目標、卻找不到路徑的情形，最後追查到處理器的韌體啟動程式。這項錯誤只有在實際處理器上才浮現。
+\clearpage
+\section{Conclusion}
+
+在 Nexys A7-100T 上，我們依照各項工作的更新速率分配運算資源。影像端將像素串流轉為二值遮罩，一次讀出同一列的 512 格，單次遮罩運算只需 $4.10\,\mu\mathrm{s}$。控制端則利用兩次決策之間的一秒，讓 512 個邏輯節點共用查表電路，並讓八個關節共用一組減法器、乘法器與累加器。即使韌體仍在追蹤蛇身，CPG 也能每 20 ms 更新一次伺服輸出。
+
+全板 135 個 BRAM tile 中，乙太網路接收與影像子系統合計使用 113.5 個，策略與步態控制只需 4 個。這也說明了串流處理的必要性。若保留整張 RGB 影像，光是一張畫面就超出晶片內的記憶體容量。
+
+要評估控制器對新影像的反應速度，還需在板上記錄追蹤完成與新步態生效的時間。現有的 LED 量測得到 $63.18\,\mathrm{ms}$ 的延遲中位數，涵蓋影像擷取至解碼完成。後續的遮罩運算次數與等待下一次決策的時間都隨影像而變。
 
 % --------------------------------------------------------------
 
 \begin{thebibliography}{99}
+  \small
   \bibitem{moosavi2025snake}
   S.~K.~R. Moosavi, M.~H. Zafar, and F. Sanfilippo,
   ``Snake robots: A state-of-the-art review on design, locomotion, control, and real-world applications,''
