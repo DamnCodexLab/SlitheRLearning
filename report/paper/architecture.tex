@@ -186,7 +186,7 @@
 \draw[data] (7.37,4.56)--(7.37,1.96);
 \draw[data=pine] (8.83,1.96)--(8.83,4.56);
 \node[pin,font=\schematicfont\bfseries\fontsize{7.5}{8}\selectfont] at (8.10,3.55) {UART};
-\node[pin,anchor=east] at (7.18,3.55) {80 inputs};
+\node[pin,anchor=east] at (7.18,3.55) {87 inputs};
 \node[pin=pine,anchor=west] at (9.02,3.55) {4 actions + state};
 \draw[data=pine] (6.66,1.55)--(3.48,1.55);
 \node[pin=pine] at (5.07,1.80) {Address};
@@ -272,7 +272,7 @@
   bank/.style={cell=##1,draw=ram,fill=ram!6,text=ram},
   state/.style={ctl=##1,minimum height=.88cm,inner sep=1pt,text=ctrl,font=\pinsize\bfseries},
   cue/.style={text=ctrl,inner sep=1pt,font=\schematicfont\fontsize{8}{9}\selectfont}]
-\node[state=6.54] (front) at (3.30,10.21) {JPEG front-end FSM \quad (Fig.~\ref{fig:jpegfsm})};
+\node[state=6.54] (front) at (3.30,10.21) {JPEG front-end FSM\hyperref[fig:jpegfsm]{\quad (Fig.~\ref*{fig:jpegfsm})}};
 \node[state=8.49] (banks) at (12.64,10.21) {Bank control \quad Full flags, read and write indices};
 \draw[en] (8.395,10.38)--node[cue,above]{C free} (6.57,10.38);
 \draw[en] (6.57,10.00)--node[cue,below]{Block end} (8.395,10.00);
@@ -365,7 +365,7 @@
 \draw[bus] (vertical.east)--(13.13,.79);
 \node[lab] at (12.19,1.05) {Cell $x,y$};
 \node[store=1.80,minimum height=4.40cm] (masks) at (16.00,2.39)
-  {Masks\\[5pt]{\pinsize\mdseries Body}\\{\pinsize\mdseries Head}\\{\pinsize\mdseries Goal}\\[5pt]{\pinsize\mdseries Fig.~\ref{fig:planes}}};
+  {Masks\\[5pt]{\pinsize\mdseries Body}\\{\pinsize\mdseries Head}\\{\pinsize\mdseries Goal}\\[5pt]{\pinsize\mdseries\hyperref[fig:planes]{Fig.~\ref*{fig:planes}}}};
 \draw[en] (13.81,3.90)--node[sig,above]{Write} node[sig,below]{enables} (15.10,3.90);
 \draw[bus] (13.81,.79)--node[lab,above]{$x$ [8:0]} node[lab,below]{$y$ [8:0]} (15.10,.79);
 \end{scope}
@@ -549,7 +549,7 @@
 % PC and memory controls. The same port A data byte appears at different times below.
 \node[ff=1.70] (pc) at (1.01,11.76) {PC};
 \node[mem=3.80,minimum height=1.03cm,text=ram] (bram) at (5.87,11.76)
-  {\textbf{DWC memory}\\A: program \quad B: input};
+  {\textbf{DWC memory}\\A: program \quad B: 87 inputs};
 \draw[bus] (pc)--node[note,above]{Address} (bram);
 \node[control=12.35,minimum height=.88cm] (fsm) at (6.22,9.85)
   {Sequential DWC \quad FSM, layer bit and action counter $a$ \quad (Fig.~\ref{fig:dwcfsm})};
