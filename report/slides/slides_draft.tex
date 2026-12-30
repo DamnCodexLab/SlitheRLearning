@@ -124,10 +124,11 @@ pill/.style={draw=#1,thick,fill=white,text=#1,rounded corners=9pt,font=\bfseries
 
 \begin{frame}{Our Demo Video}
   \centering
-  \href{https://youtu.be/FQg2RaFipZE}{\begin{tikzpicture}
-    \node[inner sep=0pt] {\includegraphics[width=11.2cm]{images/demo_cover.png}};
-    \fill[forest,opacity=.8] (0,0) circle[radius=.7cm];
-    \fill[white] (-.2,.35)--(-.2,-.35)--(.4,0)--cycle;
+  \href{https://youtu.be/FQg2RaFipZE}{
+    \begin{tikzpicture}
+      \node[inner sep=0pt] {\includegraphics[width=11.2cm]{images/demo_cover.png}};
+      \fill[forest,opacity=.8] (0,0) circle[radius=.7cm];
+      \fill[white] (-.2,.35)--(-.2,-.35)--(.4,0)--cycle;
   \end{tikzpicture}}
 \end{frame}
 
@@ -906,17 +907,6 @@ control/.style={flow,draw=ochre,dash pattern=on 4pt off 3pt}}}
       \node[font=\bfseries\sizeat{17}] at (27.50,4.48) {Strip centroid};
       \node[small] at (27.50,3.61) {$(\sum x/n,\;\sum y/n)$};
       \node[text=ochre,font=\bfseries\sizeat{17}] at (27.50,2.75) {(143, 153.5)};
-
-      <<<<<<< HEAD
-      \node[section title,anchor=west,font=\bfseries\sizeat{19}] at (0,1.38) {One 512 × 320 mask pass at 80 MHz};
-      \node[section title,anchor=west,font=\bfseries\sizeat{19}] at (15.45,1.38) {Tracking on synthetic frames};
-      \node[anchor=west,inner sep=0pt,small] at (0,.54) {1 cell/cycle (estimate)};
-      \node[anchor=east,inner sep=0pt,small] at (14.18,.54) {163,840 cycles};
-      \node[overlay,anchor=west,inner sep=0pt,small] at (0,-.24) {512 cells/cycle (RTL simulation)};
-      \node[overlay,anchor=east,inner sep=0pt,small] at (14.18,-.24) {\textbf{328 cycles (4.10~µs)}};
-      \node[overlay,anchor=west,align=left,inner sep=0pt] at (15.45,.15)
-      {In \textbf{111 of 120 frames (92.5\%)}, the mean error\\across all eight joints was below 2~cm.};
-      =======
       \node[section title,anchor=west,font=\bfseries\sizeat{19}] at (0,1.38)
       {How fast is one mask scan at 80 MHz?};
       \node[section title,anchor=west,font=\bfseries\sizeat{19}] at (15.45,1.38)
@@ -927,7 +917,6 @@ control/.style={flow,draw=ochre,dash pattern=on 4pt off 3pt}}}
       \node[overlay,anchor=west,align=left,inner sep=0pt,font=\sizeat{17}] at (15.45,.15)
       {In \textbf{111 of 120 synthetic frames (92.5\%)}, the average\\
       position error across all eight joints was \textbf{under 2~cm}.};
-      >>>>>>> 3013069 (Revise slide content for clarity and accuracy in joint tracking presentation)
   \end{tikzpicture}}
 \end{frame}
 
@@ -1042,7 +1031,7 @@ control/.style={flow,draw=ochre,dash pattern=on 4pt off 3pt}}}
   \centering
   \begin{tikzpicture}
     \node[draw=leaf,dashed,rounded corners=4pt,minimum width=.96\linewidth,
-      minimum height=5.8cm,text=ink!65] {Vivado timing summary};
+    minimum height=5.8cm,text=ink!65] {Vivado timing summary};
   \end{tikzpicture}
 \end{frame}
 
@@ -1050,7 +1039,7 @@ control/.style={flow,draw=ochre,dash pattern=on 4pt off 3pt}}}
   \centering
   \begin{tikzpicture}
     \node[draw=leaf,dashed,rounded corners=4pt,minimum width=.96\linewidth,
-      minimum height=5.8cm,text=ink!65] {Vivado utilization report};
+    minimum height=5.8cm,text=ink!65] {Vivado utilization report};
   \end{tikzpicture}
 \end{frame}
 
@@ -1062,13 +1051,13 @@ control/.style={flow,draw=ochre,dash pattern=on 4pt off 3pt}}}
     \begin{tikzpicture}[dwc diagram]
       \foreach \y/\value/\unit/\heading/\detail in {
         7.5/512/cells per cycle/Parallel image processing/{The FPGA processes a full row of the body mask in one\\clock cycle to locate the snake.},
-        2.5/20 ms/per update/Independent motor control/{The CPG updates all eight joints on schedule while the\\vision hardware processes the next frame.}}{
+      2.5/20 ms/per update/Independent motor control/{The CPG updates all eight joints on schedule while the\\vision hardware processes the next frame.}}{
         \node[font=\bfseries\sizeat{36},text=leaf] at (3.5,\y+.45){\value};
         \node at (3.5,\y-.8){\unit};
         \node[head,anchor=west] at (7.5,\y+.97){\heading};
-        \node[anchor=west,align=left] at (7.5,\y-.55){\detail};}
+      \node[anchor=west,align=left] at (7.5,\y-.55){\detail};}
       \draw[rulegray,thick] (0,5)--(30,5);
-    \end{tikzpicture}}
+  \end{tikzpicture}}
   \par\bigskip
   The Raspberry Pi forwards camera images. The FPGA runs the control loop.
 \end{frame}
