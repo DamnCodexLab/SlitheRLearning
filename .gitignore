@@ -26,3 +26,6 @@ models/
 *.mp4
 *.avi
 !demo.mp4
+
+# written by make archive
+/dist/
