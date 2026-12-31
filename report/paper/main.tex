@@ -1,5 +1,4 @@
 % !TeX program = xelatex
-% !TeX options = -shell-escape
 % !TEX encoding = UTF-8
 
 % --------------------------------------------------------------
@@ -43,12 +42,6 @@
 
 % 程式碼環境
 \usepackage{algorithm,algpseudocode} % 演算法
-\usepackage{minted} % 程式碼高亮（需 pygments）
-\setminted{
-  frame=lines, linenos, framesep=2mm,
-  breaklines=true, breakanywhere=true, autogobble=true
-}
-\AtBeginEnvironment{minted}{\vspace{-10pt}} % 調整 minted 與上下文距離
 
 % 頁首頁尾設定
 \pagestyle{fancy}
@@ -229,6 +222,45 @@ SAC 的 Actor 是多層感知器（multilayer perceptron, MLP），含兩層各 
 匯出模型時，每個輸入端只保留選中的來源，每個表項只保留一個位元。兩層真值表共需 $2\times256\times64=32{,}768$ 位元，即 $4\,\mathrm{KiB}$。四張動作表各有 65 個 16 位元的值，共 520 位元組。第一層最多使用 $256\times6=1{,}536$ 個比較結果，硬體只需計算選中的比較，不必產生全部 5,481 個位元。加上索引與門檻，模型可存入三個 BRAM。第~\ref{sec:dwc} 節說明對應的電路。
 
 \clearpage
+\section{File Structure}
+
+\begin{small}
+  \begin{verbatim}
+team12_final/
+|-- team12_final_report.pdf
++-- NEXYS_A7/
+    |-- NEXYS_A7.xpr                  Vivado 2024.2 專案，從這裡打開
+    |
+    |-- cv_top.sv                     最上層：時脈、腳位，連接所有模組
+    |-- ethernet_rx.sv                接收網路封包、檢查 CRC
+    |-- jpeg.sv                       JPEG 解碼，輸出 RGB 像素
+    |-- pixels.sv                     像素分色，換算成地板座標
+    |-- planes.sv                     三張遮罩與 mask accelerator（一次 512 格）
+    |-- processor.sv                  MicroBlaze V 的記憶體與周邊介面
+    |-- display.sv                    VGA 輸出
+    |-- dwc_usb.sv                    Sequential DWC，執行 policy
+    |-- gait.sv                       CPG 與 8 路伺服 PWM
+    |
+    |-- program0.hex ~ program2.hex   DWC 的門檻、連線、真值表、動作表
+    |-- gait.hex                      CPG 的運算步驟、sine table、變數
+    |-- map0.hex ~ map3.hex           相機像素對應地板座標的校正表
+    |-- firmware.hex                  MicroBlaze V 執行的機器碼
+    |
+    |-- board.xdc                     腳位與時脈約束
+    |-- implementation.tcl            跨時脈域約束與 bitstream 設定
+    |
+    |-- firmware/                     firmware.hex 的原始碼
+    |   |-- start.S                   開機程式
+    |   |-- main.cpp                  主迴圈：流程控制、與 DWC 溝通
+    |   |-- snake.hpp                 追蹤關節、組 observation、找路徑
+    |   |-- config.hpp                場地、相機與輸入縮放的常數（自動產生）
+    |   +-- link.ld                   記憶體配置
+    |
+    |-- NEXYS_A7.srcs/sources_1/ip/core/core.xci        MicroBlaze V 的 IP 設定
+    +-- NEXYS_A7.cache/, .gen/, .hw/, .ip_user_files/   Vivado 自動產生
+  \end{verbatim}
+\end{small}
+
 \section{System Architecture}
 \label{sec:arch}
 
