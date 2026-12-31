@@ -272,7 +272,7 @@
   bank/.style={cell=##1,draw=ram,fill=ram!6,text=ram},
   state/.style={ctl=##1,minimum height=.88cm,inner sep=1pt,text=ctrl,font=\pinsize\bfseries},
   cue/.style={text=ctrl,inner sep=1pt,font=\schematicfont\fontsize{8}{9}\selectfont}]
-\node[state=6.54] (front) at (3.30,10.21) {JPEG front-end FSM\hyperref[fig:jpegfsm]{\quad (Fig.~\ref*{fig:jpegfsm})}};
+\node[state=6.54] (front) at (3.30,10.21) {JPEG front-end FSM};
 \node[state=8.49] (banks) at (12.64,10.21) {Bank control \quad Full flags, read and write indices};
 \draw[en] (8.395,10.38)--node[cue,above]{C free} (6.57,10.38);
 \draw[en] (6.57,10.00)--node[cue,below]{Block end} (8.395,10.00);
@@ -552,7 +552,7 @@
   {\textbf{DWC memory}\\A: program \quad B: 87 inputs};
 \draw[bus] (pc)--node[note,above]{Address} (bram);
 \node[control=12.35,minimum height=.88cm] (fsm) at (6.22,9.85)
-  {Sequential DWC \quad FSM, layer bit and action counter $a$ \quad (Fig.~\ref{fig:dwcfsm})};
+  {Sequential DWC \quad FSM, layer bit and action counter $a$};
 \draw[en] (.56,10.29)--node[select,right]{Advance / reset} (.56,11.345);
 \draw[en] (4.52,10.29)--node[select,right]{Read A} (4.52,11.245);
 \draw[en] (7.15,11.245)--node[select,right]{Marker $m$} (7.15,10.29);
@@ -635,15 +635,15 @@
 \node[heading] at (0,11.54) {(a) \quad Gait controller and shared arithmetic};
 \node[anchor=east,font=\diagsize] at (16.84,11.54) {$P \gets K(P) + (X-Y)F$};
 \node[ctl=16.03,minimum height=.94cm,text=ctrl,heavy] (cu) at (8.47,10.46)
-  {Instruction decoder \quad $\cdot$ \quad PC and address select \quad $\cdot$ \quad C0--C7 FSM (Fig.~\ref{fig:gaitfsm})};
+  {Instruction decoder \quad $\cdot$ \quad PC and address select \quad $\cdot$ \quad C0--C7 FSM};
 % Control and address inputs are distinct from the action/state port.
 \node[mem=2.15,minimum height=3.39cm,text=ram] (mem) at (1.31,5.72)
   {\textbf{Gait RAM}\\[4pt]Port A\\36 bits\\[5pt]Port B\\9 bits};
 \draw[bus] (1.02,9.99)--node[note,rotate=90,above]{Address} (1.02,7.415);
 \draw[en] (2.01,9.99)--(2.01,7.415);
 \node[select,rotate=90] at (2.32,8.57) {C7 \& Store};
-\draw[wire,line width=.85pt,Stealth-Stealth] (.235,4.82)--(.02,4.82)--(.02,3.97);
-\node[note,anchor=west] at (.08,3.84) {DWC};
+\node[note,anchor=north] (dwc) at ([xshift=-6.5mm,yshift=-8mm]mem.south) {DWC};
+\draw[wire,line width=.85pt,Stealth-Stealth] (dwc.north) -- (dwc.north |- mem.south);
 \node[ff=1.06] (x) at (4.46,6.25) {$X$};
 \node[ff=1.06] (y) at (4.46,5.19) {$Y$};
 \draw[bus] (2.385,5.72)--(3.31,5.72)--(3.31,6.25)--(x.west);
